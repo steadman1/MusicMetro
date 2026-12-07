@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import secrets
+from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
@@ -31,15 +32,30 @@ def load_env(path: str) -> None:
 load_env(os.path.join(ROOT, ".env"))
 
 CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "")
-REDIRECT_URI = os.environ.get("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:5000/callback")
+# Every callback URL the app can sign in through, each also registered in the
+# Spotify app. Sign-in uses the one on the host the page was opened on.
+REDIRECT_URIS = [u.strip() for u in (
+    os.environ.get("SPOTIFY_REDIRECT_URIS")
+    or os.environ.get("SPOTIFY_REDIRECT_URI")
+    or "http://127.0.0.1:5000/callback"
+).split(",") if u.strip()]
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "5000"))
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 
-client = SpotifyClient(CLIENT_ID, REDIRECT_URI, os.path.join(ROOT, ".spotify_token.json"))
+client = SpotifyClient(CLIENT_ID, os.path.join(ROOT, ".spotify_token.json"))
 listening = Listening(client)
+
+
+def redirect_uri_for(host: str) -> str:
+    """The callback URL on this host (host as the browser sent it), else the first one."""
+    host = (host or "").lower()
+    for uri in REDIRECT_URIS:
+        if urlsplit(uri).netloc.lower() == host:
+            return uri
+    return REDIRECT_URIS[0]
 
 
 @app.get("/")
@@ -51,11 +67,17 @@ def index():
 def login():
     if not CLIENT_ID:
         return ("Set SPOTIFY_CLIENT_ID in .env (see .env.example) and restart.", 500)
+    redirect_uri = redirect_uri_for(request.host)
+    if urlsplit(redirect_uri).netloc.lower() != request.host.lower():
+        # Sign-in must start on the callback's host so the session cookie
+        # holding the PKCE verifier is there when Spotify sends you back.
+        return redirect(redirect_uri.rsplit("/", 1)[0] + "/login")
     verifier, challenge = make_pkce_pair()
     state = secrets.token_urlsafe(16)
     session["pkce_verifier"] = verifier
     session["oauth_state"] = state
-    return redirect(client.authorize_url(state, challenge))
+    session["redirect_uri"] = redirect_uri
+    return redirect(client.authorize_url(state, challenge, redirect_uri))
 
 
 @app.get("/callback")
@@ -66,8 +88,9 @@ def callback():
     if not state or state != session.pop("oauth_state", None):
         return redirect("/?auth_error=state_mismatch")
     verifier = session.pop("pkce_verifier", None)
+    redirect_uri = session.pop("redirect_uri", None) or redirect_uri_for(request.host)
     try:
-        client.exchange_code(request.args.get("code", ""), verifier or "")
+        client.exchange_code(request.args.get("code", ""), verifier or "", redirect_uri)
     except SpotifyError:
         return redirect("/?auth_error=token_exchange_failed")
     return redirect("/")
@@ -92,4 +115,5 @@ def api_state():
 
 if __name__ == "__main__":
     print(f"Music Metro running at http://{HOST}:{PORT}")
+    print("Spotify callbacks: " + ", ".join(REDIRECT_URIS))
     app.run(host=HOST, port=PORT, debug=os.environ.get("FLASK_DEBUG") == "1")

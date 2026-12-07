@@ -61,12 +61,24 @@ You need Python 3.10+ and a Spotify account.
 
    Open <http://127.0.0.1:5000> and press **Connect Spotify**. Use `127.0.0.1`, not `localhost`: Spotify only accepts the redirect on the exact address you registered.
 
+### Reaching it from another address
+
+To open Music Metro through a tunnel or your own domain as well (say `https://music.example.com`), list every callback URL in `.env`, separated by commas, and register each one as a Redirect URI in your Spotify app:
+
+```
+SPOTIFY_REDIRECT_URIS=http://127.0.0.1:5000/callback,https://music.example.com/callback
+```
+
+Sign-in uses the callback on the address you opened the page on; on any other address it sends you to the first one. The proxy must pass the original `Host` header through (Cloudflare Tunnel does unless you set `httpHostHeader`). Spotify accepts `http` only for loopback addresses like `127.0.0.1`, so other callbacks must use `https`.
+
+Anyone who can open that address sees your listening and can press **Disconnect**, so keep it somewhere only you use.
+
 Until you connect, the page runs a **demo**: an endless invented playlist with short songs, so you can watch the map change. Add `?demo=1` to the URL to see the demo while signed in.
 
 ### Troubleshooting
 
 - **Port 5000 is in use (macOS):** the AirPlay Receiver listens on port 5000. Turn it off in System Settings → General → AirDrop & Handoff, or run on another port (`PORT=5001 python app.py`) and register `http://127.0.0.1:5001/callback` as the Redirect URI and in `.env`.
-- **Sign-in fails with `INVALID_CLIENT` or a redirect error:** the Redirect URI in your Spotify app must match `SPOTIFY_REDIRECT_URI` character for character.
+- **Sign-in fails with `INVALID_CLIENT` or a redirect error:** the Redirect URI in your Spotify app must match the callback in `SPOTIFY_REDIRECT_URIS` character for character.
 - **403 errors after signing in:** in development mode, an account that doesn't own the app must be listed under the app's User Management.
 
 ## Spotify scopes

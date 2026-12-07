@@ -40,9 +40,8 @@ def make_pkce_pair() -> tuple[str, str]:
 
 
 class SpotifyClient:
-    def __init__(self, client_id: str, redirect_uri: str, token_file: str) -> None:
+    def __init__(self, client_id: str, token_file: str) -> None:
         self.client_id = client_id
-        self.redirect_uri = redirect_uri
         self.token_file = token_file
         self._lock = threading.Lock()
         self._token = self._load()
@@ -82,11 +81,11 @@ class SpotifyClient:
 
     # ---------- OAuth ----------
 
-    def authorize_url(self, state: str, challenge: str) -> str:
+    def authorize_url(self, state: str, challenge: str, redirect_uri: str) -> str:
         return AUTH_URL + "?" + urlencode({
             "client_id": self.client_id,
             "response_type": "code",
-            "redirect_uri": self.redirect_uri,
+            "redirect_uri": redirect_uri,
             "code_challenge_method": "S256",
             "code_challenge": challenge,
             "scope": SCOPES,
@@ -104,11 +103,12 @@ class SpotifyClient:
         self._token = token
         self._save()
 
-    def exchange_code(self, code: str, verifier: str) -> None:
+    def exchange_code(self, code: str, verifier: str, redirect_uri: str) -> None:
+        """redirect_uri must be the one the sign-in started with."""
         resp = self.http.post(TOKEN_URL, data={
             "grant_type": "authorization_code",
             "code": code,
-            "redirect_uri": self.redirect_uri,
+            "redirect_uri": redirect_uri,
             "client_id": self.client_id,
             "code_verifier": verifier,
         }, timeout=15)
