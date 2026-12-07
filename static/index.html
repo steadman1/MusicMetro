@@ -25,7 +25,6 @@
   </header>
 
   <main class="stage">
-    <aside class="legend" id="legend" aria-label="Lines"></aside>
     <div class="map-wrap" id="map-wrap">
       <svg id="map" role="img" aria-label="Metro map of your recent listening" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="empty" id="empty" hidden>
@@ -37,13 +36,12 @@
   </main>
 
   <section class="np" id="np" aria-label="Now playing and queue">
-    <div class="np-bar">
+    <div class="np-bar" id="np-bar">
       <span class="np-time np-elapsed" id="np-elapsed">0:00</span>
       <div class="np-track" id="np-track">
         <div class="np-done" id="np-done"></div>
         <div class="np-car" id="np-car"></div>
       </div>
-      <span class="np-time np-total" id="np-total">0:00</span>
     </div>
     <div class="np-main">
       <a class="np-title" id="np-title" target="_blank" rel="noopener">No train in service</a>
@@ -69,7 +67,6 @@
     </div>
   </section>
 
-  <input type="color" id="color-picker" class="sr-only" tabindex="-1" aria-hidden="true">
   <div class="toast" id="toast" hidden></div>
   <script src="/static/app.js"></script>
 </body>

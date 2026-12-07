@@ -2,7 +2,9 @@
 
 Your Spotify listening, drawn as a live metro map.
 
-Every song you play becomes a **station**. Songs by the same artist share a **line**, and the lines are routed, bundled and joined by [MetroKit](https://github.com/steadman1/MetroKit.py), the metro-map layout engine this project is built on. The map keeps moving: trains run every line, your own train rides the line of the song that's playing, and old stations fade out as new ones open.
+Every song you play becomes a **station**, and each song connects straight to the one you played after it, and on into your queue. Each song's **line** carries its name and runs from its station to the next song's. [MetroKit](https://github.com/steadman1/MetroKit.py), the metro-map layout engine this project is built on, routes the lines and draws their turns.
+
+A single **car** rides the line of the song that's playing, reaching the next song's station as that song starts. It's an arrow tag that shows the song's name in reverse colours as it passes over it.
 
 A **Now Playing** card at the bottom of the page shows the current song, its station code, a progress bar with a train car moving along it, and what's arriving next from your queue.
 
@@ -10,21 +12,18 @@ A **Now Playing** card at the bottom of the page shows the current song, its sta
 
 | Metro | Music |
 | --- | --- |
-| Station | A song: one of your recent plays, the one playing now, or one queued up |
-| Line | An artist. Once all eight lines are in use, a new artist joins the line whose artist name is alphabetically closest |
-| Station code (e.g. `V3`) | Line letter (artist initial) and the station's number along that line |
-| Interchange capsule | Where one line's track runs through another line's station |
-| Your train (large, glowing) | Leaves the now-playing station when the song starts and reaches the next stop when it ends |
-| Grey station | A queued song: a station that hasn't opened yet |
-| Faded station | An older play. After 22 songs a station closes to make room for new ones |
+| Station | A song: one of your last 22 plays, the one playing now, or one of the next 5 in your queue |
+| Line | A song's own stretch of track, from its station to the next song's, labelled with its name |
+| Line colour | The song's artist. Up to eight artists get their own colour; after that a new artist shares the colour of the artist whose name is alphabetically closest |
+| Station code (e.g. `V3`) | The artist's initial and that artist's song number on the map, in listening order |
+| The car | Leaves the now-playing station when the song starts and arrives at the next song's station when it ends |
 
-Each line slot owns a straight corridor across the grid (horizontal, vertical or 45°). A new song is placed a few cells further along its line's corridor, so lines grow in the order you listened and cross each other like a real network. Stations keep their place while they're on the map, so only the parts that change are re-routed.
+A new song's station is placed a few cells on from the previous song's, on a straight, vertical or 45° heading where it can, steering clear of existing lines and leaning toward the same artist's other stations. Stations keep their place while they're on the map, so only the parts that change are re-routed. A song you play again moves to its new place in the order. When a station is older than the last 22 plays, it closes to make room.
 
 ### Things to try
 
-- **Hover** a station for the song, its status and transfers; **click** it to open the song in Spotify.
-- **Click a line** in the legend to highlight it on the map.
-- **Click the circle** at the end of a legend line to change that line's colour (saved in your browser).
+- **Hover** a station for the song and when you played it, or where it is in your queue.
+- **Click** a station to open the song in Spotify.
 
 ## Setup
 
@@ -101,20 +100,20 @@ musicmetro/
   layout.py             Groups songs into artist lines, places stations, runs MetroKit
   demo.py               The invented demo session
 metrokit/               MetroKit layout engine (vendored, see below)
-static/                 The page: map renderer, trains, legend and Now Playing card
+static/                 The page: map renderer, the car and the Now Playing card
 ```
 
-The server polls Spotify (the queue and recent plays are cached for a few seconds) and returns the map as data: an SVG path per line and an outline per station, already lane-offset and bevelled by MetroKit. The page draws that, animates trains along the paths, and fades between maps when stations change.
+The server polls Spotify (the queue and recent plays are cached for a few seconds) and returns the map as data: an SVG path per line and an outline per station, already lane-offset and bevelled by MetroKit. The page draws that, puts each song's name along its line, moves the car along the now-playing song's line, and fades between maps when stations change.
 
 ### MetroKit
 
-`metrokit/` is a copy of `Classes/` from [steadman1/MetroKit.py](https://github.com/steadman1/MetroKit.py) at commit `c3f280f`, including changes not yet committed there (lane-based rendering in `Renderer.py`, 8-direction routing in `MagnetismPathfinder.py`). Music Metro uses it unmodified:
+`metrokit/` is a copy of `Classes/` from [steadman1/MetroKit.py](https://github.com/steadman1/MetroKit.py) at commit `c3f280f`, including changes not yet committed there (lane-based rendering in `Renderer.py`, 8-direction routing in `MagnetismPathfinder.py`). Music Metro doesn't edit its files. It subclasses two classes and sets some drawing constants (thicker lines, bigger stations):
 
-- `MetroCoordinator` routes the lines; Music Metro subclasses it to replace k-means clustering with artist groups.
-- `Renderer` assigns lanes and draws turns and interchange capsules; Music Metro subclasses it to return path data instead of writing an SVG file.
+- `MetroCoordinator` routes the lines; Music Metro subclasses it to replace k-means clustering with one two-station line per pair of consecutive songs.
+- `Renderer` assigns lanes and draws turns and stations; Music Metro subclasses it to return path data (both ways round, so labels read left to right) instead of writing an SVG file, to give lanes only to lines that actually share track, and to cap the lane-order search on big bundles.
 
 ## Ideas for later
 
 - Friends' trains on the map (Spotify's Web API has no friend-activity endpoint, so this needs another data source).
-- Genre-based lines and colours (needs genre data from another API).
+- Genre-based colours (needs genre data from another API).
 - Mixing listening order with some randomness when connecting stations, so lines are less linear.
