@@ -1,10 +1,10 @@
 :root {
-  --bg: #1e1e1e;
-  --bg-2: #262626;
+  --bg: #fff;
+  --bg-2: #f2f2f2;
   --ink: #000;
   --paper: #fff;
-  --muted: #8a8a8a;
-  --dot: #333;
+  --muted: #777;
+  --dot: #ddd;
   --accent: #fbea55;
   --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
@@ -15,7 +15,7 @@ html { overflow: hidden; }
 body {
   margin: 0;
   background: var(--bg);
-  color: #eee;
+  color: #000;
   font-family: var(--font);
   font-variant-numeric: tabular-nums;
   display: grid;
@@ -39,16 +39,16 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .status { display: flex; align-items: center; gap: 10px; }
 .pill {
   font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
-  padding: 5px 10px; border: 2px solid #444; color: #bbb;
+  padding: 5px 10px; border: 2px solid #000; color: #000;
   display: inline-flex; align-items: center; gap: 7px;
 }
-.pill.live { border-color: #2DBE6C; color: #fff; }
+.pill.live { border-color: #000; color: #000; }
 .pill.live::before {
   content: ""; width: 8px; height: 8px; border-radius: 50%; background: #2DBE6C;
   animation: blink 1.6s ease-in-out infinite;
 }
-.pill.demo { border-color: var(--accent); color: var(--accent); }
-.pill.warn { border-color: #E5443A; color: #ff9d96; }
+.pill.demo { border-color: #000; color: #000; background: var(--accent); }
+.pill.warn { border-color: #e03d33; color: #e03d33; }
 @keyframes blink { 50% { opacity: 0.25; } }
 .btn {
   font: 700 13px/1 var(--font); text-decoration: none; cursor: pointer;
@@ -56,8 +56,8 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   box-shadow: 3px 3px 0 #000;
 }
 .btn:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #000; }
-.btn.ghost { background: transparent; color: #bbb; border-color: #444; box-shadow: none; }
-.btn.ghost:hover { color: #fff; border-color: #888; transform: none; }
+.btn.ghost { background: #fff; color: #000; border-color: #000; box-shadow: none; }
+.btn.ghost:hover { background: #000; color: #fff; transform: none; }
 .btn[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
 
 /* ---------- stage ---------- */
@@ -69,22 +69,22 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .fit-btn {
   position: absolute; right: 22px; top: 10px; z-index: 2;
   font: 700 11px/1 var(--font); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer;
-  padding: 7px 10px; background: #000; color: #fff; border: 2px solid #444;
+  padding: 7px 10px; background: #fff; color: #000; border: 2px solid #000;
 }
-.fit-btn:hover { border-color: #888; }
+.fit-btn:hover { background: #000; color: #fff; }
 
 .empty {
   position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
   color: var(--muted); pointer-events: none;
 }
-.empty-title { font-size: 22px; font-weight: 700; color: #ddd; margin: 0 0 6px; }
+.empty-title { font-size: 22px; font-weight: 700; color: #000; margin: 0 0 6px; }
 .empty p { margin: 0; }
 
 /* map layers */
 .layer { transition: opacity 0.9s ease; }
 .layer.entering { opacity: 0; }
 .layer.leaving { opacity: 0; pointer-events: none; transition: opacity 0.6s ease 0.5s; }
-.grid-dot { fill: #2c2c2c; }
+.grid-dot { fill: var(--dot); }
 
 .line { fill: none; stroke-linecap: butt; stroke-linejoin: round; transition: opacity 0.4s; }
 .line.draw { animation: draw 1.8s cubic-bezier(.6,.1,.2,1) both; }
@@ -108,7 +108,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 /* ---------- tooltip ---------- */
 .tip {
   position: fixed; z-index: 10; pointer-events: none; min-width: 200px; max-width: 320px;
-  background: #fff; color: #000; border: 3px solid #000; box-shadow: 4px 4px 0 rgba(0,0,0,.6);
+  background: #fff; color: #000; border: 3px solid #000; box-shadow: 4px 4px 0 #000;
 }
 .tip-top { display: flex; align-items: center; gap: 8px; padding: 7px 9px 5px; }
 .tip-badge { width: 34px; height: 34px; font-size: 13px; }
@@ -147,6 +147,12 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .np-title {
   display: block; font: 700 57px/57px var(--font); letter-spacing: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: inherit; text-decoration: none;
+}
+/* text that clips (overflow: hidden for the ellipsis) gets room above and
+   below its tight line box for accents and descenders (g, j, p, q, y);
+   the matching negative margin keeps the mockup's layout unchanged */
+.np-title, .np-artist, .np-next-title, .np-next-artist {
+  padding: 0.12em 0 0.26em; margin-top: -0.12em; margin-bottom: -0.26em;
 }
 .np-title[href]:hover { text-decoration: underline; text-decoration-thickness: 4px; }
 .np-sub { display: flex; align-items: center; gap: 11px; margin: 3px 0 0 1px; height: 57px; min-width: 0; }
