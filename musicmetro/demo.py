@@ -1,0 +1,93 @@
+"""A made-up listening session, used before you connect Spotify.
+
+Every artist, song and album here is invented. Songs are shortened to about a
+minute so the map visibly changes while you watch.
+"""
+from __future__ import annotations
+
+import random
+import time
+
+_CATALOG = {
+    "Velvet Junction": ("Night Service", ["Last Train Home", "Platform Nine", "Mind the Gap",
+                                          "Overground", "Signal Failure", "Terminus"]),
+    "Neon Tram": ("Electric Avenue Loop", ["Pantograph", "Tram Lights", "Third Rail Romance",
+                                           "Depot at Dawn"]),
+    "Mira Okafor": ("Transfer Season", ["Change Here", "Express Only", "Skip-Stop",
+                                        "Rush Hour Heart", "Northbound"]),
+    "The Switchbacks": ("Grade Separation", ["Viaduct", "Cut and Cover", "Tunnel Vision"]),
+    "Lumen Park": ("Interchange", ["Escalator Song", "Turnstile", "Ticket Hall"]),
+    "Casey Rowe": ("Off-Peak", ["Quiet Carriage", "Off-Peak", "Window Seat", "Sunday Service"]),
+    "Ana Lux": ("Circle Line", ["Loop", "Round Trip", "Orbit"]),
+    "Brakeman": ("Air Horn", ["Level Crossing", "Freight"]),
+    "Arlo & The Signals": ("Green Light", ["Proceed", "Caution", "Danger Ahead"]),
+    "Kiyo": ("Shinkansen", ["Bullet", "Nozomi"]),
+    "Dot Matrix": ("Departure Board", ["Delayed", "On Time", "Cancelled", "Platform Change"]),
+}
+
+# favourites come up more often, so some lines get long
+_WEIGHTS = {"Velvet Junction": 6, "Mira Okafor": 5, "Neon Tram": 4, "Casey Rowe": 3,
+            "Dot Matrix": 3, "The Switchbacks": 2, "Lumen Park": 2, "Ana Lux": 2,
+            "Brakeman": 1, "Arlo & The Signals": 1, "Kiyo": 1}
+
+_TRACKS = []
+for _artist, (_album, _songs) in _CATALOG.items():
+    for _n, _song in enumerate(_songs):
+        _TRACKS.append({
+            "id": f"demo-{_artist}-{_n}".replace(" ", "_"),
+            "name": _song,
+            "artists": [_artist],
+            "artist": _artist,
+            "album": _album,
+            "image": None,
+            "duration_ms": 45_000 + (sum(map(ord, _song)) % 5) * 7_000,
+            "uri": None,
+            "kind": "track",
+        })
+
+
+def _sequence_item(i: int) -> dict:
+    rng = random.Random(1234 + i)
+    artists = list(_WEIGHTS)
+    artist = rng.choices(artists, weights=[_WEIGHTS[a] for a in artists])[0]
+    choices = [t for t in _TRACKS if t["artist"] == artist]
+    return dict(choices[rng.randrange(len(choices))])
+
+
+class DemoSession:
+    """Plays an endless invented playlist against the wall clock."""
+
+    def __init__(self) -> None:
+        self.started = time.time() - 60 * 30  # pretend we've been listening a while
+        # durations are fixed per track, so precompute positions lazily
+        self._starts = [0.0]
+
+    def _index_at(self, elapsed_ms: float) -> int:
+        i = 0
+        while True:
+            if i + 1 >= len(self._starts):
+                self._starts.append(self._starts[i] + _sequence_item(i)["duration_ms"])
+            if self._starts[i + 1] > elapsed_ms:
+                return i
+            i += 1
+
+    def state(self) -> dict:
+        now = time.time()
+        elapsed = (now - self.started) * 1000
+        i = self._index_at(elapsed)
+        current = _sequence_item(i)
+        progress = int(elapsed - self._starts[i])
+
+        history = []
+        for j in range(i - 1, max(-1, i - 60), -1):
+            item = _sequence_item(j)
+            item["played_at"] = self.started + self._starts[j + 1] / 1000.0
+            history.append(item)
+        queue = [_sequence_item(j) for j in range(i + 1, i + 9)]
+        return {
+            "current": current,
+            "progress_ms": progress,
+            "is_playing": True,
+            "history": history,   # newest first
+            "queue": queue,
+        }

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music Metro</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f1f1f'/%3E%3Cpath d='M4 20h24' stroke='%23FDE95B' stroke-width='5'/%3E%3Ccircle cx='16' cy='20' r='6' fill='white' stroke='black' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 56 28" aria-hidden="true">
+        <path d="M2 9 H30 L40 19 H54" stroke="#FDE95B" stroke-width="5" fill="none"/>
+        <path d="M2 19 H22 L32 9 H54" stroke="#4A93F3" stroke-width="5" fill="none"/>
+        <rect x="21" y="5" width="12" height="18" rx="6" fill="#fff" stroke="#000" stroke-width="2.5"/>
+      </svg>
+      <h1>Music Metro</h1>
+    </div>
+    <div class="status">
+      <span class="pill" id="mode-pill">Connecting…</span>
+      <a class="btn" id="auth-btn" href="/login" hidden>Connect Spotify</a>
+      <button class="btn ghost" id="logout-btn" type="button" hidden>Disconnect</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <aside class="legend" id="legend" aria-label="Lines"></aside>
+    <div class="map-wrap" id="map-wrap">
+      <svg id="map" role="img" aria-label="Metro map of your recent listening" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="empty" id="empty" hidden>
+        <p class="empty-title">No service yet</p>
+        <p>Play something on Spotify — stations appear as you listen.</p>
+      </div>
+    </div>
+    <div class="tip" id="tip" hidden></div>
+  </main>
+
+  <section class="np" id="np" aria-label="Now playing and queue">
+    <div class="np-bar">
+      <span class="np-time np-elapsed" id="np-elapsed">0:00</span>
+      <div class="np-track" id="np-track">
+        <div class="np-done" id="np-done"></div>
+        <div class="np-car" id="np-car"></div>
+      </div>
+      <span class="np-time np-total" id="np-total">0:00</span>
+    </div>
+    <div class="np-main">
+      <a class="np-title" id="np-title" target="_blank" rel="noopener">No train in service</a>
+      <div class="np-sub">
+        <span class="badge" id="np-badge">—</span>
+        <span class="np-artist" id="np-artist">Start playing on Spotify</span>
+      </div>
+    </div>
+    <div class="np-next">
+      <div class="np-vert np-vert-up">Next up</div>
+      <div class="np-arrow" aria-hidden="true">
+        <svg viewBox="0 0 64 64"><path d="M6 16 L16 6 L44 34 L44 14 L58 14 L58 58 L14 58 L14 44 L34 44 Z"/></svg>
+      </div>
+      <div class="np-next-song">
+        <span class="badge" id="next-badge">—</span>
+        <div class="np-next-text">
+          <div class="np-next-title" id="next-title">End of the line</div>
+          <div class="np-next-artist" id="next-artist">Queue is empty</div>
+        </div>
+      </div>
+      <div class="np-vert" id="np-arr">Arr —</div>
+      <div class="np-later" id="np-later"></div>
+    </div>
+  </section>
+
+  <input type="color" id="color-picker" class="sr-only" tabindex="-1" aria-hidden="true">
+  <div class="toast" id="toast" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

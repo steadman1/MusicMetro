@@ -1,0 +1,95 @@
+"""Music Metro: your Spotify listening, drawn as a live metro map.
+
+Run:  python app.py   then open http://127.0.0.1:5000
+"""
+from __future__ import annotations
+
+import os
+import secrets
+
+from flask import Flask, jsonify, redirect, request, send_from_directory, session
+
+from musicmetro.listening import Listening
+from musicmetro.spotify import SpotifyClient, SpotifyError, make_pkce_pair
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+
+
+def load_env(path: str) -> None:
+    """Minimal .env reader: KEY=value lines; real environment variables win."""
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as fh:
+        for raw in fh:
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+load_env(os.path.join(ROOT, ".env"))
+
+CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "")
+REDIRECT_URI = os.environ.get("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:5000/callback")
+HOST = os.environ.get("HOST", "127.0.0.1")
+PORT = int(os.environ.get("PORT", "5000"))
+
+app = Flask(__name__, static_folder="static", static_url_path="/static")
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
+
+client = SpotifyClient(CLIENT_ID, REDIRECT_URI, os.path.join(ROOT, ".spotify_token.json"))
+listening = Listening(client)
+
+
+@app.get("/")
+def index():
+    return send_from_directory(os.path.join(ROOT, "static"), "index.html")
+
+
+@app.get("/login")
+def login():
+    if not CLIENT_ID:
+        return ("Set SPOTIFY_CLIENT_ID in .env (see .env.example) and restart.", 500)
+    verifier, challenge = make_pkce_pair()
+    state = secrets.token_urlsafe(16)
+    session["pkce_verifier"] = verifier
+    session["oauth_state"] = state
+    return redirect(client.authorize_url(state, challenge))
+
+
+@app.get("/callback")
+def callback():
+    if request.args.get("error"):
+        return redirect("/?auth_error=" + request.args["error"])
+    state = request.args.get("state")
+    if not state or state != session.pop("oauth_state", None):
+        return redirect("/?auth_error=state_mismatch")
+    verifier = session.pop("pkce_verifier", None)
+    try:
+        client.exchange_code(request.args.get("code", ""), verifier or "")
+    except SpotifyError:
+        return redirect("/?auth_error=token_exchange_failed")
+    return redirect("/")
+
+
+@app.post("/logout")
+def logout():
+    client.logout()
+    return jsonify(ok=True)
+
+
+@app.get("/api/state")
+def api_state():
+    snap = listening.snapshot(force_demo=request.args.get("demo") == "1")
+    snap["authed"] = client.authed
+    snap["configured"] = bool(CLIENT_ID)
+    # the map only changes when stations do; skip it if the page already has it
+    if request.args.get("have") == snap["layout"]["version"]:
+        snap["layout"] = {"version": snap["layout"]["version"], "unchanged": True}
+    return jsonify(snap)
+
+
+if __name__ == "__main__":
+    print(f"Music Metro running at http://{HOST}:{PORT}")
+    app.run(host=HOST, port=PORT, debug=os.environ.get("FLASK_DEBUG") == "1")

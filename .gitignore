@@ -1,0 +1,8 @@
+.env
+.spotify_token.json
+.spotify_token.json.tmp
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.claude/
