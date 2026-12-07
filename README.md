@@ -22,8 +22,13 @@ A new song's station is placed a few cells on from the previous song's, on a str
 
 ### Things to try
 
+- **Zoom** with the scroll wheel, a trackpad pinch or two fingers on a touch screen.
+- **Move around** by dragging the map (hold the mouse button, or one finger).
+- **Fit map** (top right, once you've moved) or a double-click brings the whole map back into view.
 - **Hover** a station for the song and when you played it, or where it is in your queue.
 - **Click** a station to open the song in Spotify.
+
+Lines, stations, the car and the Now Playing card follow the Figma mockup's measurements at 100% zoom: 28px lines with 19px names, stations 57px across with a 9px ring, and a 686px card.
 
 ## Setup
 

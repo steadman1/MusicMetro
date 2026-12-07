@@ -46,18 +46,19 @@ from Renderer import EPS, Renderer, _cross  # noqa: E402
 from Vertex import Vertex, VertexType  # noqa: E402
 
 GRID_W, GRID_H = 30, 16
-CELL_SIZE = 96          # MetroKit draws one grid cell as CELL_SIZE / 2 px
+CELL_SIZE = 192         # MetroKit draws one grid cell as CELL_SIZE / 2 px
 MAGNETISM = 0.0         # no pull onto other lines: consecutive songs would double back over each other
 MAX_ARTIST_SLOTS = 8
 MIN_GAP = 2             # Chebyshev distance between any two stations
 STEP = 3                # preferred distance (cells) from one song's station to the next
 MAX_ORDERED_BUNDLE = 5  # lane-order search is factorial; bigger bundles keep their first order
 
-# Thick lines that can carry a song name, like the mockup's bars.
-_rmod.STROKE = 16.0
-_rmod.STATION_R = 14.0
-_rmod.STATION_STROKE_W = 4.5
-_rmod.TURN_RADIUS = 30.0
+# Line and station sizes from the design mockup, in px at 100% zoom: 28px bars
+# that carry the song name, and stations 57px across with a 9px black ring.
+_rmod.STROKE = 28.0
+_rmod.STATION_R = 24.0
+_rmod.STATION_STROKE_W = 9.0
+_rmod.TURN_RADIUS = 60.0
 _rmod.LANE_STEP = _rmod.STROKE * _rmod.OFFSET_STEP_FACTOR
 _rmod.TURN_SLACK = _rmod.STATION_R - _rmod.STROKE / 2.0
 

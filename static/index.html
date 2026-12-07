@@ -26,7 +26,8 @@
 
   <main class="stage">
     <div class="map-wrap" id="map-wrap">
-      <svg id="map" role="img" aria-label="Metro map of your recent listening" preserveAspectRatio="xMidYMid meet"></svg>
+      <svg id="map" role="img" aria-label="Metro map of your recent listening. Scroll or pinch to zoom, drag to move." preserveAspectRatio="xMidYMid meet"></svg>
+      <button class="fit-btn" id="fit-btn" type="button" hidden>Fit map</button>
       <div class="empty" id="empty" hidden>
         <p class="empty-title">No service yet</p>
         <p>Play something on Spotify — stations appear as you listen.</p>
@@ -39,7 +40,8 @@
     <div class="np-bar" id="np-bar">
       <span class="np-time np-elapsed" id="np-elapsed">0:00</span>
       <div class="np-track" id="np-track">
-        <div class="np-done" id="np-done"></div>
+        <div class="np-hatch" id="np-hatch"></div>
+        <div class="np-car-edge" id="np-car-edge"></div>
         <div class="np-car" id="np-car"></div>
       </div>
     </div>
@@ -53,7 +55,7 @@
     <div class="np-next">
       <div class="np-vert np-vert-up">Next up</div>
       <div class="np-arrow" aria-hidden="true">
-        <svg viewBox="0 0 64 64"><path d="M6 16 L16 6 L44 34 L44 14 L58 14 L58 58 L14 58 L14 44 L34 44 Z"/></svg>
+        <svg viewBox="0 0 66 66"><polygon points="0,0 16,0 49,33 49,2 66,19 66,66 16,66 1,50 34,50 0,16"/></svg>
       </div>
       <div class="np-next-song">
         <span class="badge" id="next-badge">—</span>
