@@ -137,11 +137,11 @@ def api_queue():
     if not request.is_json:
         return jsonify(ok=False, error="Send JSON."), 415
     body = request.get_json(silent=True) or {}
-    uri, demo = body.get("uri") or "", bool(body.get("demo"))
+    uri, track_id, demo = body.get("uri") or "", body.get("id") or "", bool(body.get("demo"))
     if not demo and not (uri.startswith("spotify:track:") or uri.startswith("spotify:episode:")):
         return jsonify(ok=False, error="That song can't be queued from here."), 400
     try:
-        listening.enqueue(uri, demo)
+        listening.enqueue(uri, track_id, demo)
     except PlaybackError as exc:
         return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
     except SpotifyError as exc:

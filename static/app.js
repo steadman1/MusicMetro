@@ -258,12 +258,13 @@
       const res = await fetch("/api/queue", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uri: t.uri, demo: snap.mode === "demo" }),
+        body: JSON.stringify({ id: tid, uri: t.uri, demo: snap.mode === "demo" }),
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok || !out.ok) { toast(out.error || "Couldn't queue that song."); return; }
       toast(`Queued: ${t.name}`, "ok");
-      setTimeout(pollNow, 600);
+      pollNow();                    // its line, straight away
+      setTimeout(pollNow, 2500);    // and again once Spotify's own queue has it
     } catch (err) {
       toast("Couldn't reach Music Metro to queue that song.");
     }

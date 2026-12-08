@@ -31,6 +31,13 @@ class SpotifySource:
         self._queue = ([], 0.0)
         self._top = ([], 0.0)
         self._last_id = None
+        self._added: list = []   # (track, until): songs just queued, before Spotify's queue shows them
+
+    def queued(self, track: dict) -> None:
+        """A song was just added to the queue: show it now (where Spotify puts
+        it, after other songs you've just queued) until Spotify's queue does."""
+        self._added.append((dict(track), time.time() + 15))
+        self._queue = (self._queue[0], 0.0)   # and ask Spotify for the queue again
 
     def forget(self) -> None:
         """Fetch the queue and recent plays afresh next time (playback changed)."""
@@ -87,12 +94,16 @@ class SpotifySource:
         elif not current:
             self._queue = ([], now)
 
+        queue = self._queue[0]
+        real = {t["id"] for t in queue}
+        self._added = [(t, until) for t, until in self._added if until > now and t["id"] not in real]
+        queue = [t for t, _ in self._added] + queue
         return {
             "current": current,
             "progress_ms": playing.get("progress_ms") or 0,
             "is_playing": bool(playing.get("is_playing")),
             "history": self._recent[0],
-            "queue": self._queue[0],
+            "queue": queue,
             "older": self._top_tracks(now),
         }
 
@@ -109,13 +120,18 @@ class Listening:
         self._fallback: dict = {}   # mode -> kept edge: rebuild around it if laying the new queue fails
         self._upcoming: list = []   # the queue's URIs, to follow a song played on its own
 
-    def enqueue(self, uri: str, demo: bool) -> None:
-        """Add a song to the end of your queue. Raises PlaybackError."""
+    def enqueue(self, uri: str, track_id: str, demo: bool) -> None:
+        """Add a song to your queue; it shows (and its line is drawn) on the
+        very next update. Raises PlaybackError."""
         if demo or not self.client.authed:
             raise PlaybackError("demo", "The demo's queue can't be changed. Connect Spotify to queue songs.")
         self.client.add_to_queue(uri)
         with self._lock:
-            self.spotify.forget()   # fetch the new queue on the next update
+            track = self._known.get(track_id)
+            if track and track.get("uri") == uri:
+                self.spotify.queued(track)
+            else:
+                self.spotify.forget()   # not one we know: fetch the queue afresh
 
     def play(self, uri: str, track_id: str, demo: bool) -> None:
         """Play a song now, then rebuild the map around the new queue once
