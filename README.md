@@ -38,7 +38,7 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 - **Move around** by dragging the map (hold the mouse button, or one finger).
 - **Follow** (just above the Now Playing card), or a click on the car in the progress bar, keeps the camera on the train car as it moves. The button tucks away under the card while you're following and slides back up when you stop. You can still zoom in and out; dragging the map stops following.
 - **Double-click** the map to bring the view back to the train.
-- **Click the logo** (top left) to open the side bar, with **Disconnect Spotify** in it; click the logo again, outside the bar or press Esc to close it.
+- **Click the logo** (top left) to open the side bar (the name Music Metro appears beside the logo), with **Disconnect Spotify** in it; click the logo again, outside the bar or press Esc to close it.
 
 Edges, stations, the car and the Now Playing card follow the Figma mockup's measurements at 100% zoom: 28px lines, stations 57px across with a 9px ring, and a card 242px tall (scaled down below 686px wide; its progress bar 22px, with an 18px car), its title 44px and its other text 28px. The car is 19px tall, 4.5px in from each edge of its line, drawn twice in the colour text takes on its line (black on yellow and teal, white on the rest): at 10%, and at 60% with an overlay blend.
 

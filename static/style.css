@@ -33,9 +33,17 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 }
 .topbar > * { pointer-events: auto; }
 /* the app's icon, on its own: it opens (and closes) the side bar */
-.brand { display: flex; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.brand { position: relative; display: flex; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
 .brand-mark { display: block; width: 44px; height: 44px; transition: transform 0.2s ease; }
 .brand:hover .brand-mark { transform: scale(1.06); }
+/* the name beside the logo, only while the side bar is open */
+.brand-name {
+  position: absolute; left: 100%; top: 50%; margin-left: 12px;   /* beside the logo, taking no room */
+  font: 700 20px/1 var(--font); letter-spacing: 0.02em; text-transform: uppercase;
+  color: #000; white-space: nowrap; opacity: 0; transform: translate(-8px, -50%); pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.35s cubic-bezier(.2, .8, .2, 1);
+}
+body.side-open .brand-name { opacity: 1; transform: translate(0, -50%); transition-delay: 0.08s; }
 .brand:focus-visible { outline: 2px solid #000; outline-offset: 3px; }
 
 /* ---------- side bar ---------- */
@@ -402,6 +410,7 @@ body.side-open .side { transform: none; }
 @media (max-width: 820px) {
   .topbar { padding: 10px 12px 0; }
   .brand-mark { width: 38px; height: 38px; }
+  .brand-name { font-size: 17px; margin-left: 10px; }
   .side-body { padding-top: 70px; }
 }
 @media (prefers-reduced-motion: reduce) {
