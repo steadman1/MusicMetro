@@ -75,7 +75,7 @@
     follow: $("follow-btn"), carHit: $("np-car-hit"), tipBackdrop: $("tip-backdrop"),
     artist: $("np-artist"), album: $("np-album"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
     nextArtist: $("next-artist"), arr: $("np-arr"), later: $("np-later"),
-    npQueue: $("np-queue"), nextHandle: $("next-handle"), nextRow: document.querySelector(".np-next"),
+    npQueue: $("np-queue"), sheetBackdrop: $("sheet-backdrop"), nextHandle: $("next-handle"), nextRow: document.querySelector(".np-next"),
   };
 
   const params = new URLSearchParams(location.search);
@@ -1826,6 +1826,8 @@
     // where the overlapping circles are now, to fly them down into their rows
     const circles = [...els.later.children].map((b) => [b.dataset.tid, b.getBoundingClientRect()]);
     qsheet.open = true;
+    els.sheetBackdrop.hidden = false;   // the map behind can't be hovered or tapped
+    setFocus(null);
     els.np.classList.add("open", "opening", "reach");
     els.npQueue.hidden = false;
     renderQueueRows();
@@ -1874,17 +1876,63 @@
       if (qsheet.open) return;   // opened again meanwhile
       els.npQueue.hidden = true;
       els.npQueue.replaceChildren();
+      els.sheetBackdrop.hidden = true;
       els.np.classList.remove("open", "opening");
       qsheet.moving = false;
       placeFollowDock();
     };
   }
 
-  // a click outside the card, or Esc, closes it
+  // a click outside the card, or Esc, closes it; on the cover over the map,
+  // that's all the click does
   addEventListener("pointerdown", (e) => {
     if (qsheet.open && !els.np.contains(e.target) && !els.tip.contains(e.target)) closeQueue();
   }, true);
+  els.sheetBackdrop.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); });
+  els.sheetBackdrop.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); });
   addEventListener("keydown", (e) => { if (e.key === "Escape") closeQueue(); });
+
+  // Swiping down on the open sheet sends it away: from the list only once it's
+  // scrolled to the top (before that the swipe scrolls it), from the rest of
+  // the card any time. The card follows the finger; let go far or fast enough
+  // and the sheet closes, else it springs back.
+  const SWIPE_CLOSE = 90;   // screen px
+  let swipe = null;
+  els.np.addEventListener("touchstart", (e) => {
+    if (!qsheet.open || qsheet.drag || e.touches.length !== 1 || e.target.closest(".np-handle")) return;
+    const inList = els.npQueue.contains(e.target);
+    swipe = { y0: e.touches[0].clientY, t0: performance.now(), inList, active: false, dy: 0, last: [] };
+  }, { passive: true });
+  els.np.addEventListener("touchmove", (e) => {
+    if (!swipe || qsheet.drag) return;
+    const y = e.touches[0].clientY, dy = y - swipe.y0;
+    if (!swipe.active) {
+      if (swipe.inList && els.npQueue.scrollTop > 0) { swipe = null; return; }   // it's scrolling the list
+      if (dy < 6) { if (dy < -6) swipe = null; return; }                         // up: a scroll, not a swipe
+      swipe.active = true;
+      swipe.y0 = y;   // start following from here, without a jump
+      els.np.style.transition = "none";
+    }
+    e.preventDefault();   // the list doesn't scroll while the card follows the finger
+    swipe.dy = Math.max(0, y - swipe.y0);
+    swipe.last.push([performance.now(), swipe.dy]);
+    if (swipe.last.length > 5) swipe.last.shift();
+    const zoom = parseFloat(els.np.style.zoom) || 1;
+    els.np.style.transform = `translateY(${(swipe.dy / zoom).toFixed(1)}px)`;
+  }, { passive: false });
+  const endSwipe = () => {
+    const s = swipe;
+    swipe = null;
+    if (!s || !s.active) return;
+    const [ta, ya] = s.last[0] || [0, 0], [tb, yb] = s.last[s.last.length - 1] || [1, 0];
+    const speed = (yb - ya) / Math.max(1, tb - ta);   // px per ms, down
+    els.np.style.transition = "transform 0.3s cubic-bezier(.2, .8, .2, 1), bottom 0.38s cubic-bezier(.2, .8, .2, 1)";
+    els.np.style.transform = "";
+    if (s.dy > SWIPE_CLOSE || speed > 0.6) closeQueue();
+    setTimeout(() => { if (!swipe) els.np.style.transition = ""; }, 320);
+  };
+  els.np.addEventListener("touchend", endSwipe);
+  els.np.addEventListener("touchcancel", endSwipe);
 
   const queueRows = () => [els.nextRow, ...els.npQueue.querySelectorAll(".np-qrow")];
 

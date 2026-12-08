@@ -422,6 +422,10 @@ body.side-open .side { transform: none; }
   scrollbar-width: thin; scrollbar-color: #000 transparent;
 }
 .np.opening .np-queue { overflow: hidden; }
+/* the queue sheet open: an invisible cover over the map (under the card and
+   the buttons above it), so taps and hovers behind the sheet do nothing */
+.sheet-backdrop { position: fixed; inset: 0; z-index: 2; touch-action: none; }
+.sheet-backdrop[hidden] { display: none; }
 /* a queue circle flying down from the overlap into its row as the sheet opens */
 .badge-flight { position: absolute; z-index: 4; margin: 0; pointer-events: none; }
 .np-queue[hidden] { display: none; }
