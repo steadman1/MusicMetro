@@ -1421,6 +1421,7 @@
     }
     const arr = tipArr(t);
     if (arr) html("div", "hc-vert hc-arr", arr, row);
+    songButtons(tid, els.tip);
     els.tip.hidden = false;
     for (const box of els.tip.querySelectorAll(".hc-title, .hc-artist")) fitMarquee(box);
     moveTip(e);
@@ -1509,6 +1510,52 @@
   els.map.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; }, true);
   const touchy = () => lastPointer === "touch" || lastPointer === "pen" || matchMedia("(hover: none)").matches;
 
+  // The card's buttons, always there: Play now (P), Queue (Q), Spotify (S).
+  // A card following the pointer can't be clicked, but the keys work on it;
+  // a clicked (pinned) card takes clicks too.
+  const SONG_ACTIONS = [
+    { key: "p", label: (t) => (t.status === "now" ? "Playing" : "Play now"), off: (t) => t.status === "now",
+      run: (tid) => playSong(tid), primary: true },
+    { key: "q", label: (t) => (t.status === "queued" ? "Queued" : "Queue"), off: (t) => t.status === "now" || t.status === "queued",
+      run: (tid) => queueSong(tid) },
+    { key: "s", label: () => "Spotify", off: (t) => !t.url,
+      run: (tid) => { const t = snap.tracks[tid]; if (t && t.url) window.open(t.url, "_blank", "noopener"); } },
+  ];
+
+  function songButtons(tid, parent) {
+    const t = snap && snap.tracks[tid];
+    if (!t) return;
+    const row = html("div", "hc-actions", null, parent);
+    for (const a of SONG_ACTIONS) {
+      const b = html("button", "hc-btn" + (a.primary ? " primary" : ""), null, row);
+      b.type = "button";
+      b.disabled = a.off(t);
+      html("span", "hc-key", a.key.toUpperCase(), b);
+      html("span", null, a.label(t), b);
+      b.title = `${a.label(t)} (${a.key.toUpperCase()})`;
+      b.addEventListener("click", () => songAction(a, tid));
+    }
+  }
+
+  function songAction(a, tid) {
+    const t = snap && snap.tracks[tid];
+    if (!t || a.off(t)) return;
+    closeSheet();
+    hideTip();
+    setFocus(null);
+    a.run(tid);
+  }
+
+  // P, Q, S act on the song whose card is showing (hovered, pinned or open)
+  addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    if (/^(input|textarea|select)$/i.test((e.target && e.target.tagName) || "") || (e.target && e.target.isContentEditable)) return;
+    const a = SONG_ACTIONS.find((x) => x.key === e.key.toLowerCase());
+    if (!a || els.tip.hidden || !tipTrack) return;
+    e.preventDefault();
+    songAction(a, tipTrack);
+  });
+
   // Clicking a song opens its card with buttons. On touch screens it opens in
   // the middle of the screen; with a mouse it stays where it is (near the
   // pointer), pinned, with the buttons under it.
@@ -1523,19 +1570,6 @@
     els.tip.classList.toggle("pinned", !centred);
     els.tipBackdrop.classList.toggle("clear", !centred);
     if (centred) els.tip.style.left = els.tip.style.top = "";
-    const actions = html("div", "hc-actions", null, els.tip);
-    const play = html("button", "hc-btn primary", t.status === "now" ? "Playing" : "Play now", actions);
-    play.type = "button";
-    play.disabled = t.status === "now";
-    play.addEventListener("click", () => { closeSheet(); playSong(tid); });
-    const queue = html("button", "hc-btn", t.status === "queued" ? "Queued" : "Queue", actions);
-    queue.type = "button";
-    queue.disabled = t.status === "now" || t.status === "queued";
-    queue.addEventListener("click", () => { closeSheet(); queueSong(tid); });
-    const open = html("button", "hc-btn", "Go to Spotify", actions);
-    open.type = "button";
-    open.disabled = !t.url;
-    open.addEventListener("click", () => { closeSheet(); if (t.url) window.open(t.url, "_blank", "noopener"); });
     els.tipBackdrop.hidden = false;
     if (key) focusEdge(key);
     for (const box of els.tip.querySelectorAll(".hc-title, .hc-artist")) fitMarquee(box);

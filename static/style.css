@@ -167,6 +167,16 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   background: #fff; color: #000; border: 2px solid #000;
 }
 .hc-btn.primary { background: var(--accent); }
+.hc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.hc-btn:disabled { opacity: 0.45; cursor: default; }
+/* the shortcut key, as a little key cap */
+.hc-key {
+  display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; padding: 0 0.25em;
+  border: 2px solid currentColor; font-size: 0.85em; letter-spacing: 0; line-height: 1;
+}
+/* following the pointer, the card is a picture: its buttons show, but can't be clicked */
+.tip:not(.pinned):not(.sheet) .hc-actions { margin-top: 8px; }
+.tip:not(.pinned):not(.sheet) .hc-btn { height: 40px; font-size: 13px; padding: 0 10px; }
 .hc-btn:active { background: #000; color: #fff; }
 .tip-backdrop { position: fixed; inset: 0; z-index: 29; background: rgba(255, 255, 255, 0.55); }
 .tip-backdrop.clear { background: transparent; }
