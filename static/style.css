@@ -166,6 +166,10 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .hc-btn.primary { background: var(--accent); }
 .hc-btn:active { background: #000; color: #fff; }
 .tip-backdrop { position: fixed; inset: 0; z-index: 29; background: rgba(255, 255, 255, 0.55); }
+.tip-backdrop.clear { background: transparent; }
+/* with a mouse, a clicked card stays where it is, its buttons as wide as it */
+.tip.pinned { pointer-events: auto; z-index: 30; display: flex; flex-direction: column; gap: 8px; }
+.tip.pinned .hc-btn { height: 40px; font-size: 13px; padding: 0 10px; }
 /* the hover card: Now Playing's Next Up row, under a status bar */
 .hc-bar { height: 28px; display: flex; align-items: center; padding: 0 6px; color: var(--accent); font: 700 17px/1 var(--font); white-space: nowrap; }
 .hc-row { display: flex; gap: 2px; height: 82px; }

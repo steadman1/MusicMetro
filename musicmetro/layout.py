@@ -415,28 +415,44 @@ class Planner:
             return [p for i, p in enumerate(pts) if p != pts[i - 1]]
 
         # parks: large, on the edges of that area, reaching in from beyond it;
-        # only their inner corners are cut
+        # only their inner corners are cut. Every edge gets at least one.
         parks = []
-        for _ in range(rng.randint(3, 6)):
-            for _ in range(80):
-                side = rng.choice(("top", "bottom", "left", "right"))
-                length, depth = rng.randint(10, 22), rng.randint(5, 10)
-                cut = rng.choice((2, 3, 3, 4))
-                if side in ("top", "bottom"):
-                    x0 = rng.uniform(bx0 - 4, bx1 - length + 4)
-                    if side == "top":
-                        box, cuts = (x0, by0 - 8, x0 + length, by0 + depth), (0, 0, cut, cut)
+        river_boxes = list(taken)
+
+        def park_on(side, ignore_rivers=False):
+            length, depth = rng.randint(10, 22), rng.randint(5, 10)
+            cut = rng.choice((2, 3, 3, 4))
+            if side in ("top", "bottom"):
+                x0 = rng.uniform(bx0 - 4, bx1 - length + 4)
+                if side == "top":
+                    return (x0, by0 - 8, x0 + length, by0 + depth), (0, 0, cut, cut)
+                return (x0, by1 - depth, x0 + length, by1 + 8), (cut, cut, 0, 0)
+            y0 = rng.uniform(by0 - 4, by1 - length + 4)
+            if side == "left":
+                return (bx0 - 8, y0, bx0 + depth, y0 + length), (0, cut, cut, 0)
+            return (bx1 - depth, y0, bx1 + 8, y0 + length), (cut, 0, 0, cut)
+
+        sides = ["top", "bottom", "left", "right"]
+        sides += [rng.choice(sides) for _ in range(rng.randint(0, 2))]
+        for i, side in enumerate(sides):
+            placed = False
+            # one per edge for certain: if a river's in the way, it may run over the park
+            for ignore_rivers in ((False, True) if i < 4 else (False,)):
+                for _ in range(120):
+                    box, cuts = park_on(side)
+                    if ignore_rivers:
+                        clear = [b for b in taken if b not in river_boxes]
+                        saved, taken[:] = taken[:], clear
+                        ok = free(box)
+                        taken[:] = saved
                     else:
-                        box, cuts = (x0, by1 - depth, x0 + length, by1 + 8), (cut, cut, 0, 0)
-                else:
-                    y0 = rng.uniform(by0 - 4, by1 - length + 4)
-                    if side == "left":
-                        box, cuts = (bx0 - 8, y0, bx0 + depth, y0 + length), (0, cut, cut, 0)
-                    else:
-                        box, cuts = (bx1 - depth, y0, bx1 + 8, y0 + length), (cut, 0, 0, cut)
-                if free(box):
-                    taken.append(box)
-                    parks.append({"kind": "park", "d": path(octagon(*box, cuts), True, 0.5)})
+                        ok = free(box)
+                    if ok:
+                        taken.append(box)
+                        parks.append({"kind": "park", "d": path(octagon(*box, cuts), True, 0.5)})
+                        placed = True
+                        break
+                if placed:
                     break
         return parks + rivers   # rivers drawn over parks
 

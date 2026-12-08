@@ -476,7 +476,11 @@
   els.np.addEventListener("mouseover", (e) => focusBadge(e.target.closest(".badge")));
   els.np.addEventListener("click", (e) => {
     const b = e.target.closest(".badge");
-    if (b && b.dataset.tid) playSong(b.dataset.tid);
+    if (!b || !b.dataset.tid || b === els.badge) return;
+    const song = byTrack[b.dataset.tid];
+    const ln = song && layout && layout.lines[song.line];
+    const r = b.getBoundingClientRect();
+    openSheet(b.dataset.tid, ln && ln.key, touchy() ? null : { x: r.left, y: r.top - 8 });
   });
   els.np.addEventListener("mouseleave", () => focusBadge(null));
 
@@ -603,17 +607,20 @@
     // the hover target: the same line, wider and invisible (see updateHitWidth)
     const hit = el("path", { class: "line-hit", d: ln.draw }, scene.gHits);
     const ed = { path, hit, ln };
-    hit.addEventListener("mouseenter", (e) => {
-      if (pointers.size) return;
+    const hover = (e) => {
+      if (!hoverAllowed(e)) return;
       if (ed.ln.track) showTip(ed.ln.track, e);
       focusEdge(ed.ln.key);
+    };
+    hit.addEventListener("mouseenter", hover);
+    hit.addEventListener("mousemove", (e) => {
+      if (els.tip.hidden || tipTrack !== ed.ln.track) hover(e);   // after the camera stops, a nudge brings it back
+      else moveTip(e);
     });
-    hit.addEventListener("mousemove", moveTip);
     hit.addEventListener("mouseleave", () => { if (sheetOpen) return; hideTip(); setFocus(null); });
     hit.addEventListener("click", () => {
       if (dragged || !ed.ln.track) return;
-      if (touchy()) openSheet(ed.ln.track, ed.ln.key);   // no hover on touch: show the card, with buttons
-      else playSong(ed.ln.track);
+      openSheet(ed.ln.track, ed.ln.key, touchy() ? null : lastClick);   // the card, with buttons
     });
     return ed;
   }
@@ -706,8 +713,8 @@
         const shape = el(st.tag, Object.assign({ class: "shape" }, st.attrs), g);
         s = { g, shape, tag: st.tag };
         scene.stations.set(key, s);
-        g.addEventListener("mouseenter", () => { if (!pointers.size) focusStation(key); });
-        g.addEventListener("mouseleave", () => setFocus(null));
+        g.addEventListener("mouseenter", (e) => { if (hoverAllowed(e)) focusStation(key); });
+        g.addEventListener("mouseleave", () => { if (!sheetOpen) setFocus(null); });
         fresh.stations.push(key);
         return;
       }
@@ -835,6 +842,7 @@
   // still, or, while following the train, keeping the train in the middle.
   function zoomAt(clientX, clientY, factor) {
     if (!cam) return;
+    cameraMoved();
     const maxW = maxViewWidth();
     if (following) {
       // zoom the view the camera is gliding to, around the train
@@ -859,6 +867,7 @@
 
   function panBy(dxPx, dyPx) {
     setFollow(false);   // moving the map ends following
+    cameraMoved();
     const r = els.map.getBoundingClientRect();
     setView([cam[0] - (dxPx / r.width) * cam[2], cam[1] - (dyPx / r.height) * cam[3], cam[2], cam[3]]);
   }
@@ -1410,8 +1419,12 @@
   }
 
   function moveTip(e) {
-    if (sheetOpen) return;   // the touch card sits in the middle of the screen
+    if (sheetOpen) return;   // an open card stays put
     if (e) tipAt = { x: e.clientX, y: e.clientY };
+    placeTip();
+  }
+
+  function placeTip() {
     if (!tipAt || els.tip.hidden) return;
     const r = els.tip.getBoundingClientRect();
     const b = tipBounds();
@@ -1432,6 +1445,29 @@
     tipTrack = null;
   }
 
+  // ---------- hover only when the pointer moves ----------
+  // When the camera moves (scrolling, dragging, following), lines slide under
+  // a still pointer and the browser reports entering them. Cards and focus
+  // only follow the pointer actually moving onto something.
+  let lastMouse = { x: -1, y: -1 };
+  let lastClick = null;
+  let cameraMovedAt = 0;
+  document.addEventListener("mousemove", (e) => { lastMouse = { x: e.clientX, y: e.clientY }; }, true);
+  document.addEventListener("click", (e) => { lastClick = { x: e.clientX, y: e.clientY }; }, true);
+
+  function hoverAllowed(e) {
+    if (sheetOpen || pointers.size) return false;
+    if (performance.now() - cameraMovedAt < 250) return false;
+    // the same spot as the last real move: the map moved, not the pointer
+    return !(e && e.clientX === lastMouse.x && e.clientY === lastMouse.y && e.type === "mouseenter");
+  }
+
+  // the user moved the camera: drop any hover card and focus
+  function cameraMoved() {
+    cameraMovedAt = performance.now();
+    if (!sheetOpen) { hideTip(); setFocus(null); }
+  }
+
   // ---------- the touch card ----------
   // On touch screens there's no hover: tapping a line opens its card in the
   // middle of the screen, with "Play now" and "Go to Spotify" under it.
@@ -1440,14 +1476,20 @@
   els.map.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; }, true);
   const touchy = () => lastPointer === "touch" || lastPointer === "pen" || matchMedia("(hover: none)").matches;
 
-  function openSheet(tid, key) {
+  // Clicking a song opens its card with buttons. On touch screens it opens in
+  // the middle of the screen; with a mouse it stays where it is (near the
+  // pointer), pinned, with the buttons under it.
+  function openSheet(tid, key, at) {
     const t = snap && snap.tracks[tid];
     if (!t) return;
     sheetOpen = false;
-    showTip(tid, null);
+    showTip(tid, at ? { clientX: at.x, clientY: at.y } : null);
     sheetOpen = true;
-    els.tip.classList.add("sheet");
-    els.tip.style.left = els.tip.style.top = "";
+    const centred = touchy() || !at;
+    els.tip.classList.toggle("sheet", centred);
+    els.tip.classList.toggle("pinned", !centred);
+    els.tipBackdrop.classList.toggle("clear", !centred);
+    if (centred) els.tip.style.left = els.tip.style.top = "";
     const actions = html("div", "hc-actions", null, els.tip);
     const play = html("button", "hc-btn primary", t.status === "now" ? "Playing" : "Play now", actions);
     play.type = "button";
@@ -1462,14 +1504,15 @@
     open.disabled = !t.url;
     open.addEventListener("click", () => { closeSheet(); if (t.url) window.open(t.url, "_blank", "noopener"); });
     els.tipBackdrop.hidden = false;
-    focusEdge(key);
+    if (key) focusEdge(key);
     for (const box of els.tip.querySelectorAll(".hc-title, .hc-artist")) fitMarquee(box);
+    if (!centred) placeTip();   // it grew (the buttons): keep it in the clear area
   }
 
   function closeSheet() {
     if (!sheetOpen) return;
     sheetOpen = false;
-    els.tip.classList.remove("sheet");
+    els.tip.classList.remove("sheet", "pinned");
     els.tipBackdrop.hidden = true;
     hideTip();
     setFocus(null);
