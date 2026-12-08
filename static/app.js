@@ -3048,7 +3048,7 @@
   const ME_R = 24;      // the round end's radius, px (where the picture sits)
   const ME_TIP = 36;    // from the round end's middle to the tip
   const ME_GAP = 6;     // between the tip and the train
-  const ME_EDGE = 10;   // the round end is kept this far inside the clear area
+  const ME_EDGE = 4;    // the round end is kept this far inside the window, below the header and above the card
   let meSide = -1;      // -1 to the left of the train, +1 to its right (eased between)
   let meSideTo = -1;
 
@@ -3088,7 +3088,12 @@
     if (!flight && view.car.pts) {
       for (const [x, y] of view.car.pts) half = Math.max(half, Math.abs(scr(x, y)[0] - px));
     }
-    const b = tipBounds();
+    // the clear map area: the window, between the header and the Now Playing card
+    const b = {
+      left: 0, right: innerWidth,
+      top: document.querySelector(".topbar").getBoundingClientRect().bottom,
+      bottom: els.np.getBoundingClientRect().top,
+    };
     const reach = half + ME_GAP + ME_TIP;
     const fitsLeft = px - reach - ME_R - ME_EDGE >= b.left, fitsRight = px + reach + ME_R + ME_EDGE <= b.right;
     if (fitsLeft) meSideTo = -1;
