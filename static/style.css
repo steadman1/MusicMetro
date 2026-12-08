@@ -181,7 +181,7 @@ body.side-open .side { transform: none; }
   position: absolute; inset: 0; width: 64px; height: 64px; overflow: visible;
 }
 .me-tag-pic {
-  position: absolute; left: 10px; top: 10px; width: 44px; height: 44px; border-radius: 50%;
+  position: absolute; left: 14px; top: 14px; width: 36px; height: 36px; border-radius: 50%;
   object-fit: cover; background: #e6e6e6; pointer-events: none;
 }
 /* grabbing the car: its outline, wider, over everything on the map */
