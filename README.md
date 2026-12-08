@@ -42,7 +42,7 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 - **Play**: while Spotify is paused, the progress bar says **Paused** by the time, and a **Play** button to the right of Follow carries on where it stopped.
 - **Click the logo** (top left) to open the side bar (the name Music Metro appears beside the logo), with **Disconnect Spotify** in it; click the logo again, outside the bar or press Esc to close it.
 
-Edges, stations, the car and the Now Playing card follow the Figma mockup's measurements at 100% zoom: 28px lines, stations 57px across with a 9px ring, and a card 242px tall (scaled down below 686px wide; its progress bar 22px, with an 18px car), its title 44px and its other text 28px. The car is 19px tall, 4.5px in from each edge of its line, drawn twice in the colour text takes on its line (black on yellow and teal, white on the rest): at 10%, and at 60% with an overlay blend.
+Edges, stations, the car and the Now Playing card follow the Figma mockup's measurements at 100% zoom: 28px lines, stations 57px across with a 9px ring, and a card 242px tall (scaled down below 686px wide; its progress bar 18px, with a 14px car), its title 44px and its other text 28px. The car is 19px tall, 4.5px in from each edge of its line, drawn twice in the colour text takes on its line (black on yellow and teal, white on the rest): at 10%, and at 60% with an overlay blend.
 
 ## Setup
 

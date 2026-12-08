@@ -293,12 +293,12 @@ body.side-open .side { transform: none; }
    time and the car stay easy to see and tap. */
 .np-bar {
   --c: #ffe51f; --bs: 1;
-  display: flex; align-items: center; background: #000; height: calc(22px * var(--bs)); padding-left: calc(3px * var(--bs));
+  display: flex; align-items: center; background: #000; height: calc(18px * var(--bs)); padding-left: calc(3px * var(--bs));
 }
-.np-time { font: 700 calc(13px * var(--bs))/1 var(--font); }
+.np-time { font: 700 calc(12px * var(--bs))/1 var(--font); }
 .np-elapsed { color: var(--c); width: calc(30px * var(--bs)); flex: none; position: relative; margin-right: calc(8px * var(--bs)); }
 /* next to the time while Spotify is paused */
-.np-paused { color: #fff; flex: none; margin-right: calc(10px * var(--bs)); text-transform: uppercase; letter-spacing: 0.08em; font-size: calc(11px * var(--bs)); }
+.np-paused { color: #fff; flex: none; margin-right: calc(10px * var(--bs)); text-transform: uppercase; letter-spacing: 0.08em; font-size: calc(10px * var(--bs)); }
 .np-paused[hidden] { display: none; }
 .np-track { position: relative; flex: 1; align-self: stretch; overflow: hidden; }   /* the car slides in from beyond its left edge */
 .np-hatch {
@@ -306,20 +306,20 @@ body.side-open .side { transform: none; }
   background: #fff;
   clip-path: inset(0 0 0 calc(42px * var(--bs)));
 }
-/* the car: 18px tall, its 2px black outline running the full height of the
-   22px bar */
+/* the car: 14px tall, its 2px black outline running the full height of the
+   18px bar (its nose at the same angle as before) */
 .np-car-edge {
-  position: absolute; top: 0; left: 0; width: calc(53px * var(--bs)); height: calc(22px * var(--bs));
+  position: absolute; top: 0; left: 0; width: calc(51px * var(--bs)); height: calc(18px * var(--bs));
   background: #000; will-change: transform;
   clip-path: polygon(0 0, calc(41px * var(--bs)) 0, 100% 50%, calc(41px * var(--bs)) 100%, 0 100%);
 }
 .np-car {
-  position: absolute; top: calc(2px * var(--bs)); left: 0; width: calc(49px * var(--bs)); height: calc(18px * var(--bs));
+  position: absolute; top: calc(2px * var(--bs)); left: 0; width: calc(47px * var(--bs)); height: calc(14px * var(--bs));
   background: var(--c); will-change: transform;
   clip-path: polygon(0 0, calc(39px * var(--bs)) 0, 100% 50%, calc(39px * var(--bs)) 100%, 0 100%);
 }
 .np-car-hit {
-  position: absolute; top: calc(-2px * var(--bs)); left: calc(-4px * var(--bs)); width: calc(61px * var(--bs)); height: calc(26px * var(--bs));
+  position: absolute; top: calc(-4px * var(--bs)); left: calc(-4px * var(--bs)); width: calc(59px * var(--bs)); height: calc(26px * var(--bs));
   padding: 0; border: 0; background: transparent; cursor: grab; z-index: 1; touch-action: none;
 }
 .np-car-hit:active { cursor: grabbing; }

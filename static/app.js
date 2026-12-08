@@ -1703,18 +1703,25 @@
       setMarquee(els.nextArtist, t ? "Nothing queued" : "");
     }
 
-    els.later.replaceChildren();
-    for (const tid of (snap ? snap.queue.slice(1, 4) : [])) {
-      const b = html("span", "badge", null, els.later);
-      badge(b, tid);
-      const lt = snap.tracks[tid];
-      b.title = `${lt.name} ${byArtist(lt)}`;
-    }
-    // more in the queue than fits here: a black circle saying how many (in the sheet)
+    // the overlapping circles: redrawn only when they change (redrawing them
+    // on every update made them flicker)
+    const laterIds = snap ? snap.queue.slice(1, 4) : [];
     const more = snap ? snap.queue.length - 4 : 0;
-    if (more > 0) {
-      const b = html("span", "badge more", `+${more}`, els.later);
-      b.title = `${more} more in the queue`;
+    const laterKey = laterIds.map((tid) => { const st = byTrack[tid]; return `${tid}:${st ? st.code + st.slot : ""}`; }).join(",") + `|${more}`;
+    if (els.later.dataset.key !== laterKey) {
+      els.later.dataset.key = laterKey;
+      els.later.replaceChildren();
+      for (const tid of laterIds) {
+        const b = html("span", "badge", null, els.later);
+        badge(b, tid);
+        const lt = snap.tracks[tid];
+        b.title = `${lt.name} ${byArtist(lt)}`;
+      }
+      // more in the queue than fits here: a black circle saying how many (in the sheet)
+      if (more > 0) {
+        const b = html("span", "badge more", `+${more}`, els.later);
+        b.title = `${more} more in the queue`;
+      }
     }
     els.later.hidden = !els.later.children.length;
     if (next) els.nextHandle.setAttribute("aria-label", `Move ${next.name} in the queue`);
@@ -1740,11 +1747,11 @@
     const p = t ? Math.max(0, Math.min(1, progressNow())) : 0;
     els.elapsed.textContent = fmt(e);
     // sub-pixel moves on the compositor, so the car glides instead of stepping
-    let x = (els.track.clientWidth - 49 * barScale) * p;   // the car is 49px long (at bar scale 1)
+    let x = (els.track.clientWidth - 47 * barScale) * p;   // the car is 47px long (at bar scale 1)
     // a new song: the car slides in from off the left of the bar
     const sinceSong = performance.now() - songSeenAt;
     if (t && !scrub && sinceSong < BAR_IN_MS) {
-      const from = -53 * barScale;   // its whole outline, out of sight
+      const from = -51 * barScale;   // its whole outline, out of sight
       x = from + (x - from) * (1 - Math.pow(1 - sinceSong / BAR_IN_MS, 3));
     }
     const tf = `translate3d(${x.toFixed(2)}px, 0, 0)`;
@@ -1788,7 +1795,11 @@
   const ORDINALS = ["Next up", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
   const qsheet = { open: false, drag: null, stale: false, moving: false, rowsBefore: null, flights: [] };
 
-  function renderQueueRows() {
+  function renderQueueRows(force) {
+    // redrawn only when the queue (or a song's code or colour) changes
+    const key = snap.queue.slice(1).map((tid) => { const st = byTrack[tid]; const t = snap.tracks[tid]; return `${tid}:${st ? st.code + st.slot : ""}:${t ? t.url || "" : ""}`; }).join(",");
+    if (!force && els.npQueue.dataset.key === key && els.npQueue.children.length) return;
+    els.npQueue.dataset.key = key;
     els.npQueue.replaceChildren();
     snap.queue.slice(1).forEach((tid, k) => {
       const t = snap.tracks[tid];
@@ -1838,7 +1849,7 @@
     els.np.classList.remove("closing");   // reopened while it was closing
     els.np.classList.add("open", "opening", "reach");
     els.npQueue.hidden = false;
-    renderQueueRows();
+    renderQueueRows(true);
     sizeQueue();
     [...els.npQueue.querySelectorAll(".np-next-title, .np-next-artist")].forEach(fitMarquee);
     const h = Math.min(els.npQueue.scrollHeight, parseFloat(els.npQueue.style.maxHeight) || Infinity);
