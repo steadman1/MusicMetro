@@ -340,6 +340,9 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 }
 .np-vert-up { transform: rotate(180deg); width: 17px; font-size: 12px; }
 #np-arr { width: 22px; }
+/* "Departed" is long for its cell: at 12px it has the same 5.7px of space at
+   its ends as at its sides */
+#np-arr.departed { font-size: 12px; }
 /* last 5 seconds of a song, and 10 seconds after the next one starts: the
    words breathe in and out (the box stays put) */
 #np-arr.blink { animation: arrFade 1.8s ease-in-out infinite; }

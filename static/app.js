@@ -1486,6 +1486,7 @@
     const text = arrived ? "Departed" : t && queued ? `Dep ${fmt(left)}` : "";
     if (els.arr.textContent !== text) els.arr.textContent = text;
     els.arr.hidden = !text;   // no countdown, no cell
+    els.arr.classList.toggle("departed", arrived);
     els.arr.classList.toggle("blink", arrived || (!!t && queued && left <= 5000));
   }
 
