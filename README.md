@@ -26,12 +26,12 @@ The trail follows MetroKit's track wherever it can, keeping its heading and avoi
 
 ### Things to try
 
-- **Hover** any edge for its song card: the song, its artist and album, and when you played it, or where it is in your queue. The rest of the map greys out.
+- **Hover** any edge for its song card, which floats over everything: when you played it ("Departed 3h ago", with an arrow back) or where it is in your queue ("#1 in Queue", Next up or Up soon, and a live "Arr" countdown to when it starts). The rest of the map greys out.
 - **Hover** a station to grey out everything but it and its lines, or a song's colour circle on the card to pick out that song's edge.
 - **Click** an edge to open its song in Spotify.
 - **Zoom** with the scroll wheel, a trackpad pinch or two fingers on a touch screen. The view follows the train: the last few songs, the current one and the queue.
 - **Move around** by dragging the map (hold the mouse button, or one finger).
-- **Follow** (top right) keeps the camera on the train car as it moves. You can still zoom in and out; dragging the map stops following.
+- **Follow** (top right), or a click on the car in the progress bar, keeps the camera on the train car as it moves. You can still zoom in and out; dragging the map stops following.
 - **Fit map** (top right, once you've moved) or a double-click brings the view back to the train.
 
 Edges, stations, the car and the Now Playing card follow the Figma mockup's measurements at 100% zoom: 28px lines, stations 57px across with a 9px ring, and a card 246px tall (scaled down below 686px wide). The car is 19px tall, 4.5px in from each edge of its line, drawn twice in black: at 10%, and at 50% with an overlay blend.

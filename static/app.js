@@ -20,7 +20,7 @@
     pill: $("mode-pill"), auth: $("auth-btn"), logout: $("logout-btn"), toast: $("toast"),
     np: $("np"), bar: $("np-bar"), elapsed: $("np-elapsed"), track: $("np-track"),
     hatch: $("np-hatch"), carEdge: $("np-car-edge"), car: $("np-car"), title: $("np-title"), badge: $("np-badge"), fit: $("fit-btn"),
-    follow: $("follow-btn"),
+    follow: $("follow-btn"), carHit: $("np-car-hit"),
     artist: $("np-artist"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
     nextArtist: $("next-artist"), arr: $("np-arr"), later: $("np-later"),
   };
@@ -80,9 +80,9 @@
   function ago(ts) {
     const s = Math.max(0, Date.now() / 1000 - ts);
     if (s < 90) return "just now";
-    if (s < 3600) return `${Math.round(s / 60)} min ago`;
-    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-    return `${Math.round(s / 86400)} d ago`;
+    if (s < 3600) return `${Math.round(s / 60)}m ago`;
+    if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+    return `${Math.round(s / 86400)}d ago`;
   }
 
   const byArtist = (t) => `& ${t.artists.join(", ")}`;
@@ -619,6 +619,8 @@
   }
 
   els.follow.addEventListener("click", () => setFollow(!following));
+  // the car on the progress bar: click it to follow the train on the map
+  els.carHit.addEventListener("click", () => { if (carPoint) setFollow(true); });
 
   function resetView() {
     setFollow(false);
@@ -1030,6 +1032,7 @@
     const tf = `translate3d(${x.toFixed(2)}px, 0, 0)`;
     els.car.style.transform = tf;
     els.carEdge.style.transform = tf;
+    els.carHit.style.transform = tf;
     // the stripes stay put; only the part the car has passed is cut away
     els.hatch.style.clipPath = `inset(0 0 0 ${(x + 31).toFixed(2)}px)`;
 
@@ -1046,28 +1049,65 @@
 
   // ---------- tooltip ----------
 
-  // The song card that opens over an edge: the now-playing card in small.
+  // The song card that opens over a line, in the style of the Now Playing
+  // card's Next Up row: a status bar, then cells for where the song is
+  // (label, arrow), the song itself, and when it arrives.
+  const ARROW_SVG = '<svg viewBox="0 0 66 66" aria-hidden="true"><polygon points="0,0 16,0 49,33 49,2 66,19 66,66 16,66 1,50 34,50 0,16"/></svg>';
+  let tipTrack = null;
+
+  // How long until a queued song starts: the rest of this one, then the songs before it.
+  function arrivesIn(t) {
+    const now = currentTrack();
+    if (!now) return null;
+    let ms = (now.duration_ms || 0) - elapsedMs();
+    for (const id of snap.queue.slice(0, t.queue_pos)) ms += (snap.tracks[id] && snap.tracks[id].duration_ms) || 0;
+    return ms;
+  }
+
+  function tipArr(t) {
+    if (t.status === "now") return `Arr ${fmt((t.duration_ms || 0) - elapsedMs())}`;
+    if (t.status === "queued") { const ms = arrivesIn(t); return ms == null ? "Arr —" : `Arr ${fmt(ms)}`; }
+    return null;
+  }
+
   function showTip(tid, e) {
     const t = snap && snap.tracks[tid];
     const st = byTrack[tid];
     if (!t || !st) return;
-    const c = lineColor(st.slot);
+    tipTrack = tid;
     els.tip.replaceChildren();
-    els.tip.style.setProperty("--c", c);
-    els.tip.style.setProperty("--t", textOn(c));
-    let status;
-    if (t.status === "now") status = `Now playing · ${fmt(elapsedMs())} of ${fmt(t.duration_ms)}`;
-    else if (t.status === "queued") status = `Arriving · #${t.queue_pos + 1} in queue`;
-    else if (t.status === "past") status = t.played_at ? `Departed ${ago(t.played_at)}` : "From a while ago";
-    else status = t.played_at ? `Departed ${ago(t.played_at)}` : "Departed";
-    html("div", "tip-bar", status, els.tip);
-    html("div", "tip-title", t.name, els.tip);
-    const sub = html("div", "tip-sub", null, els.tip);
-    const b = html("span", "badge tip-badge", null, sub);
+    let status, label = null, arrow = "back";
+    if (t.status === "now") { status = "Now Playing"; label = "Now"; arrow = "ahead"; }
+    else if (t.status === "queued") { status = `#${t.queue_pos + 1} in Queue`; label = t.queue_pos === 0 ? "Next up" : "Up soon"; arrow = "next"; }
+    else status = t.played_at ? `Departed ${ago(t.played_at)}` : "Departed a while ago";
+    html("div", "hc-bar", status, els.tip);
+    const row = html("div", "hc-row", null, els.tip);
+    if (label) html("div", "hc-vert hc-label", label, row);
+    const a = html("div", `hc-arrow ${arrow}`, null, row);
+    a.innerHTML = ARROW_SVG;
+    const song = html("div", "hc-song", null, row);
+    const b = html("span", "badge", null, song);
     badge(b, tid);
-    html("span", "tip-artist", byArtist(t) + (t.album ? `—${t.album}` : ""), sub);
+    const text = html("div", "hc-text", null, song);
+    for (const [cls, value] of [["hc-title", t.name], ["hc-artist", byArtist(t)]]) {
+      const box = html("div", cls, null, text);
+      html("span", "mq", value, box);
+    }
+    const arr = tipArr(t);
+    if (arr) html("div", "hc-vert hc-arr", arr, row);
     els.tip.hidden = false;
+    for (const box of els.tip.querySelectorAll(".hc-title, .hc-artist")) fitMarquee(box);
     moveTip(e);
+  }
+
+  // keep a hovered card's arrival time ticking
+  function tickTip() {
+    if (els.tip.hidden || !tipTrack || !snap) return;
+    const t = snap.tracks[tipTrack];
+    const cell = els.tip.querySelector(".hc-arr");
+    if (!t || !cell) return;
+    const text = tipArr(t);
+    if (text && cell.textContent !== text) cell.textContent = text;
   }
 
   function moveTip(e) {
@@ -1080,7 +1120,7 @@
     els.tip.style.top = `${y}px`;
   }
 
-  function hideTip() { els.tip.hidden = true; }
+  function hideTip() { els.tip.hidden = true; tipTrack = null; }
 
   // ---------- frame loop ----------
 
@@ -1105,6 +1145,7 @@
     if (snap) {
       tickCard();
       tickCar();
+      tickTip();
     }
     // following: keep the target on the car; the easing above glides after it
     if (following && carPoint && camTarget) {

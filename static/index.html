@@ -36,8 +36,10 @@
         <p>Play something on Spotify — stations appear as you listen.</p>
       </div>
     </div>
-    <div class="tip" id="tip" hidden></div>
   </main>
+
+  <!-- the song card over a hovered line: outside the map's layer, so it floats over the Now Playing card -->
+  <div class="tip" id="tip" hidden></div>
 
   <section class="np" id="np" aria-label="Now playing and queue">
     <div class="np-bar" id="np-bar">
@@ -46,6 +48,7 @@
         <div class="np-hatch" id="np-hatch"></div>
         <div class="np-car-edge" id="np-car-edge"></div>
         <div class="np-car" id="np-car"></div>
+        <button class="np-car-hit" id="np-car-hit" type="button" title="Follow the train" aria-label="Follow the train on the map"></button>
       </div>
     </div>
     <div class="np-main">

@@ -130,17 +130,25 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .line.song { cursor: pointer; }
 .line.song:hover { filter: brightness(1.08) saturate(1.1); }
 .tip {
-  position: fixed; z-index: 10; pointer-events: none; width: max-content; min-width: 240px; max-width: 380px;
-  background: #fff; color: #000; border: 2px solid #000;
+  position: fixed; z-index: 10; pointer-events: none; width: max-content; max-width: min(640px, calc(100vw - 24px));
+  background: #000; padding: 0 3px 3px;
 }
-.tip-bar {
-  background: #000; color: var(--c, #fbea55); font: 700 12px/1 var(--font);
-  padding: 4px 8px 5px; white-space: nowrap;
+/* the hover card: Now Playing's Next Up row, under a status bar */
+.hc-bar { height: 28px; display: flex; align-items: center; padding: 0 6px; color: var(--accent); font: 700 17px/1 var(--font); white-space: nowrap; }
+.hc-row { display: flex; gap: 3px; height: 82px; }
+.hc-row > * { background: #fff; color: #000; flex: none; }
+.hc-vert {
+  writing-mode: vertical-rl; display: flex; align-items: center; justify-content: center;
+  width: 22px; font: 700 14px/1 var(--font); text-transform: uppercase; white-space: nowrap;
 }
-.tip-title { font: 700 28px/30px var(--font); padding: 6px 10px 0; overflow-wrap: anywhere; }
-.tip-sub { display: flex; align-items: center; gap: 8px; padding: 6px 10px 10px; }
-.tip-badge { min-width: 36px; height: 36px; font-size: 17px; padding: 0 6px; }
-.tip-artist { font: 700 17px/20px var(--font); }
+.hc-label { transform: rotate(180deg); }
+.hc-arrow { width: 84px; display: grid; place-items: center; }
+.hc-arrow svg { width: 70px; height: 70px; fill: #000; display: block; }
+.hc-arrow.back svg { transform: rotate(180deg); }     /* departed: up and back */
+.hc-arrow.ahead svg { transform: rotate(-45deg) scale(0.85); }   /* on board: straight ahead */
+.hc-song { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 0 14px 0 12px; }
+.hc-text { flex: 1 1 auto; min-width: 0; }
+.hc-title, .hc-artist { font: 700 30px/28px var(--font); white-space: nowrap; overflow: hidden; }
 
 /* ---------- now playing card ----------
    Sizes are the Figma mockup's, in px: 246 tall, 2px black rules, a 22px top
@@ -155,7 +163,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
    Each box reaches out to the card's edge (or the rule beside it): --fl and
    --fr are how far, so text at rest sits where it always did, and while it
    slides it fades and blurs away at the edges. */
-.np-title, .np-artist, .np-next-title, .np-next-artist {
+.np-title, .np-artist, .np-next-title, .np-next-artist, .hc-title, .hc-artist {
   position: relative;
   margin-left: calc(-1 * var(--fl)); margin-right: calc(-1 * var(--fr));
   padding-left: var(--fl); padding-right: var(--fr);
@@ -163,6 +171,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .np-title { --fl: 18px; --fr: 18px; }
 .np-artist { --fl: 9px; --fr: 18px; }
 .np-next-title, .np-next-artist { --fl: 9px; --fr: 0px; padding-right: 12px; }
+.hc-title, .hc-artist { --fl: 9px; --fr: 14px; padding-top: 0.12em; padding-bottom: 0.26em; margin-top: -0.12em; margin-bottom: -0.26em; }
 .sliding {
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - max(var(--fr), 12px)), transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - max(var(--fr), 12px)), transparent 100%);
@@ -206,6 +215,11 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   position: absolute; top: 3px; left: 0; width: 35px; height: 13px; background: var(--c); will-change: transform;
   clip-path: polygon(0 0, 28px 0, 35px 50%, 28px 100%, 0 100%);
 }
+.np-car-hit {
+  position: absolute; top: -3px; left: -4px; width: 46px; height: 24px; padding: 0; border: 0; background: transparent;
+  cursor: pointer; z-index: 1;
+}
+.np-car-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .np-main { height: 142px; padding: 7px 18px 0; min-width: 0; }
 .np-title {
   display: block; font: 700 57px/57px var(--font); letter-spacing: 0;
