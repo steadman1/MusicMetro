@@ -5,9 +5,9 @@
   --paper: #fff;
   --muted: #777;
   --dot: #ddd;
-  --accent: #fbea55;
-  --water: #d8e7fb;   /* the line blue (#4793f7), mostly white */
-  --park: #d6efe0;    /* the line green (#2fbf71), mostly white */
+  --accent: #ffe51f;
+  --water: #d8e7fb;   /* the line blue, mostly white */
+  --park: #d6efe0;    /* the line green, mostly white */
   --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
@@ -66,7 +66,7 @@ body.side-open .side { transform: none; }
 }
 .pill[hidden] { display: none; }
 .pill.demo { border-color: #000; color: #000; background: var(--accent); }
-.pill.warn { border-color: #e03d33; color: #e03d33; }
+.pill.warn { border-color: #f52a1f; color: #f52a1f; }
 @keyframes blink { 50% { opacity: 0.25; } }
 .btn {
   font: 700 13px/1 var(--font); text-decoration: none; cursor: pointer;
@@ -172,7 +172,7 @@ body.side-open .side { transform: none; }
 
 /* the signal light in the station the train is heading for: a dot in the
    colour of the line coming in, fading in and out */
-.signal { fill: var(--c, #fbea55); pointer-events: none; animation: signal 1.8s ease-in-out infinite; }
+.signal { fill: var(--c, #ffe51f); pointer-events: none; animation: signal 1.8s ease-in-out infinite; }
 @keyframes signal { 50% { fill-opacity: 0.15; } }
 .signal.fresh, .signal.gone { opacity: 0; }
 @keyframes signal { 50% { fill-opacity: 0.12; stroke-opacity: 0.12; } }
@@ -294,7 +294,7 @@ body.side-open .side { transform: none; }
    shrunk to fit (app.js), and the bar is grown back up by up to 1.8x so the
    time and the car stay easy to see and tap. */
 .np-bar {
-  --c: #fbea55; --bs: 1;
+  --c: #ffe51f; --bs: 1;
   display: flex; align-items: center; background: #000; height: calc(22px * var(--bs)); padding-left: calc(3px * var(--bs));
 }
 .np-time { font: 700 calc(13px * var(--bs))/1 var(--font); }
@@ -353,7 +353,7 @@ body.side-open .side { transform: none; }
 .np-lines { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }   /* a column: the lines' margins don't collapse */
 .np-artist, .np-album { display: block; font: 700 32px/27.5px var(--font); white-space: nowrap; overflow: hidden; }
 .badge {
-  --c: #fbea55; --t: #000;
+  --c: #ffe51f; --t: #000;
   /* a circle, stretching into a short capsule when its code is too wide to fit */
   flex: none; display: inline-grid; place-items: center; min-width: 56px; height: 56px;
   padding: 0 10px; border-radius: 999px; white-space: nowrap;

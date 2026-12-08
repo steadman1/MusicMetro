@@ -4,7 +4,7 @@
 
   const SVGNS = "http://www.w3.org/2000/svg";
   // The mockup's yellow, red and blue first, then five more in the same key.
-  const COLORS = ["#fbea55", "#e03d33", "#4793f7", "#2fbf71", "#9b5de5", "#f7882f", "#f06fb0", "#2ec4c4"];
+  const COLORS = ["#ffe51f", "#f52a1f", "#1e8cff", "#00bf56", "#8b3dff", "#ff7a00", "#ff3d9e", "#00c8d2"];   // the icon's yellow, blue and orange, and five more as bright
   const POLL_MS = 3000;
   // The car on the map: the design's tag (an 8-unit-tall outline, corners of
   // radius 1 at the back and 3 at the front shoulders), 4.5px in from each
