@@ -1162,7 +1162,26 @@
     });
   }
 
-  const CAR_SWITCH_MS = 900;   // how long the car takes to turn onto the next song's line
+  // Leaving a station, the car pulls away quickly and eases down to its
+  // normal pace: over the song's first LAUNCH_MS it covers LAUNCH_PX (or a
+  // share of a short line), then runs on at the steady pace that still brings
+  // it to the next station as the song ends. Position and speed are both
+  // continuous where the two meet.
+  const LAUNCH_MS = 1200, LAUNCH_PX = 140, LAUNCH_SHARE = 0.3;
+
+  // p: how far through the song (0..1); returns how far along the line (0..1)
+  function launched(p, lineLength) {
+    if (rush) return p;   // racing to the station after a skip
+    const t = currentTrack();
+    const D = t && t.duration_ms;
+    if (!D || D < 3 * LAUNCH_MS || lineLength <= 0) return p;
+    const e = p * D;
+    const a = Math.min(LAUNCH_PX, lineLength * LAUNCH_SHARE) / lineLength;   // share of the line
+    const v = (1 - a) / (D - LAUNCH_MS);                                    // steady pace after
+    if (e >= LAUNCH_MS) return a + v * (e - LAUNCH_MS);
+    const k = e / LAUNCH_MS;
+    return v * e + (a - v * LAUNCH_MS) * (1 - (1 - k) * (1 - k));
+  }
   const ptsAttr = (pts) => pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
 
 
@@ -1178,11 +1197,6 @@
     }
     els.follow.hidden = false;
     const { leg, p } = pos;
-    const now = performance.now();
-    // onto a new song's line: glide from where the car was instead of snapping
-    if (car.key && car.key !== leg.ln.key && car.pts) {
-      car.blend = { pts: car.pts, point: car.point, t0: now };
-    }
     car.key = leg.ln.key;
     car.leg = leg;
     // drawn just above its own line, so lines drawn over that one cover it too
@@ -1196,20 +1210,10 @@
     const clear = layout.stationRadius + layout.stationStroke / 2 + carHalfLength() + 3;
     let s0 = len * leg.fA + way * clear, s1 = len * leg.fB - way * clear;
     if ((s1 - s0) * way < 0) s0 = s1 = (len * (leg.fA + leg.fB)) / 2;   // a short stretch: sit in the middle
-    const s = s0 + (s1 - s0) * p;
-    let pts = carOutline(leg.path, len, s, way);
+    const s = s0 + (s1 - s0) * launched(p, Math.abs(s1 - s0));
+    const pts = carOutline(leg.path, len, s, way);
     const at = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
-    let point = { x: at.x, y: at.y };
-    if (car.blend) {
-      const k = (now - car.blend.t0) / CAR_SWITCH_MS;
-      if (k >= 1 || car.blend.pts.length !== pts.length) {
-        car.blend = null;
-      } else {
-        const e = easeInOut(k), from = car.blend.pts;
-        pts = pts.map(([x, y], i) => [from[i][0] + (x - from[i][0]) * e, from[i][1] + (y - from[i][1]) * e]);
-        point = { x: car.blend.point.x + (point.x - car.blend.point.x) * e, y: car.blend.point.y + (point.y - car.blend.point.y) * e };
-      }
-    }
+    const point = { x: at.x, y: at.y };
     car.pts = pts;
     car.point = point;
     const attr = ptsAttr(pts);
