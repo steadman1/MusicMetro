@@ -1345,13 +1345,13 @@
     const p = t ? Math.max(0, Math.min(1, progressNow())) : 0;
     els.elapsed.textContent = fmt(e);
     // sub-pixel moves on the compositor, so the car glides instead of stepping
-    const x = (els.track.clientWidth - 38 * barScale) * p;   // the car is 38px long (at bar scale 1)
+    const x = (els.track.clientWidth - 49 * barScale) * p;   // the car is 49px long (at bar scale 1)
     const tf = `translate3d(${x.toFixed(2)}px, 0, 0)`;
     els.car.style.transform = tf;
     els.carEdge.style.transform = tf;
     els.carHit.style.transform = tf;
     // the stripes stay put; only the part the car has passed is cut away
-    els.hatch.style.clipPath = `inset(0 0 0 ${(x + 33 * barScale).toFixed(2)}px)`;
+    els.hatch.style.clipPath = `inset(0 0 0 ${(x + 42 * barScale).toFixed(2)}px)`;
 
     const left = dur - e;
     const queued = !!(snap && snap.queue && snap.queue.length);

@@ -237,22 +237,22 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .np-hatch {
   position: absolute; top: 0; bottom: 0; right: 0; left: 0;
   background: #fff;
-  clip-path: inset(0 0 0 calc(33px * var(--bs)));
+  clip-path: inset(0 0 0 calc(42px * var(--bs)));
 }
-/* the car: 14px tall, with a 2px black outline and 2px clear above and below
-   it in the 22px bar (outline width = padding) */
+/* the car: 18px tall, its 2px black outline running the full height of the
+   22px bar */
 .np-car-edge {
-  position: absolute; top: calc(2px * var(--bs)); left: 0; width: calc(42px * var(--bs)); height: calc(18px * var(--bs));
+  position: absolute; top: 0; left: 0; width: calc(53px * var(--bs)); height: calc(22px * var(--bs));
   background: #000; will-change: transform;
-  clip-path: polygon(0 0, calc(32px * var(--bs)) 0, 100% 50%, calc(32px * var(--bs)) 100%, 0 100%);
+  clip-path: polygon(0 0, calc(41px * var(--bs)) 0, 100% 50%, calc(41px * var(--bs)) 100%, 0 100%);
 }
 .np-car {
-  position: absolute; top: calc(4px * var(--bs)); left: 0; width: calc(38px * var(--bs)); height: calc(14px * var(--bs));
+  position: absolute; top: calc(2px * var(--bs)); left: 0; width: calc(49px * var(--bs)); height: calc(18px * var(--bs));
   background: var(--c); will-change: transform;
-  clip-path: polygon(0 0, calc(30px * var(--bs)) 0, 100% 50%, calc(30px * var(--bs)) 100%, 0 100%);
+  clip-path: polygon(0 0, calc(39px * var(--bs)) 0, 100% 50%, calc(39px * var(--bs)) 100%, 0 100%);
 }
 .np-car-hit {
-  position: absolute; top: calc(-2px * var(--bs)); left: calc(-4px * var(--bs)); width: calc(50px * var(--bs)); height: calc(26px * var(--bs));
+  position: absolute; top: calc(-2px * var(--bs)); left: calc(-4px * var(--bs)); width: calc(61px * var(--bs)); height: calc(26px * var(--bs));
   padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 1;
 }
 .np-car-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
