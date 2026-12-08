@@ -1272,26 +1272,8 @@
     });
   }
 
-  // Leaving a station, the car pulls away quickly and eases down to its
-  // normal pace: over the song's first LAUNCH_MS it covers LAUNCH_PX (or a
-  // share of a short line), then runs on at the steady pace that still brings
-  // it to the next station as the song ends. Position and speed are both
-  // continuous where the two meet.
-  const LAUNCH_MS = 1200, LAUNCH_PX = 140, LAUNCH_SHARE = 0.3;
+  const PULL_OUT_MS = 600;   // how long a new song's car takes to pull out of the station
 
-  // p: how far through the song (0..1); returns how far along the line (0..1)
-  function launched(p, lineLength) {
-    if (rush) return p;   // racing to the station after a skip
-    const t = currentTrack();
-    const D = t && t.duration_ms;
-    if (!D || D < 3 * LAUNCH_MS || lineLength <= 0) return p;
-    const e = p * D;
-    const a = Math.min(LAUNCH_PX, lineLength * LAUNCH_SHARE) / lineLength;   // share of the line
-    const v = (1 - a) / (D - LAUNCH_MS);                                    // steady pace after
-    if (e >= LAUNCH_MS) return a + v * (e - LAUNCH_MS);
-    const k = e / LAUNCH_MS;
-    return v * e + (a - v * LAUNCH_MS) * (1 - (1 - k) * (1 - k));
-  }
   const ptsAttr = (pts) => pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
 
 
@@ -1320,12 +1302,16 @@
     const clear = layout.stationRadius + layout.stationStroke / 2 + carHalfLength() - 2;   // its tail right at the station
     let s0 = len * leg.fA + way * clear, s1 = len * leg.fB - way * clear;
     if ((s1 - s0) * way < 0) s0 = s1 = (len * (leg.fA + leg.fB)) / 2;   // a short stretch: sit in the middle
-    let q = launched(p, Math.abs(s1 - s0));
-    // the page learns of a new song a moment after it starts: the car leaves
-    // the station when the page sees it, quickly, catching up to where it should be
+    // where the song says it is: steadily from just clear of the station it
+    // left to its nose at the next one
+    let s = s0 + (s1 - s0) * p;
+    // A new song: the car starts with its tail at the middle of the station
+    // (half under it) and pulls out quickly to where it should be.
     const since = performance.now() - songSeenAt;
-    if (!rush && !scrub && since < LAUNCH_MS) q *= 1 - Math.pow(1 - since / LAUNCH_MS, 3);
-    const s = s0 + (s1 - s0) * q;
+    if (!rush && !scrub && since < PULL_OUT_MS) {
+      const start = len * leg.fA + way * carHalfLength();
+      s = start + (s - start) * (1 - Math.pow(1 - since / PULL_OUT_MS, 3));
+    }
     const pts = carOutline(leg.path, len, s, way);
     const at = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
     const point = { x: at.x, y: at.y };
@@ -1460,6 +1446,7 @@
     heroAfter(before);
   }
 
+  const BAR_IN_MS = 700;   // how long the progress bar's car takes to slide in at a new song
   function tickCard() {
     const t = currentTrack();
     const dur = t ? t.duration_ms || 1 : 1;
@@ -1467,7 +1454,13 @@
     const p = t ? Math.max(0, Math.min(1, progressNow())) : 0;
     els.elapsed.textContent = fmt(e);
     // sub-pixel moves on the compositor, so the car glides instead of stepping
-    const x = (els.track.clientWidth - 49 * barScale) * p;   // the car is 49px long (at bar scale 1)
+    let x = (els.track.clientWidth - 49 * barScale) * p;   // the car is 49px long (at bar scale 1)
+    // a new song: the car slides in from off the left of the bar
+    const sinceSong = performance.now() - songSeenAt;
+    if (t && !scrub && sinceSong < BAR_IN_MS) {
+      const from = -53 * barScale;   // its whole outline, out of sight
+      x = from + (x - from) * (1 - Math.pow(1 - sinceSong / BAR_IN_MS, 3));
+    }
     const tf = `translate3d(${x.toFixed(2)}px, 0, 0)`;
     els.car.style.transform = tf;
     els.carEdge.style.transform = tf;

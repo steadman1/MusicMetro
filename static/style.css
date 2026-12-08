@@ -270,7 +270,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 }
 .np-time { font: 700 calc(13px * var(--bs))/1 var(--font); }
 .np-elapsed { color: var(--c); width: calc(30px * var(--bs)); flex: none; position: relative; margin-right: calc(8px * var(--bs)); }
-.np-track { position: relative; flex: 1; align-self: stretch; }
+.np-track { position: relative; flex: 1; align-self: stretch; overflow: hidden; }   /* the car slides in from beyond its left edge */
 .np-hatch {
   position: absolute; top: 0; bottom: 0; right: 0; left: 0;
   background: #fff;
