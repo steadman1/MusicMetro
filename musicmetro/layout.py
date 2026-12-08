@@ -170,6 +170,7 @@ class Planner:
         self.generated = False
         self.passing: set = set()     # playing now, but never queued: on a line laid just for it
         self.links: list = []         # dashed links from the queue to queued songs' own lines
+        self.flown: dict = {}         # song -> (from, to): the link the queue reached it by
         self.pinned: set = set()      # songs you picked to play: they keep their edge
         self.strained = 0
         self.gone_by: dict = {}       # such songs once finished: tid -> (from, to), their line taken up
@@ -750,6 +751,10 @@ class Planner:
                 # on from the song playing, end to end, so the train's path ahead
                 # is continuous.
                 ok = v is None or a == v or tid in self.jumped or i <= now_at
+                if i <= now_at and a != v and self.flown.get(tid) == (v, a):
+                    # reached by a flight (the plane flew it as the song
+                    # started): its flight path stays while both songs are here
+                    self.links.append((v, a, s, tid))
                 if not ok and i > now_at:
                     # a queued song that already has a line keeps it. If the
                     # line starts where the queue ends, it simply carries on (run
@@ -760,6 +765,9 @@ class Planner:
                         self.route[tid] = (a, b)
                     if a != v:
                         self.links.append((v, a, s, tid))
+                        self.flown[tid] = (v, a)
+                    else:
+                        self.flown.pop(tid, None)
                     ok = True
                 elif not ok:
                     # the trail reached this song along bare track (a detour, or a
@@ -827,6 +835,7 @@ class Planner:
         for key in [k for k, e in self.edges.items() if not e.base and e.song is None and k not in bridges]:
             self._remove_edge(key)
         self._queued_before = set(queue_ids)
+        self.flown = {t: ft for t, ft in self.flown.items() if t in self.route}
 
         self._assign_past(archive)
 

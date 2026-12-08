@@ -742,30 +742,37 @@
     }
 
     // dashed links: the queue running on to a queued song's own line
+    // Each stays as long as both its songs are on the map. When the song it
+    // leads to starts, the plane flies it.
     const seenLinks = new Set();
+    const nowTrack = snap && snap.now ? snap.now.track : null;
+    const ahead = new Set(snap ? snap.queue : []);
     for (const lk of layout.links || []) {
       seenLinks.add(lk.key);
       let path = scene.links.get(lk.key);
-      if (!path) {
+      const isNew = !path;
+      if (isNew) {
         path = el("path", { class: "link", d: lk.d }, scene.gLinks);
         scene.links.set(lk.key, path);
         fadeIn(path);
       } else {
         path.classList.remove("gone");
-        path.setAttribute("d", lk.d);
+        if (!(flight && flight.path === path)) path.setAttribute("d", lk.d);
       }
+      const was = path._link;
       path._link = lk;
       path.setAttribute("stroke-width", (layout.stroke * 0.42).toFixed(1));
-    }
-    const nowTrack = snap && snap.now ? snap.now.track : null;
-    for (const [key, path] of scene.links) {
-      if (seenLinks.has(key) || path.classList.contains("gone") || (flight && flight.path === path)) continue;
-      if (path._link && nowTrack && path._link.track === nowTrack) {
-        // the song it led to has started: the plane flies it
-        scene.links.delete(key);
-        startFlight(path, path._link.pts);
-        continue;
+      // flown already (or the page opened after): no flight for it
+      if (isNew && !ahead.has(lk.track)) path._flown = true;
+      if (!path._flown && lk.track === nowTrack && was && was.track === lk.track) {
+        path._flown = true;
+        startFlight(path, lk.pts);
       }
+      if (ahead.has(lk.track)) path._flown = false;
+    }
+    for (const [key, path] of scene.links) {
+      if (seenLinks.has(key) || path.classList.contains("gone")) continue;
+      if (flight && flight.path === path) { scene.links.delete(key); continue; }   // removed once it lands
       fadeOut(path, () => { path.remove(); if (scene.links.get(key) === path) scene.links.delete(key); });
     }
 
@@ -1329,7 +1336,19 @@
 
   function endFlight() {
     if (!flight) return;
-    flight.path.remove();
+    const path = flight.path;
+    if ([...scene.links.values()].includes(path)) {
+      // landed: the flight path is laid back down behind it, and stays
+      path.setAttribute("d", path._link.d);
+      path.style.strokeDashoffset = "";
+      path.style.transition = "none";   // from nothing, not from what was left
+      path.classList.add("fresh");
+      path.getBoundingClientRect();
+      path.style.transition = "";
+      setTimeout(() => path.classList.remove("fresh"), 30);
+    } else {
+      path.remove();
+    }
     scene.gPlane.style.display = "none";
     flight = null;
   }
