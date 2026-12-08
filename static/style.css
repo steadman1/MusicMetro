@@ -103,6 +103,9 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .leg-label.label-in { animation: fadeIn 0.6s ease both; }
 @keyframes fadeIn { from { opacity: 0; } }
 .car { pointer-events: none; transition: opacity 0.4s; }
+/* the car: the same shape twice, black at 10%, and black at 50% as an overlay */
+.car-body { fill: #000; fill-opacity: 0.1; }
+.car-tint { fill: #000; fill-opacity: 0.5; mix-blend-mode: overlay; }
 
 .station { cursor: pointer; transition: opacity 0.6s; }
 .station .shape { fill: #fff; stroke: #000; stroke-width: var(--station-stroke, 4.5); }
@@ -111,9 +114,8 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 /* hover focus: everything but the hovered station, edge or song goes grey */
 #map.focus .line:not(.lit) { stroke: #dcdcdc; }
 #map.focus .station:not(.lit) .shape { stroke: #c8c8c8; }
-#map.focus .car:not(.lit) .car-body { fill: #b0b0b0; }
 #map.focus .signal:not(.lit) { fill: #e4e4e4; stroke: #c8c8c8; }
-.line, .station .shape, .car-body, .signal { transition: stroke 0.25s ease, fill 0.25s ease, opacity 0.6s ease; }
+.line, .station .shape, .signal { transition: stroke 0.25s ease, fill 0.25s ease, opacity 0.6s ease; }
 .badge { cursor: default; }
 .station .hit { fill: transparent; }
 

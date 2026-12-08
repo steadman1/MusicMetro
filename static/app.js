@@ -6,9 +6,11 @@
   // The mockup's yellow, red and blue first, then five more in the same key.
   const COLORS = ["#fbea55", "#e03d33", "#4793f7", "#2fbf71", "#9b5de5", "#f7882f", "#f06fb0", "#2ec4c4"];
   const POLL_MS = 3000;
-  // The car is the mockup's tag: 24px tall inside a 28px line, a 41px body
-  // and a 12px point, so 53px long.
-  const CAR = { body: 41, point: 12, inset: 2 };
+  // The car on the map: the design's tag (an 8-unit-tall outline, corners of
+  // radius 1 at the back and 3 at the front shoulders), 4.5px in from each
+  // edge of its 28px line, so 19px tall and about 56px long.
+  const CAR_INSET = 4.5;
+  const CAR_D = "M0 1C0 0.447715 0.447715 0 1 0H17.1509C17.7061 0 18.2503 0.154057 18.7232 0.445025L23.1161 3.14834C23.7506 3.53883 23.7506 4.46117 23.1161 4.85166L18.7232 7.55498C18.2503 7.84594 17.7061 8 17.1509 8H1C0.447716 8 0 7.55228 0 7V1Z";
   const ZOOM_MIN_W = 240;   // narrowest view, in map px (most zoomed in)
   const FRAME_HISTORY = 6;  // recent songs kept in view along with the current one and the queue
 
@@ -345,9 +347,12 @@
       legs: {},
       signal: null,
     };
-    const body = el("polygon", { class: "car-body", points: carShape() }, scene.gCar);
+    // two layers of the same shape: black at 10%, and black at 50% blended as an
+    // overlay, so the car reads as a deeper shade of whatever line it's on
+    const body = el("polygon", { class: "car-body" }, scene.gCar);
+    const tint = el("polygon", { class: "car-tint" }, scene.gCar);
     scene.gCar.style.opacity = 0;
-    scene.car = { g: scene.gCar, body, leg: null };
+    scene.car = { g: scene.gCar, body, tint, leg: null };
     return scene;
   }
 
@@ -476,13 +481,6 @@
     applyFocus();
     frameContent(trail);
     firstRender = false;
-  }
-
-  function carShape() {
-    const h = layout.stroke / 2 - CAR.inset;
-    const l = (CAR.body + CAR.point) / 2;
-    const k = l - CAR.point;
-    return [[-l, -h], [k, -h], [l, 0], [k, h], [-l, h]].map((p) => p.join(",")).join(" ");
   }
 
   // Fit the camera to the stretch of trail around the train, so it fills the
@@ -799,13 +797,30 @@
     return { leg, p: t ? Math.min(1, elapsedMs() / (t.duration_ms || 1)) : 0 };
   }
 
-  // The car's outline, bent along the track: sample the line along the car's
-  // length and offset either side, narrowing to the point at the front.
+  // The design's outline, sampled once, in units of the car's height: x runs
+  // 0..length from tail to tip, y -0.5..0.5 across.
+  let carShapeUnits = null;
+  function carUnits() {
+    if (carShapeUnits) return carShapeUnits;
+    const p = measure(CAR_D);
+    const box = p.getBBox();
+    const len = p.getTotalLength();
+    const pts = [];
+    for (let i = 0; i < 96; i++) {
+      const q = p.getPointAtLength((len * i) / 96);
+      pts.push([(q.x - box.x) / box.height, (q.y - box.y) / box.height - 0.5]);
+    }
+    carShapeUnits = { pts, length: box.width / box.height };
+    return carShapeUnits;
+  }
+
+  // The car's outline bent along its line: each point of the design's outline
+  // is carried to its place along the track and out along the track's normal.
   // `way` is +1 when the car runs toward the path's end, -1 toward its start.
-  const CAR_SAMPLES = 16;
   function carOutline(path, len, s, way) {
-    const L = CAR.body + CAR.point;
-    const h = layout.stroke / 2 - CAR.inset;
+    const shape = carUnits();
+    const H = layout.stroke - 2 * CAR_INSET;
+    const L = shape.length * H;
     // a point at distance t along the path; beyond its ends, carry straight on
     const ends = {};
     const at = (t) => {
@@ -820,23 +835,27 @@
       const e = ends[end], d = Math.abs(t - end);
       return { x: e.a.x + e.ux * d, y: e.a.y + e.uy * d };
     };
-    const pts = [];
-    for (let i = 0; i <= CAR_SAMPLES; i++) {
-      const u = -L / 2 + (L * i) / CAR_SAMPLES;    // tail (-L/2) to tip (+L/2)
-      pts.push([u, at(s + way * u)]);
-    }
-    const left = [], right = [];
-    pts.forEach(([u, p], i) => {
-      const a = pts[Math.max(0, i - 1)][1], b = pts[Math.min(pts.length - 1, i + 1)][1];
-      let tx = b.x - a.x, ty = b.y - a.y;
-      const n = Math.hypot(tx, ty) || 1;
-      tx /= n; ty /= n;
-      const w = u <= L / 2 - CAR.point ? h : (h * (L / 2 - u)) / CAR.point;
-      left.push(`${(p.x - ty * w).toFixed(2)},${(p.y + tx * w).toFixed(2)}`);
-      right.push(`${(p.x + ty * w).toFixed(2)},${(p.y - tx * w).toFixed(2)}`);
+    // the centreline under the car, every ~2px, with its normals
+    const n = Math.max(8, Math.ceil(L / 2));
+    const line = [];
+    for (let i = 0; i <= n; i++) line.push(at(s + way * (-L / 2 + (L * i) / n)));
+    const norms = line.map((_, i) => {
+      const a = line[Math.max(0, i - 1)], b = line[Math.min(n, i + 1)];
+      const tx = b.x - a.x, ty = b.y - a.y;
+      const k = Math.hypot(tx, ty) || 1;
+      return [-ty / k, tx / k];
     });
-    return left.concat(right.reverse()).join(" ");
+    return shape.pts.map(([x, y]) => {
+      const f = Math.max(0, Math.min(n, (x / shape.length) * n));
+      const i = Math.min(n - 1, Math.floor(f)), r = f - i;
+      const px = line[i].x + (line[i + 1].x - line[i].x) * r;
+      const py = line[i].y + (line[i + 1].y - line[i].y) * r;
+      const nx = norms[i][0] + (norms[i + 1][0] - norms[i][0]) * r;
+      const ny = norms[i][1] + (norms[i + 1][1] - norms[i][1]) * r;
+      return `${(px + nx * y * H).toFixed(2)},${(py + ny * y * H).toFixed(2)}`;
+    }).join(" ");
   }
+
 
   function tickCar() {
     if (!view) return;
@@ -850,13 +869,12 @@
     }
     els.follow.hidden = false;
     const { leg, p } = pos;
-    if (car.leg !== leg) {
-      car.leg = leg;
-      car.body.setAttribute("fill", textOn(leg.color));
-    }
+    car.leg = leg;
     const len = leg.path.getTotalLength();
     const s = len * (leg.fA + (leg.fB - leg.fA) * p);
-    car.body.setAttribute("points", carOutline(leg.path, len, s, leg.fB < leg.fA ? -1 : 1));
+    const outline = carOutline(leg.path, len, s, leg.fB < leg.fA ? -1 : 1);
+    car.body.setAttribute("points", outline);
+    car.tint.setAttribute("points", outline);
     carPoint = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
     car.g.style.opacity = 1;
   }
