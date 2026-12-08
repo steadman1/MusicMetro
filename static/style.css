@@ -188,8 +188,8 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .hc-title, .hc-artist { font: 700 30px/28px var(--font); white-space: nowrap; overflow: hidden; }
 
 /* ---------- now playing card ----------
-   Sizes in px: 230 tall, 2px black rules, a 28px top
-   bar, a 120px title block and a 76px next-up row. It spans the window, 18px
+   Sizes in px: 242 tall, 2px black rules, a 28px top
+   bar, a 132px title block and a 76px next-up row. It spans the window, 18px
    in from each side (app.js sets the width; below 686px it scales down). */
 .np {
   position: fixed; left: 0; right: 0; bottom: 18px; z-index: 3;
@@ -205,7 +205,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   margin-left: calc(-1 * var(--fl)); margin-right: calc(-1 * var(--fr));
   padding-left: var(--fl); padding-right: var(--fr);
 }
-.np-title { --fl: 18px; --fr: 18px; }
+.np-title { --fl: 14px; --fr: 14px; text-indent: -2.5px; }   /* -2.5px: a capital's own side bearing */
 .np-artist { --fl: 9px; --fr: 18px; }
 .np-next-title, .np-next-artist { --fl: 9px; --fr: 0px; padding-right: 12px; }
 .hc-title, .hc-artist { --fl: 9px; --fr: 14px; padding-top: 0.12em; padding-bottom: 0.26em; margin-top: -0.12em; margin-bottom: -0.26em; }
@@ -252,7 +252,14 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 1;
 }
 .np-car-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.np-main { height: 120px; padding: 6px 18px 0; min-width: 0; border-top: 2px solid #000; }   /* the rule under the bar */
+/* One padding (--pad) all round the song and its line: from the rule down to
+   the title's capitals, from the card's edge to the title and the circle,
+   between the title and the circle, and from the circle down to the next
+   rule. The odd numbers below allow for where the font sits in its line. */
+.np-main {
+  --pad: 14px;
+  height: 132.2px; padding: 8.2px var(--pad) 0; min-width: 0; border-top: 2px solid #000;   /* the rule under the bar */
+}
 .np-title {
   display: block; font: 700 44px/44px var(--font); letter-spacing: 0;
   white-space: nowrap; overflow: hidden; color: inherit; text-decoration: none;
@@ -263,7 +270,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .np-title, .np-artist, .np-next-title, .np-next-artist {
   padding-top: 0.12em; padding-bottom: 0.26em; margin-top: -0.12em; margin-bottom: -0.26em;
 }
-.np-sub { display: flex; align-items: center; gap: 11px; margin: 4px 0 0 1px; height: 56px; min-width: 0; }
+.np-sub { display: flex; align-items: center; gap: calc(var(--pad) + 1px); margin: 8px 0 0; height: 56px; min-width: 0; }
 .np-artist { flex: 1 1 auto; min-width: 0; font: 700 28px/1 var(--font); white-space: nowrap; overflow: hidden; }   /* the queue's size */
 .badge {
   --c: #fbea55; --t: #000;
