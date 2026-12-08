@@ -627,6 +627,7 @@ class Planner:
         for i, key in enumerate(keys):
             e = self.edges[key]
             geo = dict(geometry["lines"][i])
+            canon = geo["d"]   # always drawn this way round, so it can morph between maps
             fr, to = self.route[e.song] if e.song else (e.a, e.b)
             p_from, p_to = center.get(fr), center.get(to)
             # draw every edge from its song's first station to its last
@@ -637,7 +638,8 @@ class Planner:
                     geo["d"], geo["d_rev"] = geo["d_rev"], geo["d"]
                     geo["start"], geo["end"] = geo["end"], geo["start"]
             past = None if e.song else self.past.get(key)
-            out_lines.append({"id": i, "slot": e.slot, "track": e.song or past, "past": past is not None,
+            out_lines.append({"id": i, "key": f"{e.a[0]},{e.a[1]}-{e.b[0]},{e.b[1]}", "draw": canon,
+                              "slot": e.slot, "track": e.song or past, "past": past is not None,
                               "from": p_from, "to": p_to, **geo})
             if e.song:
                 songs[e.song]["line"] = i

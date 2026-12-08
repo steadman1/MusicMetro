@@ -18,6 +18,7 @@
     pill: $("mode-pill"), auth: $("auth-btn"), logout: $("logout-btn"), toast: $("toast"),
     np: $("np"), bar: $("np-bar"), elapsed: $("np-elapsed"), track: $("np-track"),
     hatch: $("np-hatch"), carEdge: $("np-car-edge"), car: $("np-car"), title: $("np-title"), badge: $("np-badge"), fit: $("fit-btn"),
+    follow: $("follow-btn"),
     artist: $("np-artist"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
     nextArtist: $("next-artist"), arr: $("np-arr"), later: $("np-later"),
   };
@@ -29,8 +30,7 @@
   let received = 0;         // performance.now() when snap arrived
   let layout = null;        // current map layout
   let byTrack = {};         // track id -> {code, slot, line}
-  let view = null;          // the drawn layer
-  let layerCount = 0;       // keeps element ids unique while layers cross-fade
+  let view = null;          // the drawn map (see ensureScene)
   let firstRender = true;
   let cam = null;           // current viewBox [x, y, w, h], eased toward camTarget
   let camTarget = null;
@@ -38,6 +38,8 @@
   let userView = false;     // the user has zoomed or moved the map: stop auto-fitting
   let dragged = false;      // the last pointer press moved the map (so it isn't a click)
   let arrivedUntil = 0;     // performance.now() until which the card says "Arrived"
+  let following = false;    // the camera stays on the train car (zooming allowed; moving the map stops it)
+  let carPoint = null;      // where the car is, in map px
 
   // ---------- helpers ----------
 
@@ -93,6 +95,7 @@
     const st = byTrack[tid];
     const c = st ? lineColor(st.slot) : "#d0d0d0";
     node.textContent = st ? st.code : "—";
+    node.dataset.tid = st ? tid : "";
     node.style.setProperty("--c", c);
     node.style.setProperty("--t", textOn(c));
   }
@@ -196,88 +199,221 @@
     return best ? best[0] : 0;
   }
 
+  // ---------- tweening between maps ----------
+  // Edges and stations are keyed by where they are on the grid. When a new
+  // map arrives, the ones in both maps move from their old shape to the new
+  // one (like hero elements); new ones fade or pop in, gone ones fade out.
+
+  const TWEEN_MS = 900;
+  const tweens = new Map();   // "attr@element id" -> tween
+  let tweenSeq = 0;
+  const NUM = /[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g;
+  const tokens = (str) => String(str).match(NUM) || [];
+  const isCmd = (t) => /^[a-zA-Z]$/.test(t);
+  const ease = (t) => 1 - Math.pow(1 - t, 3);
+
+  // Same commands in the same order, and the same arc flags: the numbers can be blended.
+  function morphable(a, b) {
+    if (a.length !== b.length) return false;
+    let cmd = "", n = 0;
+    for (let i = 0; i < a.length; i++) {
+      if (isCmd(a[i]) || isCmd(b[i])) {
+        if (a[i] !== b[i]) return false;
+        cmd = a[i]; n = 0;
+        continue;
+      }
+      if ((cmd === "A" || cmd === "a") && (n % 7 === 3 || n % 7 === 4) && a[i] !== b[i]) return false;
+      n++;
+    }
+    return true;
+  }
+
+  // Move an attribute to `to`; false when its old and new values can't be blended.
+  function tweenAttr(node, attr, to) {
+    if (!node.dataset.tw) node.dataset.tw = String(++tweenSeq);
+    const id = `${attr}@${node.dataset.tw}`;
+    const from = node.getAttribute(attr);
+    tweens.delete(id);
+    if (from === String(to)) return true;
+    const a = tokens(from), b = tokens(to);
+    if (!morphable(a, b)) { node.setAttribute(attr, to); return false; }
+    tweens.set(id, { node, attr, a, b, to: String(to), t0: performance.now() });
+    return true;
+  }
+
+  function stepTweens(now) {
+    for (const [id, tw] of tweens) {
+      const k = Math.min(1, (now - tw.t0) / TWEEN_MS);
+      if (k >= 1) {
+        tw.node.setAttribute(tw.attr, tw.to);
+        tweens.delete(id);
+        continue;
+      }
+      const e = ease(k);
+      // numbers that don't change (arc flags among them, which must stay 0 or 1) pass through as written
+      const out = tw.a.map((x, i) => (isCmd(x) || x === tw.b[i] ? x : (+x + (+tw.b[i] - +x) * e).toFixed(2)));
+      tw.node.setAttribute(tw.attr, out.join(" "));
+    }
+  }
+
+  function fadeIn(node) {
+    node.classList.add("fresh");
+    setTimeout(() => node.classList.remove("fresh"), 30);
+  }
+
+  function fadeOut(node, done) {
+    node.classList.add("gone");
+    const token = (node._gone = (node._gone || 0) + 1);
+    setTimeout(() => { if (node._gone === token && node.classList.contains("gone")) done(); }, 700);
+  }
+
+  // A measuring path, to find where stations sit along an edge's final shape
+  // while the drawn edge may still be morphing.
+  let ruler = null;
+  function measure(d) {
+    if (!ruler) ruler = el("path", { visibility: "hidden", fill: "none" }, els.map);
+    ruler.setAttribute("d", d);
+    return ruler;
+  }
+
+  let scene = null;
+  function ensureScene() {
+    if (scene) return scene;
+    const root = el("g", { class: "scene" }, els.map);
+    scene = {
+      root,
+      gLines: el("g", {}, root),
+      gCar: el("g", { class: "car" }, root),
+      gPulse: el("g", {}, root),
+      gStations: el("g", {}, root),
+      edges: new Map(),      // key -> {path, ln}
+      stations: new Map(),   // key -> {g, shape, tag}
+      legs: {},
+      pulseKey: null,
+    };
+    const body = el("polygon", { class: "car-body", points: carShape() }, scene.gCar);
+    scene.gCar.style.opacity = 0;
+    scene.car = { g: scene.gCar, body, leg: null };
+    return scene;
+  }
+
+  function edgeEl(ln) {
+    const path = el("path", { class: "line", d: ln.draw, "stroke-width": layout.stroke }, scene.gLines);
+    const ed = { path, ln };
+    path.addEventListener("mouseenter", (e) => { if (ed.ln.track) showTip(ed.ln.track, e); });
+    path.addEventListener("mousemove", moveTip);
+    path.addEventListener("mouseleave", hideTip);
+    path.addEventListener("click", () => {
+      if (dragged || !ed.ln.track) return;
+      const t = snap && snap.tracks[ed.ln.track];
+      if (t && t.url) window.open(t.url, "_blank", "noopener");
+    });
+    return ed;
+  }
+
   function renderMap() {
-    const uid = ++layerCount;
     if (!cam) els.map.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
     els.map.style.setProperty("--station-stroke", layout.stationStroke);
     drawGrid();
     els.empty.hidden = layout.lines.length > 0;
-
-    const before = view ? view.keys : new Set();
-    const old = view && view.root;
-    const root = el("g", { class: "layer entering" }, els.map);
-    const defs = el("defs", {}, root);
-    const gLines = el("g", {}, root);
-    const gCar = el("g", { class: "car" }, root);
-    const gPulse = el("g", {}, root);
-    const gStations = el("g", {}, root);
+    ensureScene();
 
     const legs = {};
     const trail = [];   // edges around the train, for framing the camera
     // the camera follows the train: the last few songs, this one and the queue
     const nearTrain = new Set(snap ? [...snap.history.slice(0, FRAME_HISTORY), ...(snap.now ? [snap.now.track] : []), ...snap.queue] : []);
+    const seen = new Set();
     layout.lines.forEach((ln, i) => {
-      if (!ln.d) return;
+      if (!ln.draw) return;
+      seen.add(ln.key);
       const c = lineColor(ln.slot);
-      const path = el("path", { class: "line", d: ln.d, stroke: c, "stroke-width": layout.stroke }, gLines);
-      const len = path.getTotalLength();
-      if (firstRender) {
-        path.style.setProperty("--len", len);
-        path.style.strokeDasharray = `${len} ${len}`;
-        path.style.animationDelay = `${Math.min(i * 0.025, 1.5)}s`;
-        path.classList.add("draw");
+      let ed = scene.edges.get(ln.key);
+      if (!ed) {
+        ed = edgeEl(ln);
+        scene.edges.set(ln.key, ed);
+        if (firstRender) {
+          const len = ed.path.getTotalLength();
+          ed.path.style.setProperty("--len", len);
+          ed.path.style.strokeDasharray = `${len} ${len}`;
+          ed.path.style.animationDelay = `${Math.min(i * 0.025, 1.5)}s`;
+          ed.path.classList.add("draw");
+          ed.path.addEventListener("animationend", () => { ed.path.style.strokeDasharray = ""; ed.path.classList.remove("draw"); }, { once: true });
+        } else {
+          fadeIn(ed.path);
+        }
+      } else {
+        ed.path.classList.remove("gone");
+        if (!tweenAttr(ed.path, "d", ln.draw)) {
+          // can't blend these two shapes: fade the new one in over the old
+          const ghost = ed.path.cloneNode();
+          ghost.removeAttribute("data-tw");
+          ghost.classList.add("ghost");
+          ghost.setAttribute("d", ed.prevDraw || ln.draw);
+          scene.gLines.insertBefore(ghost, ed.path);
+          fadeIn(ed.path);
+          fadeOut(ghost, () => ghost.remove());
+        }
       }
-      if (ln.track) {
-        path.classList.add("song");
-        path.addEventListener("mouseenter", (e) => showTip(ln.track, e));
-        path.addEventListener("mousemove", moveTip);
-        path.addEventListener("mouseleave", hideTip);
-        path.addEventListener("click", () => {
-          if (dragged) return;
-          const t = snap && snap.tracks[ln.track];
-          if (t && t.url) window.open(t.url, "_blank", "noopener");
-        });
-        if (nearTrain.has(ln.track)) trail.push(ln);
-      }
-      const leg = { ln, path, len, color: c, sA: 0, sB: len };
+      ed.prevDraw = ln.draw;
+      ed.ln = ln;
+      ed.path.setAttribute("stroke", c);
+      ed.path.classList.toggle("song", !!ln.track);
+      if (ln.track && nearTrain.has(ln.track)) trail.push(ln);
+
+      const leg = { ln, path: ed.path, color: c, fA: 0, fB: 1 };
       if (ln.track && snap && snap.now && ln.track === snap.now.track && ln.from && ln.to) {
+        const r = measure(ln.draw);
+        const len = r.getTotalLength();
         const samples = [];
-        for (let s = 0; s <= len; s += 2) samples.push([s, path.getPointAtLength(s)]);
-        leg.sA = nearestLength(samples, ln.from[0], ln.from[1]);
-        leg.sB = nearestLength(samples, ln.to[0], ln.to[1]);
+        for (let s = 0; s <= len; s += 2) samples.push([s, r.getPointAtLength(s)]);
+        leg.fA = nearestLength(samples, ln.from[0], ln.from[1]) / (len || 1);
+        leg.fB = nearestLength(samples, ln.to[0], ln.to[1]) / (len || 1);
       }
       legs[ln.id] = leg;
     });
+    for (const [key, ed] of scene.edges) {
+      if (seen.has(key) || ed.path.classList.contains("gone")) continue;
+      fadeOut(ed.path, () => { ed.path.remove(); if (scene.edges.get(key) === ed) scene.edges.delete(key); });
+    }
 
-    const keys = new Set();
+    const seenSt = new Set();
     layout.stations.forEach((st, i) => {
       const key = st.key.join(",");
-      keys.add(key);
-      const g = el("g", { class: "station" }, gStations);
-      el(st.tag, Object.assign({ class: "shape" }, st.attrs), g);
-      if (firstRender) {
+      seenSt.add(key);
+      let s = scene.stations.get(key);
+      if (!s) {
+        const g = el("g", { class: "station" }, scene.gStations);
+        const shape = el(st.tag, Object.assign({ class: "shape" }, st.attrs), g);
+        s = { g, shape, tag: st.tag };
+        scene.stations.set(key, s);
         g.classList.add("pop");
-        g.style.animationDelay = `${0.4 + Math.min(i * 0.012, 1.2)}s`;
-      } else if (!before.has(key)) {
-        g.classList.add("pop");
-        g.style.animationDelay = "0.4s";
+        g.style.animationDelay = firstRender ? `${0.4 + Math.min(i * 0.012, 1.2)}s` : "0.35s";
+        g.addEventListener("animationend", () => g.classList.remove("pop"), { once: true });
+        return;
+      }
+      s.g.classList.remove("gone");
+      if (s.tag === st.tag) {
+        // same shape: slide and stretch it to its new place
+        for (const [k, v] of Object.entries(st.attrs)) {
+          if (!tweenAttr(s.shape, k, v)) s.shape.setAttribute(k, v);
+        }
+      } else {
+        // a circle becoming a capsule (or back): cross-fade the two
+        const old = s.shape;
+        s.shape = el(st.tag, Object.assign({ class: "shape" }, st.attrs), s.g);
+        s.tag = st.tag;
+        fadeIn(s.shape);
+        fadeOut(old, () => old.remove());
       }
     });
-
-    // the car: the mockup's pointed tag, riding the now-playing song's edge
-    const carBody = el("polygon", { class: "car-body", points: carShape() }, gCar);
-    gCar.style.opacity = 0;
-    const car = { g: gCar, body: carBody, leg: null };
-
-    view = { root, legs, keys, gPulse, car };
-    frameContent(trail);
-
-    // a timer, not an animation frame: frames pause in background tabs
-    setTimeout(() => root.classList.remove("entering"), 30);
-    if (old) {
-      old.classList.add("leaving");
-      setTimeout(() => old.remove(), 1200);
+    for (const [key, s] of scene.stations) {
+      if (seenSt.has(key) || s.g.classList.contains("gone")) continue;
+      fadeOut(s.g, () => { s.g.remove(); if (scene.stations.get(key) === s) scene.stations.delete(key); });
     }
+
+    scene.legs = legs;
+    view = scene;
+    frameContent(trail);
     firstRender = false;
   }
 
@@ -345,10 +481,25 @@
     if (!userView) { userView = true; els.fit.hidden = false; }
   }
 
-  // Zoom by `factor` (> 1 zooms in) keeping the map point under (clientX, clientY) still.
+  // Zoom by `factor` (> 1 zooms in) keeping the map point under (clientX, clientY)
+  // still, or, while following the train, keeping the train in the middle.
   function zoomAt(clientX, clientY, factor) {
     if (!cam) return;
     const maxW = layout ? layout.width * 1.6 : 4000;
+    if (following) {
+      // zoom the view the camera is gliding to, around the train
+      const base = camTarget || cam;
+      const w = Math.min(maxW, Math.max(ZOOM_MIN_W, base[2] / factor));
+      const h = base[3] * (w / base[2]);
+      const c = carPoint || { x: base[0] + base[2] / 2, y: base[1] + base[3] / 2 };
+      camTarget = [c.x - w / 2, c.y - h / 2, w, h];
+      const cx = cam[0] + cam[2] / 2, cy = cam[1] + cam[3] / 2;
+      const cw = Math.min(maxW, Math.max(ZOOM_MIN_W, cam[2] / factor));
+      const ch = cam[3] * (cw / cam[2]);
+      cam = [cx - cw / 2, cy - ch / 2, cw, ch];
+      els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
+      return;
+    }
     const w = Math.min(maxW, Math.max(ZOOM_MIN_W, cam[2] / factor));
     const f = cam[2] / w;
     const [mx, my] = toMap(clientX, clientY);
@@ -357,11 +508,34 @@
   }
 
   function panBy(dxPx, dyPx) {
+    setFollow(false);   // moving the map ends following
     const r = els.map.getBoundingClientRect();
     setView([cam[0] - (dxPx / r.width) * cam[2], cam[1] - (dyPx / r.height) * cam[3], cam[2], cam[3]]);
   }
 
+  // ---------- follow the train ----------
+
+  const FOLLOW_W = 1500;    // view width (map px) following starts at, if zoomed further out
+
+  function setFollow(on) {
+    if (on === following) return;
+    following = on;
+    els.follow.classList.toggle("on", on);
+    els.follow.setAttribute("aria-pressed", String(on));
+    els.follow.textContent = on ? "Following" : "Follow";
+    if (!on || !cam) return;
+    userView = true;
+    els.fit.hidden = false;
+    let [, , w, h] = cam;
+    if (w > FOLLOW_W) { h *= FOLLOW_W / w; w = FOLLOW_W; }
+    const c = carPoint || { x: cam[0] + cam[2] / 2, y: cam[1] + cam[3] / 2 };
+    camTarget = [c.x - w / 2, c.y - h / 2, w, h];   // frame() glides there
+  }
+
+  els.follow.addEventListener("click", () => setFollow(!following));
+
   function resetView() {
+    setFollow(false);
     userView = false;
     els.fit.hidden = true;
     if (fitTarget) camTarget = fitAspect(fitTarget);
@@ -409,7 +583,7 @@
       if (!dragged && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 3) return;
       if (!dragged) {
         dragged = true;
-        els.map.setPointerCapture(e.pointerId);
+        try { els.map.setPointerCapture(e.pointerId); } catch (_) { /* pointer already gone */ }
         els.map.classList.add("dragging");
         hideTip();
       }
@@ -421,7 +595,7 @@
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       dragged = true;
-      panBy(mid.x - pinch.x, mid.y - pinch.y);
+      if (!following) panBy(mid.x - pinch.x, mid.y - pinch.y);   // a pinch only zooms while following
       if (pinch.d > 0) zoomAt(mid.x, mid.y, d / pinch.d);
       pinch = { d, x: mid.x, y: mid.y };
     }
@@ -464,19 +638,24 @@
 
   const marqueeBoxes = () => [els.title, els.artist, els.nextTitle, els.nextArtist];
 
-  function setMarquee(box, text) {
+  function setMarquee(box, text, tid = "") {
     const span = box.querySelector(".mq");
+    span.dataset.tid = tid || "";
     if (span.textContent === text) return;
     span.textContent = text;
     fitMarquee(box);
   }
 
   // Text wider than its box slides across to its end and back, pausing at each
-  // end, at a reading pace.
+  // end, at a reading pace. The box reaches out to the card's edge; the text
+  // slides within the space it would have had, and fades out beyond it.
   function fitMarquee(box) {
     const span = box.querySelector(".mq");
     span.classList.remove("slide");
-    const over = span.offsetWidth - box.clientWidth;
+    const cs = getComputedStyle(box);
+    const room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const over = span.offsetWidth - room;
+    box.classList.toggle("sliding", over > 1);
     if (over <= 1) return;
     const travel = over / 60;                       // seconds, at 60px a second
     const dur = Math.max(5, (2 * travel) / 0.64);   // the slides take 64% of a cycle
@@ -489,13 +668,27 @@
   // Pulse rings on the station the now-playing song is heading for.
   function updatePulse() {
     if (!view || !snap) return;
-    view.gPulse.replaceChildren();
     const nowSong = snap.now && byTrack[snap.now.track];
     const ln = nowSong && layout.lines[nowSong.line];
-    if (ln && ln.to) {
-      for (const cls of ["pulse", "pulse b"]) {
-        el("circle", { class: cls, cx: ln.to[0], cy: ln.to[1], r: layout.stationRadius + 1, stroke: lineColor(ln.slot) }, view.gPulse);
+    const key = ln && ln.to ? `${ln.to[0]},${ln.to[1]},${ln.slot}` : null;
+    if (key === view.pulseKey) return;
+    view.pulseKey = key;
+    const rings = [...view.gPulse.children];
+    if (!ln || !ln.to) {
+      view.gPulse.replaceChildren();
+      return;
+    }
+    if (rings.length === 2) {
+      for (const r of rings) {
+        tweenAttr(r, "cx", ln.to[0]);
+        tweenAttr(r, "cy", ln.to[1]);
+        r.setAttribute("stroke", lineColor(ln.slot));
       }
+      return;
+    }
+    view.gPulse.replaceChildren();
+    for (const cls of ["pulse", "pulse b"]) {
+      el("circle", { class: cls, cx: ln.to[0], cy: ln.to[1], r: layout.stationRadius + 1, stroke: lineColor(ln.slot) }, view.gPulse);
     }
   }
 
@@ -528,15 +721,20 @@
     const pos = carPosition();
     if (!pos) {
       car.g.style.opacity = 0;
+      carPoint = null;
+      els.follow.hidden = true;
       return;
     }
+    els.follow.hidden = false;
     const { leg, p } = pos;
     if (car.leg !== leg) {
       car.leg = leg;
       car.body.setAttribute("fill", textOn(leg.color));
     }
-    const s = leg.sA + (leg.sB - leg.sA) * p;
-    const tf = placeAt(leg.path, leg.len, s, leg.sB < leg.sA);
+    const len = leg.path.getTotalLength();
+    const s = len * (leg.fA + (leg.fB - leg.fA) * p);
+    const tf = placeAt(leg.path, len, s, leg.fB < leg.fA);
+    carPoint = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
     car.body.setAttribute("transform", tf);
     car.g.style.opacity = 1;
   }
@@ -565,11 +763,62 @@
     return Math.max(0, Math.min(e, t.duration_ms || e));
   }
 
+  // ---------- hero moves on the card ----------
+  // A song's badge and title that move to another spot on the card (Next Up
+  // becoming Now Playing, the queue shuffling along) glide there from where
+  // they were, instead of jumping.
+
+  function heroParts() {
+    const parts = [];
+    for (const b of [els.badge, els.nextBadge, ...els.later.children]) {
+      if (b.dataset.tid) parts.push([`b:${b.dataset.tid}`, b]);
+    }
+    for (const box of [els.title, els.nextTitle]) {
+      const span = box.querySelector(".mq");
+      if (span.dataset.tid) parts.push([`t:${span.dataset.tid}`, span]);
+    }
+    return parts;
+  }
+
+  // Where a part sits, ignoring any transform on it (a title may be mid-slide):
+  // a title is measured by its box, at the start of its text.
+  function heroRect(node) {
+    if (!node.classList.contains("mq")) return node.getBoundingClientRect();
+    const box = node.parentElement;
+    const r = box.getBoundingClientRect();
+    const cs = getComputedStyle(box);
+    const k = r.width / (box.offsetWidth || 1);   // the card's zoom
+    return { left: r.left + parseFloat(cs.paddingLeft) * k, top: r.top, height: r.height, width: r.width };
+  }
+
+  function heroBefore() {
+    return new Map(heroParts().map(([k, node]) => [k, heroRect(node)]));
+  }
+
+  function heroAfter(before) {
+    if (!before.size) return;
+    const zoom = parseFloat(els.np.style.zoom) || 1;
+    for (const [k, node] of heroParts()) {
+      const a = before.get(k);
+      if (!a) continue;
+      const b = heroRect(node);
+      if (!b.width || (Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1 && Math.abs(a.height - b.height) < 1)) continue;
+      const sc = a.height / b.height;
+      const dx = (a.left - b.left) / zoom;
+      const dy = (a.top - b.top) / zoom;
+      node.animate(
+        [{ transform: `translate(${dx}px, ${dy}px) scale(${sc})`, transformOrigin: "0 0" },
+         { transform: "translate(0, 0) scale(1)", transformOrigin: "0 0" }],
+        { duration: 750, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    }
+  }
+
   function updateCard() {
+    const before = heroBefore();
     const t = currentTrack();
     els.np.classList.toggle("idle", !t);
     if (t) {
-      setMarquee(els.title, t.name);
+      setMarquee(els.title, t.name, t.id);
       if (t.url) els.title.href = t.url; else els.title.removeAttribute("href");
       badge(els.badge, t.id);
       setMarquee(els.artist, byArtist(t) + (t.album ? `—${t.album}` : ""));
@@ -579,6 +828,7 @@
       setMarquee(els.title, "No train in service");
       els.title.removeAttribute("href");
       els.badge.textContent = "—";
+      els.badge.dataset.tid = "";
       els.badge.style.setProperty("--c", "#d0d0d0");
       const last = snap && snap.history.length ? snap.tracks[snap.history[0]] : null;
       setMarquee(els.artist, last ? `Last stop: ${last.name} ${byArtist(last)}` : "Start playing on Spotify");
@@ -588,10 +838,11 @@
     const next = nextId && snap.tracks[nextId];
     if (next) {
       badge(els.nextBadge, nextId);
-      setMarquee(els.nextTitle, next.name);
+      setMarquee(els.nextTitle, next.name, nextId);
       setMarquee(els.nextArtist, byArtist(next));
     } else {
       els.nextBadge.textContent = "—";
+      els.nextBadge.dataset.tid = "";
       els.nextBadge.style.setProperty("--c", "#d0d0d0");
       setMarquee(els.nextTitle, "End of the line");
       setMarquee(els.nextArtist, t ? "Nothing queued" : "");
@@ -606,6 +857,7 @@
     }
     els.later.hidden = !els.later.children.length;
     tickCard();
+    heroAfter(before);
   }
 
   function tickCard() {
@@ -689,9 +941,15 @@
         els.map.dataset.cam = "1";
       }
     }
+    stepTweens(now);
     if (snap) {
       tickCard();
       tickCar();
+    }
+    // following: keep the target on the car; the easing above glides after it
+    if (following && carPoint && camTarget) {
+      const [, , w, h] = camTarget;
+      camTarget = [carPoint.x - w / 2, carPoint.y - h / 2, w, h];
     }
     requestAnimationFrame(frame);
   }

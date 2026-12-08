@@ -66,12 +66,20 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 #map { width: 100%; height: 100%; display: block; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 #map.dragging { cursor: grabbing; }
 #map.dragging .station { cursor: grabbing; }
-.fit-btn {
-  position: absolute; right: 22px; top: 10px; z-index: 2;
+.map-tools { position: absolute; right: 22px; top: 10px; z-index: 2; display: flex; gap: 8px; }
+.map-btn {
   font: 700 11px/1 var(--font); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer;
   padding: 7px 10px; background: #fff; color: #000; border: 2px solid #000;
+  display: inline-flex; align-items: center; gap: 7px;
 }
-.fit-btn:hover { background: #000; color: #fff; }
+.map-btn:hover { background: #000; color: #fff; }
+/* following the train: the button stays lit, with a little tag like the car */
+.follow-btn::before {
+  content: ""; width: 14px; height: 8px; background: currentColor;
+  clip-path: polygon(0 0, 9px 0, 14px 50%, 9px 100%, 0 100%);
+}
+.follow-btn.on { background: var(--accent); color: #000; }
+.follow-btn.on:hover { background: #000; color: var(--accent); }
 
 .empty {
   position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
@@ -80,13 +88,13 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .empty-title { font-size: 22px; font-weight: 700; color: #000; margin: 0 0 6px; }
 .empty p { margin: 0; }
 
-/* map layers */
-.layer { transition: opacity 0.9s ease; }
-.layer.entering { opacity: 0; }
-.layer.leaving { opacity: 0; pointer-events: none; transition: opacity 0.6s ease 0.5s; }
+/* map: edges and stations that stay morph in place (app.js); the rest fade */
+.line.fresh, .line.gone, .station.fresh, .station.gone, .shape.fresh, .shape.gone { opacity: 0; }
+.line.gone, .station.gone { pointer-events: none; }
+.line.ghost { pointer-events: none; }
 .grid-dot { fill: var(--dot); }
 
-.line { fill: none; stroke-linecap: butt; stroke-linejoin: round; transition: opacity 0.4s; }
+.line { fill: none; stroke-linecap: butt; stroke-linejoin: round; transition: opacity 0.6s ease, stroke 0.6s ease; }
 .line.draw { animation: draw 1.8s cubic-bezier(.6,.1,.2,1) both; }
 @keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
 .leg-label { font: 700 19px var(--font); pointer-events: none; }
@@ -95,7 +103,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .car { pointer-events: none; transition: opacity 0.4s; }
 
 .station { cursor: pointer; transition: opacity 0.6s; }
-.station .shape { fill: #fff; stroke: #000; stroke-width: var(--station-stroke, 4.5); transition: fill 0.3s; }
+.station .shape { fill: #fff; stroke: #000; stroke-width: var(--station-stroke, 4.5); transition: fill 0.3s, opacity 0.6s ease; }
 .station.pop { animation: pop 0.7s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
 .station:hover .shape { fill: var(--hover, #fff); }
@@ -130,7 +138,34 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   width: 686px; margin: 6px auto 18px; background: #fff; color: #000;
   border: 2px solid #000; transform-origin: bottom center;
 }
-/* text too long for its box slides across and back instead of being cut off */
+/* Text too long for its box slides across and back instead of being cut off.
+   Each box reaches out to the card's edge (or the rule beside it): --fl and
+   --fr are how far, so text at rest sits where it always did, and while it
+   slides it fades and blurs away at the edges. */
+.np-title, .np-artist, .np-next-title, .np-next-artist {
+  position: relative;
+  margin-left: calc(-1 * var(--fl)); margin-right: calc(-1 * var(--fr));
+  padding-left: var(--fl); padding-right: var(--fr);
+}
+.np-title { --fl: 18px; --fr: 18px; }
+.np-artist { --fl: 9px; --fr: 18px; }
+.np-next-title, .np-next-artist { --fl: 9px; --fr: 0px; padding-right: 12px; }
+.sliding {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - max(var(--fr), 12px)), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - max(var(--fr), 12px)), transparent 100%);
+}
+.sliding::before, .sliding::after {
+  content: ""; position: absolute; top: 0; bottom: 0; z-index: 1; pointer-events: none;
+  -webkit-backdrop-filter: blur(2.5px); backdrop-filter: blur(2.5px);
+}
+.sliding::before {
+  left: 0; width: calc(var(--fl) + 8px);
+  -webkit-mask-image: linear-gradient(90deg, #000, transparent); mask-image: linear-gradient(90deg, #000, transparent);
+}
+.sliding::after {
+  right: 0; width: calc(max(var(--fr), 12px) + 8px);
+  -webkit-mask-image: linear-gradient(270deg, #000, transparent); mask-image: linear-gradient(270deg, #000, transparent);
+}
 .mq { display: inline-block; white-space: nowrap; }
 .mq.slide { animation: mqSlide var(--mq-dur, 8s) ease-in-out infinite; }
 @keyframes mqSlide {
@@ -167,7 +202,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
    below its tight line box for accents and descenders (g, j, p, q, y);
    the matching negative margin keeps the mockup's layout unchanged */
 .np-title, .np-artist, .np-next-title, .np-next-artist {
-  padding: 0.12em 0 0.26em; margin-top: -0.12em; margin-bottom: -0.26em;
+  padding-top: 0.12em; padding-bottom: 0.26em; margin-top: -0.12em; margin-bottom: -0.26em;
 }
 .np-title[href]:hover { text-decoration: underline; text-decoration-thickness: 4px; }
 .np-sub { display: flex; align-items: center; gap: 11px; margin: 3px 0 0 1px; height: 57px; min-width: 0; }
@@ -188,13 +223,14 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .np-vert-up { transform: rotate(180deg); border-right: 0; border-left: 2px solid #000; }
 .np-next > .np-vert-up { border-right: 0; }
 #np-arr { width: 22px; }
-/* last 5 seconds of a song, and 10 seconds after the next one starts */
-#np-arr.blink { animation: arrBlink 1s steps(1, end) infinite; }
-@keyframes arrBlink { 50% { background: #000; color: #fff; } }
+/* last 5 seconds of a song, and 10 seconds after the next one starts: the
+   words breathe in and out (the box stays put) */
+#np-arr.blink { animation: arrFade 1.8s ease-in-out infinite; }
+@keyframes arrFade { 50% { color: rgba(0, 0, 0, 0.12); } }
 .np-arrow { width: 79px; display: grid; place-items: center; }
 .np-arrow svg { width: 67px; height: 67px; fill: #000; display: block; }
 .np-next-song { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 11px; padding-left: 10px; }
-.np-next-text { min-width: 0; }
+.np-next-text { flex: 1 1 auto; min-width: 0; }
 .np-next-title, .np-next-artist {
   font: 700 28px/26px var(--font); white-space: nowrap; overflow: hidden;
 }
