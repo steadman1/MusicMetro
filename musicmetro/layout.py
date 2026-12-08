@@ -880,7 +880,11 @@ class Planner:
             return
         self.route[k["track"]] = (a, b)
         self.edges[_key(a, b)].song = k["track"]
+        # the clicked song keeps this edge whatever happens to the trail before
+        # it (if that can't reach it, it starts a little way off instead)
+        self.jumped.add(k["track"])
         v, heading, visited = a, _dir(b, a), {a, b}
+        earliest = None
         for t in reversed(window[:ids.index(k["track"])]):
             found = self._route_song(slot_of[t["id"]], v, heading, visited)
             if found is None:
@@ -892,6 +896,11 @@ class Planner:
             self.route[t["id"]] = (w1, w0)   # it runs into the station after it
             visited.update((w0, w1))
             v, heading = w1, _dir(w0, w1)
+            earliest = t["id"]
+        if earliest:
+            # songs further back that couldn't be laid this way are laid from a
+            # fresh start; this one doesn't have to meet them
+            self.jumped.add(earliest)
 
     def _keep_look(self, lines: list, stations: list) -> None:
         """The song you clicked to start this map is drawn exactly as it was on

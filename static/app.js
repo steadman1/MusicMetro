@@ -1004,15 +1004,17 @@
     els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
   }
 
-  // The card spans the window, 18px in from each side. Below the mockup's
-  // 686px it keeps that layout and is scaled down instead.
+  // The card spans the window, 18px in from each side, up to CARD_MAX: on
+  // wider screens it stays that wide, centred. Below the mockup's 686px it
+  // keeps that layout and is scaled down instead.
   const CARD_MIN = 686;
+  const CARD_MAX = 760;
   let barScale = 1;
   function scaleCard() {
     // body width, not innerWidth: on phones the unscaled card can widen the
     // layout viewport and make innerWidth report more than the screen
     const avail = document.body.clientWidth - 36;
-    els.np.style.width = `${Math.max(CARD_MIN, avail)}px`;
+    els.np.style.width = `${Math.min(CARD_MAX, Math.max(CARD_MIN, avail))}px`;
     const k = Math.min(1, avail / CARD_MIN);
     els.np.style.zoom = k < 1 ? String(k) : "";
     // grow the progress bar back up (by up to 1.8x) so it stays readable

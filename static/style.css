@@ -190,7 +190,8 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 /* ---------- now playing card ----------
    Sizes in px: 242 tall, 2px black rules, a 28px top
    bar, a 132px title block and a 76px next-up row. It spans the window, 18px
-   in from each side (app.js sets the width; below 686px it scales down). */
+   in from each side, up to 760px wide (app.js sets the width; below 686px it
+   scales down). */
 .np {
   position: fixed; left: 0; right: 0; bottom: 18px; z-index: 3;
   width: 686px; margin: 0 auto; background: #fff; color: #000;
