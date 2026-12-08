@@ -175,6 +175,8 @@ class Planner:
         self.pinned: set = set()      # songs you picked to play: they keep their edge
         self.strained = 0
         self._queued_before = None    # the queue at the last update
+        self._last_now = None         # the song playing at the last update
+        self._train_at = None         # the station the train was heading for then (its line's end)
         self.network = secrets.token_hex(4)   # changes when the map is made afresh
         self.terrain: list = []                # water and parks behind the map
         self.middle = (GRID_W / 2, GRID_H / 2)   # centre of the network once it's made
@@ -735,6 +737,17 @@ class Planner:
                     e.song = tid
                     self.route[tid] = (e.a, e.b)
         self.links = []   # dashed links: (from station, to station, slot, song it leads to)
+        # A song that has just started (the next in the queue, a skip, or Play
+        # now) runs whichever way the train can carry straight on: out of the
+        # station the train was heading for if its line touches it (no flight),
+        # else from its nearer end (the shortest flight). The queue after it is
+        # then laid on from its new end. Once it's playing, its way is fixed.
+        if (now_id and now_id != self._last_now and self._last_now is not None
+                and self._train_at is not None and now_id in self.route):
+            a, b = self.route[now_id]
+            at = self._train_at
+            if a != at and (b == at or _cheb(b, at) < _cheb(a, at)):
+                self.route[now_id] = (b, a)
         oriented = set()   # queued songs whose direction was chosen this update
         for i, t in enumerate(window):
             tid, s = t["id"], slot_of[t["id"]]
@@ -848,6 +861,9 @@ class Planner:
             self._remove_edge(key)
         self._queued_before = set(queue_ids)
         self.flown = {t: ft for t, ft in self.flown.items() if t in self.route}
+        self._last_now = now_id
+        if now_id in self.route:
+            self._train_at = self.route[now_id][1]
 
         self._assign_past(archive)
 
