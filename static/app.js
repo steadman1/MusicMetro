@@ -1436,6 +1436,7 @@
     const { leg, p } = pos;
     car.key = leg.ln.key;
     car.leg = leg;
+    car.g.style.setProperty("--k", textOn(leg.color));   // black on light lines, white on dark ones
     // drawn just above its own line, so lines drawn over that one cover it too
     if (car.g.previousSibling !== leg.path && leg.path.parentNode) {
       leg.path.parentNode.insertBefore(car.g, leg.path.nextSibling);
