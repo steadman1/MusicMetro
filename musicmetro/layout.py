@@ -1058,8 +1058,9 @@ class Planner:
         self._keep_look(out_lines, stations)
 
         # dashed links from the end of the queue to a queued song's own line: a
-        # flight path, a cubic Bezier curve bowed to one side (upward where it
-        # can be) that the page's plane flies when that song starts
+        # flight path, a circular arc (as a cubic Bezier) bowed to one side
+        # (upward where it can be) that the page's plane flies when that song starts
+        sweep = math.radians(110)
         links = []
         for fr, to, slot, tid in getattr(self, "links", []):
             p, q = center.get(fr), center.get(to)
@@ -1067,12 +1068,16 @@ class Planner:
                 continue
             dx, dy = q[0] - p[0], q[1] - p[1]
             dist = math.hypot(dx, dy) or 1.0
-            nx, ny = -dy / dist, dx / dist
+            ux, uy = dx / dist, dy / dist
+            nx, ny = -uy, ux
             if ny > 0 or (ny == 0 and nx > 0):
                 nx, ny = -nx, -ny
-            h = min(0.3 * dist, 260.0)
-            c1 = (p[0] + dx * 0.2 + nx * h, p[1] + dy * 0.2 + ny * h)
-            c2 = (p[0] + dx * 0.8 + nx * h, p[1] + dy * 0.8 + ny * h)
+            # the arc's radius, and the handle length that makes a cubic follow it
+            r = dist / (2 * math.sin(sweep / 2))
+            k = 4 / 3 * math.tan(sweep / 4) * r
+            ca, sa = math.cos(sweep / 2), math.sin(sweep / 2)
+            c1 = (p[0] + k * (ca * ux + sa * nx), p[1] + k * (ca * uy + sa * ny))
+            c2 = (q[0] - k * (ca * ux - sa * nx), q[1] - k * (ca * uy - sa * ny))
             pts = [list(p), [round(c1[0], 1), round(c1[1], 1)], [round(c2[0], 1), round(c2[1], 1)], list(q)]
             links.append({"key": f"{fr[0]},{fr[1]}>{to[0]},{to[1]}", "slot": slot, "track": tid,
                           "from": p, "to": q, "pts": pts,

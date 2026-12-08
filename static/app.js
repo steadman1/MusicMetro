@@ -1358,7 +1358,7 @@
     path.setAttribute("d", `M ${rest.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ").replace(/ /, " C ")}`);
     path.style.strokeDashoffset = (flight.L - path.getTotalLength()).toFixed(1);
     // it climbs a little as it goes (drawn larger mid-flight), and fades in and out at the ends
-    const size = layout.stroke * 1.6 * (0.8 + 0.2 * Math.sin(Math.PI * t));
+    const size = layout.stroke * 2.6 * (0.8 + 0.2 * Math.sin(Math.PI * t));
     const k = size / PLANE_SIZE;
     scene.plane.setAttribute("transform",
       `translate(${at[0].toFixed(2)} ${at[1].toFixed(2)}) rotate(${((angle * 180) / Math.PI).toFixed(2)}) scale(${k.toFixed(4)}) translate(-15.5 -15.5)`);
