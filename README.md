@@ -27,7 +27,7 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 ### Things to try
 
 - **Hover** any edge for its song card, which stays in the map's clear area (never off screen or over the Now Playing card): when you played it ("Departed 3h ago", with an arrow back) or where it is in your queue ("#1 in Queue", Next up or Up soon, and a live "Dep" countdown to when it starts; the song playing now shows "Arr" and the time left). The rest of the map greys out.
-- **Hover** a station to grey out everything but it and its lines, or a song's colour circle on the card to pick out that song's edge.
+- **Hover** a line (or a song's colour circle on the card) to pick out its colour: that line in full, the rest of its colour dimmed, everything else grey. Hover a station to grey out everything but it and its lines.
 - **Click** an edge to open its song in Spotify.
 - **Zoom** with the scroll wheel, a trackpad pinch or two fingers on a touch screen. The view follows the train: the last few songs, the current one and the queue.
 - **Move around** by dragging the map (hold the mouse button, or one finger).
@@ -120,7 +120,7 @@ The server polls Spotify (the queue and recent plays are cached for a few second
 
 ### MetroKit
 
-MetroKit is installed from GitHub, pinned to a commit in `requirements.txt` (`steadman1/MetroKit.py` at `49f2edd`); Music Metro doesn't change it. It uses:
+MetroKit is installed from GitHub, pinned to a commit in `requirements.txt` (`steadman1/MetroKit.py` at `59b8839`, `main`); Music Metro doesn't change it. It uses:
 
 - `MetroMap.generate` to design and route the network from the scattered stations (magnetism 1, so lines share track where they run together).
 - MetroKit's `Line`, `Segment` and `Edge` to hand each edge's routed track back for drawing, including the short straight pieces the trail lays.

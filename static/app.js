@@ -325,7 +325,7 @@
   // out the rest of the map: a station keeps its lines, an edge or a song
   // keeps its stretch of track and the stations at either end.
 
-  let focus = null;   // {edges: Set of edge keys, stations: Set of station keys}
+  let focus = null;   // {edges, stations: Sets of keys shown in full; kinEdges, kinStations: same colour, dimmed}
 
   function setFocus(f) {
     focus = f;
@@ -335,22 +335,40 @@
   function applyFocus() {
     if (!scene) return;
     els.map.classList.toggle("focus", !!focus);
-    for (const [key, ed] of scene.edges) ed.path.classList.toggle("lit", !!focus && focus.edges.has(key));
-    for (const [key, st] of scene.stations) st.g.classList.toggle("lit", !!focus && focus.stations.has(key));
+    const lit = (set, key) => !!focus && !!focus[set] && focus[set].has(key);
+    for (const [key, ed] of scene.edges) {
+      ed.path.classList.toggle("lit", lit("edges", key));
+      ed.path.classList.toggle("kin", !lit("edges", key) && lit("kinEdges", key));
+    }
+    for (const [key, st] of scene.stations) {
+      st.g.classList.toggle("lit", lit("stations", key));
+      st.g.classList.toggle("kin", !lit("stations", key) && lit("kinStations", key));
+    }
     const carLeg = scene.car.leg;
-    scene.car.g.classList.toggle("lit", !!focus && !!carLeg && focus.edges.has(carLeg.ln.key));
+    scene.car.g.classList.toggle("lit", !!carLeg && (lit("edges", carLeg.ln.key) || lit("kinEdges", carLeg.ln.key)));
     if (scene.signal) {
       const nowSong = snap && snap.now && byTrack[snap.now.track];
       const ln = nowSong && layout.lines[nowSong.line];
-      scene.signal.classList.toggle("lit", !!focus && !!ln && focus.edges.has(ln.key));
+      scene.signal.classList.toggle("lit", !!ln && lit("edges", ln.key));
+      scene.signal.classList.toggle("kin", !!ln && !lit("edges", ln.key) && lit("kinEdges", ln.key));
     }
   }
 
   const ends = (edgeKey) => edgeKey.split("-");   // "x,y-x,y" -> station keys
 
+  // A line: it in full, the rest of its colour dimmed, everything else grey.
   function focusEdge(edgeKey) {
     if (!edgeKey) return setFocus(null);
-    setFocus({ edges: new Set([edgeKey]), stations: new Set(ends(edgeKey)) });
+    const mine = layout.lines.find((l) => l.key === edgeKey);
+    const kinEdges = new Set(), kinStations = new Set();
+    if (mine) {
+      for (const l of layout.lines) {
+        if (l.slot !== mine.slot || l.key === edgeKey) continue;
+        kinEdges.add(l.key);
+        for (const st of ends(l.key)) kinStations.add(st);
+      }
+    }
+    setFocus({ edges: new Set([edgeKey]), stations: new Set(ends(edgeKey)), kinEdges, kinStations });
   }
 
   function focusStation(stationKey) {
@@ -1161,13 +1179,13 @@
     const p = t ? Math.max(0, Math.min(1, progressNow())) : 0;
     els.elapsed.textContent = fmt(e);
     // sub-pixel moves on the compositor, so the car glides instead of stepping
-    const x = (els.track.clientWidth - 35) * p;
+    const x = (els.track.clientWidth - 38) * p;   // the car is 38px long
     const tf = `translate3d(${x.toFixed(2)}px, 0, 0)`;
     els.car.style.transform = tf;
     els.carEdge.style.transform = tf;
     els.carHit.style.transform = tf;
     // the stripes stay put; only the part the car has passed is cut away
-    els.hatch.style.clipPath = `inset(0 0 0 ${(x + 31).toFixed(2)}px)`;
+    els.hatch.style.clipPath = `inset(0 0 0 ${(x + 33).toFixed(2)}px)`;
 
     const left = dur - e;
     if (t && left <= 0 && snap.now.is_playing && lastEndPoll !== t.id) {

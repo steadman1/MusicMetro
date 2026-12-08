@@ -1,4 +1,4 @@
 flask>=3.0
 requests>=2.31
-# MetroKit generates and draws the map: pinned to a commit on GitHub
-metrokit @ git+https://github.com/steadman1/MetroKit.py@49f2edddf4e9e86b54ab8f5da6611084cf15d1c3
+# MetroKit generates and draws the map: pinned to a commit on GitHub (main)
+metrokit @ git+https://github.com/steadman1/MetroKit.py@59b8839c723e1d0b2c4d41607c690754d43f0f80
