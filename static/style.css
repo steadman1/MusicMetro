@@ -131,11 +131,11 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .line.song:hover { filter: brightness(1.08) saturate(1.1); }
 .tip {
   position: fixed; z-index: 10; pointer-events: none; width: max-content; max-width: min(640px, calc(100vw - 24px));
-  background: #000; padding: 0 3px 3px;
+  background: #000; padding: 0 2px 2px;   /* the Now Playing card's 2px rules */
 }
 /* the hover card: Now Playing's Next Up row, under a status bar */
 .hc-bar { height: 28px; display: flex; align-items: center; padding: 0 6px; color: var(--accent); font: 700 17px/1 var(--font); white-space: nowrap; }
-.hc-row { display: flex; gap: 3px; height: 82px; }
+.hc-row { display: flex; gap: 2px; height: 82px; }
 .hc-row > * { background: #fff; color: #000; flex: none; }
 .hc-vert {
   writing-mode: vertical-rl; display: flex; align-items: center; justify-content: center;
