@@ -184,10 +184,11 @@ body.side-open .side { transform: none; }
   transform-origin: 19.2px 19.2px;   /* the middle of the round end */
 }
 .me-tag-fill { fill: var(--bg); }
-/* its sides run parallel to the pointer's, so the margin along them is even */
+/* its sides run parallel to the pointer's, so the margin along them is even;
+   its point is sharp, its back corners rounded */
 .me-tag-mark { fill: var(--c, #fccc0a); transition: fill 0.4s ease; }
 .me-tag-pic {
-  position: absolute; left: 2.4px; top: 2.4px; width: 33.6px; height: 33.6px; border-radius: 50%;   /* 28 across in the design, 2 in */
+  position: absolute; left: 3px; top: 3px; width: 32.4px; height: 32.4px; border-radius: 50%;   /* 27 across in the design, 2.5 in */
   object-fit: cover; background: #e6e6e6; pointer-events: none;
 }
 /* grabbing the car: its outline, wider, over everything on the map */
