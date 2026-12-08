@@ -174,15 +174,11 @@ body.side-open .side { transform: none; }
   fill: transparent; stroke: transparent; stroke-width: var(--grab, 16px); stroke-linejoin: round;
   pointer-events: all; touch-action: none;
 }
-/* The train cars' hand cursors, on the map and the progress bar: an open hand
-   over a car, and a closed one while it's held, wherever the pointer goes then.
-   Drawn images (static/cursors), as the browser's own hands don't show in every
-   browser; where an image can't be used, the browser's own. (A plain url():
-   image-set() is read by some browsers that then can't draw it as a cursor,
-   which leaves the plain arrow.) */
-.car-grab, .np-car-hit { cursor: url("/static/cursors/hand-open.png") 16 16, grab; }
+/* The train cars' cursors, on the map and the progress bar: an open hand over
+   a car, and a closed one while it's held, wherever the pointer goes then */
+.car-grab, .np-car-hit { cursor: grab; }
 .np-car-hit:active, .car-dragging, .car-dragging .car-grab, .car-dragging .line-hit,
-html.holding-car, html.holding-car * { cursor: url("/static/cursors/hand-closed.png") 16 16, grabbing !important; }
+html.holding-car, html.holding-car * { cursor: grabbing !important; }
 /* picked up: the car darkens a little */
 .car .car-body { transition: fill-opacity 0.25s ease; }
 .car.lifted .car-body { fill-opacity: 0.28; }
