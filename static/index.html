@@ -50,14 +50,14 @@
       <svg id="map" role="img" aria-label="Metro map of your listening: each song is a stretch of track. Scroll or pinch to zoom, drag (left or middle button) to move, hover a line for its song." preserveAspectRatio="xMidYMid meet"></svg>
       <!-- your picture beside your train while you're not following it (kept on screen, pointing at it) -->
       <button class="me-tag off" id="me-tag" type="button" title="Follow your train" aria-label="Follow your train on the map">
-        <!-- the bubble as designed (29x24, its circle 24 across), scaled so the circle is 52px,
+        <!-- the bubble as designed (27x24, its circle 24 across), scaled so the circle is 52px,
              centred on the circle; the outline is drawn inside its edge -->
         <svg class="me-tag-shape" viewBox="-32 -32 64 64" aria-hidden="true">
           <defs>
-            <path id="me-tag-path" d="M16.5225 0C11.814 0 7.73888 2.71179 5.77376 6.65875C5.20425 7.80263 3.23673 9.01171 1.26176 9.98968C-0.373891 10.7996 -0.439169 13.3543 1.18224 14.1924C3.21341 15.2423 5.25202 16.4597 5.77376 17.3412C8.01937 21.1356 11.814 24 16.5225 24C23.1499 24 28.5225 18.6274 28.5225 12C28.5225 5.37259 23.1499 0 16.5225 0Z"/>
+            <path id="me-tag-path" d="M3.72811 7.12254C5.09683 3.59761 9.82908 0 14.8333 0C21.4607 0 26.8333 5.37259 26.8333 12C26.8333 18.6274 21.4607 24 14.8333 24C9.95373 24 5.26188 20.2701 3.79942 17.0005L3.79335 16.9869C3.28106 15.8415 2.73659 14.6242 1.73333 13.8718L0.4 12.8718C-0.133333 12.4718 -0.133333 11.6718 0.4 11.2718L1.73333 10.2718C2.74056 9.51638 3.27238 8.2962 3.72811 7.12254Z"/>
             <clipPath id="me-tag-inside"><use href="#me-tag-path"/></clipPath>
           </defs>
-          <g transform="scale(2.16667) translate(-16.5225 -12)">
+          <g transform="scale(2.16667) translate(-14.8333 -12)">
             <use href="#me-tag-path" fill="#fff"/>
             <use href="#me-tag-path" fill="none" stroke="#000" stroke-width="2" clip-path="url(#me-tag-inside)"/>
           </g>
