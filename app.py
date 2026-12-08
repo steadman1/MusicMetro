@@ -150,6 +150,22 @@ def api_seek():
     return jsonify(ok=True)
 
 
+@app.post("/api/queue/order")
+def api_queue_order():
+    """Put the queue in a new order (dragged in the queue sheet). JSON only, as /api/play."""
+    if not request.is_json:
+        return jsonify(ok=False, error="Send JSON."), 415
+    body = request.get_json(silent=True) or {}
+    ids = body.get("ids")
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids) or len(ids) > 50:
+        return jsonify(ok=False, error="Send the queue's song ids in their new order."), 400
+    try:
+        listening.reorder(ids, bool(body.get("demo")))
+    except PlaybackError as exc:
+        return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
+    return jsonify(ok=True)
+
+
 @app.post("/api/queue")
 def api_queue():
     """Add a song to the end of your Spotify queue (JSON only, as /api/play)."""

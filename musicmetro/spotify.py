@@ -163,6 +163,13 @@ class SpotifyClient:
                     raise   # no use trying another context
         self._control("PUT", "/me/player/play", body={"uris": [uri] + [u for u in then if u and u != uri][:50]})
 
+    def play_list(self, uris: list, position_ms: int = 0) -> None:
+        """Play these tracks in this order from the first, at position_ms into
+        it (how the queue is reordered: Spotify can't reorder its queue)."""
+        uris = [u for u in uris if u][:100]
+        if uris:
+            self._control("PUT", "/me/player/play", body={"uris": uris, "position_ms": max(0, int(position_ms))})
+
     def seek(self, position_ms: int) -> None:
         """Move playback to a point in the current song."""
         self._control("PUT", "/me/player/seek", params={"position_ms": max(0, int(position_ms))})

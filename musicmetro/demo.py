@@ -97,12 +97,16 @@ class DemoSession:
         self.started = time.time() - 60 * 30  # pretend we've been listening a while
         # durations are fixed per track, so precompute positions lazily
         self._starts = [0.0]
+        self._over: dict = {}   # playlist position -> song put there by reordering the queue
+
+    def _item(self, j: int) -> dict:
+        return dict(self._over[j]) if j in self._over else _sequence_item(j)
 
     def _index_at(self, elapsed_ms: float) -> int:
         i = 0
         while True:
             if i + 1 >= len(self._starts):
-                self._starts.append(self._starts[i] + _sequence_item(i)["duration_ms"])
+                self._starts.append(self._starts[i] + self._item(i)["duration_ms"])
             if self._starts[i + 1] > elapsed_ms:
                 return i
             i += 1
@@ -121,26 +125,44 @@ class DemoSession:
         elapsed = (time.time() - self.started) * 1000
         i = self._index_at(elapsed)
         for j in range(i + 1, i + 3000):
-            if _sequence_item(j)["id"] == track_id:
+            if self._item(j)["id"] == track_id:
                 while len(self._starts) <= j:                  # positions up to song j
-                    self._starts.append(self._starts[-1] + _sequence_item(len(self._starts) - 1)["duration_ms"])
+                    self._starts.append(self._starts[-1] + self._item(len(self._starts) - 1)["duration_ms"])
                 self.started = time.time() - self._starts[j] / 1000.0
                 return True
         return False
+
+    def reorder(self, ids: list) -> bool:
+        """Put the coming songs in a new order: the queue's songs in `ids`
+        swap places in the playlist (each where the queue first has one).
+        False if they aren't all coming up."""
+        elapsed = (time.time() - self.started) * 1000
+        i = self._index_at(elapsed)
+        spots = {}
+        for j in range(i + 1, i + 30):
+            spots.setdefault(self._item(j)["id"], j)
+        if not ids or any(t not in spots for t in ids):
+            return False
+        places = sorted(spots[t] for t in ids)
+        songs = {t: self._item(spots[t]) for t in ids}
+        for j, t in zip(places, ids):
+            self._over[j] = songs[t]
+        del self._starts[i + 2:]   # the songs after this one start at new times now
+        return True
 
     def state(self) -> dict:
         now = time.time()
         elapsed = (now - self.started) * 1000
         i = self._index_at(elapsed)
-        current = _sequence_item(i)
+        current = self._item(i)
         progress = int(elapsed - self._starts[i])
 
         history = []
         for j in range(i - 1, max(-1, i - 60), -1):
-            item = _sequence_item(j)
+            item = self._item(j)
             item["played_at"] = self.started + self._starts[j + 1] / 1000.0
             history.append(item)
-        queue = [_sequence_item(j) for j in range(i + 1, i + 9)]
+        queue = [self._item(j) for j in range(i + 1, i + 9)]
         return {
             "current": current,
             "progress_ms": progress,

@@ -73,6 +73,7 @@
     follow: $("follow-btn"), carHit: $("np-car-hit"), tipBackdrop: $("tip-backdrop"),
     artist: $("np-artist"), album: $("np-album"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
     nextArtist: $("next-artist"), arr: $("np-arr"), later: $("np-later"),
+    npQueue: $("np-queue"), nextHandle: $("next-handle"), nextRow: document.querySelector(".np-next"),
   };
 
   const params = new URLSearchParams(location.search);
@@ -557,9 +558,13 @@
   }
   els.np.addEventListener("mouseover", (e) => focusBadge(e.target.closest(".badge")));
   els.np.addEventListener("click", (e) => {
+    if (e.target.closest(".np-later")) { openQueue(); return; }   // the overlapping circles open the queue sheet
     const b = e.target.closest(".badge");
     if (!b || !b.dataset.tid || b === els.badge) return;
-    playSong(b.dataset.tid);   // the queue's circles play their song straight away
+    playSong(b.dataset.tid);   // a song's circle plays it straight away
+  });
+  els.later.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openQueue(); }
   });
   els.np.addEventListener("mouseleave", () => focusBadge(null));
 
@@ -1204,9 +1209,7 @@
 
   const marqueeBoxes = () => [els.title, els.artist, els.album, els.nextTitle, els.nextArtist];
 
-  // href: a Spotify page for this text; it gets an arrow on its right and
-  // opens the page when clicked
-  const GO_ARROW = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M32 32H24.4706H7.52941L0 23.5294H16L0 7.52941V0H7.52941L23.5294 16V0L32 7.52941V24.4706V32Z"/></svg>';
+  // href: a Spotify page for this text; clicking it opens the page
   function setMarquee(box, text, tid = "", href = "") {
     const span = box.querySelector(".mq");
     span.dataset.tid = tid || "";
@@ -1214,8 +1217,6 @@
     span.dataset.text = text;
     span.textContent = text;
     if (href) {
-      const go = html("span", "go", null, span);
-      go.innerHTML = GO_ARROW;
       box.dataset.href = href;
       box.classList.add("linked");
       box.title = "Open in Spotify";
@@ -1227,15 +1228,17 @@
     fitMarquee(box);
   }
 
-  // Hovered, a linked name is drawn a little toward the pointer: up to
-  // MAGNET_MAX px, more the further the pointer is from its middle.
+  // Hovered, a name is drawn a little toward the pointer: up to MAGNET_MAX
+  // px, more the further the pointer is from its middle. The song playing's
+  // names open in Spotify; the Next Up song's just follow the pointer.
   const MAGNET_MAX = 4, MAGNET_PULL = 0.12;
-  for (const box of [els.title, els.artist, els.album]) {
+  for (const box of [els.title, els.artist, els.album, els.nextTitle, els.nextArtist]) {
+    const always = box === els.nextTitle || box === els.nextArtist;
     box.addEventListener("click", () => {
       if (box.dataset.href) window.open(box.dataset.href, "_blank", "noopener");
     });
     box.addEventListener("mousemove", (e) => {
-      if (!box.dataset.href) return;
+      if (!box.dataset.href && !(always && box.querySelector(".mq").dataset.text)) return;
       const text = box.querySelector(".mq").getBoundingClientRect();
       const k = (parseFloat(els.np.style.zoom) || 1);
       const clamp = (v) => Math.max(-MAGNET_MAX, Math.min(MAGNET_MAX, v));
@@ -1582,12 +1585,13 @@
 
   function heroParts() {
     const parts = [];
-    for (const b of [els.badge, els.nextBadge, ...els.later.children]) {
-      if (b.dataset.tid) parts.push([`b:${b.dataset.tid}`, b]);
+    const rows = [...els.npQueue.querySelectorAll(".np-qrow")];
+    for (const b of [els.badge, els.nextBadge, ...els.later.children, ...rows.map((r) => r.querySelector(".badge"))]) {
+      if (b && b.dataset.tid && b.offsetParent) parts.push([`b:${b.dataset.tid}`, b]);
     }
-    for (const box of [els.title, els.nextTitle]) {
-      const span = box.querySelector(".mq");
-      if (span.dataset.tid) parts.push([`t:${span.dataset.tid}`, span]);
+    for (const box of [els.title, els.nextTitle, ...rows.map((r) => r.querySelector(".np-next-title"))]) {
+      const span = box && box.querySelector(".mq");
+      if (span && span.dataset.tid && box.offsetParent) parts.push([`t:${span.dataset.tid}`, span]);
     }
     return parts;
   }
@@ -1626,6 +1630,7 @@
   }
 
   function updateCard() {
+    if (qsheet.drag) { qsheet.stale = true; return; }   // after the drop
     const before = heroBefore();
     const t = currentTrack();
     els.np.classList.toggle("idle", !t);
@@ -1669,6 +1674,11 @@
       b.title = `${lt.name} ${byArtist(lt)}`;
     }
     els.later.hidden = !els.later.children.length;
+    if (next) els.nextHandle.setAttribute("aria-label", `Move ${next.name} in the queue`);
+    if (qsheet.open) {
+      if (!snap || !snap.queue.length) closeQueue();
+      else renderQueueRows();
+    }
     tickCard();
     heroAfter(before);
   }
@@ -1708,6 +1718,197 @@
     els.arr.hidden = !text;   // no countdown, no cell
     els.arr.classList.toggle("departed", arrived);
     els.arr.classList.toggle("blink", arrived || (!!t && queued && left <= 5000));
+    if (qsheet.open) {
+      [...els.npQueue.children].forEach((row, k) => {
+        const ms = arrivesIn({ queue_pos: k + 1 });
+        const tx = ms == null ? "" : fmt(ms);
+        const cell = row.querySelector(".np-qtime");
+        if (cell && cell.textContent !== tx) cell.textContent = tx;
+      });
+    }
+    if (qsheet.open || qsheet.moving) placeFollowDock();   // the card's top moves as the sheet opens and closes
+  }
+
+  // ---------- the queue sheet ----------
+  // A click on the overlapping circles opens the card upward into the whole
+  // queue: Next Up, then a row for each song after it, each with a handle to
+  // drag it to another place. Spotify can't reorder its queue, so the server
+  // restarts the song playing where it is with the new order after it (in the
+  // demo, the invented playlist itself is reordered).
+  const HANDLE_SVG = '<svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 1h40M0 8h40M0 15h40" stroke="#000" stroke-width="2"/></svg>';
+  const ORDINALS = ["Next up", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
+  const qsheet = { open: false, drag: null, stale: false, moving: false };
+
+  function renderQueueRows() {
+    els.npQueue.replaceChildren();
+    snap.queue.slice(1).forEach((tid, k) => {
+      const t = snap.tracks[tid];
+      if (!t) return;
+      const row = html("div", "np-qrow", null, els.npQueue);
+      row.dataset.tid = tid;
+      html("div", "np-vert np-vert-up", ORDINALS[k + 1] || `${k + 2}th`, row);
+      const song = html("div", "np-qsong", null, row);
+      badge(html("span", "badge", null, song), tid);
+      const text = html("div", "np-next-text", null, song);
+      const title = html("div", "np-next-title", null, text);
+      html("span", "mq", null, title);
+      const artist = html("div", "np-next-artist", null, text);
+      html("span", "mq", null, artist);
+      const handle = html("button", "np-handle", null, song);
+      handle.type = "button";
+      handle.innerHTML = HANDLE_SVG;
+      handle.setAttribute("aria-label", `Move ${t.name} in the queue`);
+      html("div", "np-vert np-qtime", "", row);
+      setMarquee(title, t.name, tid);
+      setMarquee(artist, t.artists.join(", "));
+    });
+  }
+
+  function openQueue() {
+    if (qsheet.open || !snap || !snap.queue.length) return;
+    qsheet.open = true;
+    els.np.classList.add("open");
+    els.npQueue.hidden = false;
+    renderQueueRows();
+    [...els.npQueue.querySelectorAll(".np-next-title, .np-next-artist")].forEach(fitMarquee);
+    const h = els.npQueue.scrollHeight;
+    qsheet.moving = true;
+    const a = els.npQueue.animate([{ height: "0px" }, { height: `${h}px` }],
+      { duration: 380, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    a.onfinish = () => { qsheet.moving = false; placeFollowDock(); };
+    tickCard();
+    hideTip();
+  }
+
+  function closeQueue() {
+    if (!qsheet.open) return;
+    qsheet.open = false;
+    endDrag(false);
+    qsheet.moving = true;
+    const a = els.npQueue.animate([{ height: `${els.npQueue.offsetHeight}px` }, { height: "0px" }],
+      { duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    a.onfinish = () => {
+      if (qsheet.open) return;   // opened again meanwhile
+      els.npQueue.hidden = true;
+      els.npQueue.replaceChildren();
+      els.np.classList.remove("open");
+      qsheet.moving = false;
+      placeFollowDock();
+    };
+  }
+
+  // a click outside the card, or Esc, closes it
+  addEventListener("pointerdown", (e) => {
+    if (qsheet.open && !els.np.contains(e.target) && !els.tip.contains(e.target)) closeQueue();
+  }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Escape") closeQueue(); });
+
+  const queueRows = () => [els.nextRow, ...els.npQueue.querySelectorAll(".np-qrow")];
+
+  // dragging a row by its handle
+  els.np.addEventListener("pointerdown", (e) => {
+    const handle = e.target.closest(".np-handle");
+    if (!handle || !qsheet.open || qsheet.drag) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const rows = queueRows();
+    const from = rows.findIndex((r) => r.contains(handle));
+    if (from < 0 || rows.length < 2) return;
+    e.preventDefault();
+    const zoom = parseFloat(els.np.style.zoom) || 1;
+    qsheet.drag = {
+      from, to: from, rows, pid: e.pointerId, y0: e.clientY, zoom,
+      tops: rows.map((r) => r.offsetTop), heights: rows.map((r) => r.offsetHeight),
+    };
+    rows.forEach((r, k) => r.classList.toggle("shift", k !== from));
+    rows[from].classList.add("dragging");
+    try { handle.setPointerCapture(e.pointerId); } catch (_) { /* gone */ }
+  });
+  els.np.addEventListener("pointermove", (e) => {
+    const d = qsheet.drag;
+    if (!d || e.pointerId !== d.pid) return;
+    const last = d.rows.length - 1;
+    let dy = (e.clientY - d.y0) / d.zoom;
+    dy = Math.max(d.tops[0] - d.tops[d.from], Math.min(d.tops[last] - d.tops[d.from], dy));
+    d.rows[d.from].style.transform = `translateY(${dy.toFixed(1)}px)`;
+    // the slot nearest the dragged row's middle
+    const mid = d.tops[d.from] + d.heights[d.from] / 2 + dy;
+    let to = 0;
+    d.tops.forEach((t, k) => {
+      if (Math.abs(t + d.heights[k] / 2 - mid) < Math.abs(d.tops[to] + d.heights[to] / 2 - mid)) to = k;
+    });
+    d.to = to;
+    d.rows.forEach((r, k) => {
+      if (k === d.from) return;
+      let shift = 0;
+      if (d.from < to && k > d.from && k <= to) shift = d.tops[k - 1] - d.tops[k];
+      if (d.from > to && k >= to && k < d.from) shift = d.tops[k + 1] - d.tops[k];
+      r.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  });
+  const dropDrag = (e) => { if (qsheet.drag && e.pointerId === qsheet.drag.pid) endDrag(true); };
+  els.np.addEventListener("pointerup", dropDrag);
+  els.np.addEventListener("pointercancel", (e) => { if (qsheet.drag && e.pointerId === qsheet.drag.pid) endDrag(false); });
+
+  function endDrag(commit) {
+    const d = qsheet.drag;
+    if (!d) return;
+    const row = d.rows[d.from];
+    const finish = () => {
+      d.rows.forEach((r) => { r.classList.remove("shift", "dragging", "settle"); r.style.transform = ""; });
+      qsheet.drag = null;
+      const ids = snap.queue.slice(0, d.rows.length);
+      if (commit && d.to !== d.from) {
+        const [moved] = ids.splice(d.from, 1);
+        ids.splice(d.to, 0, moved);
+        reorderQueue(ids);
+      } else if (qsheet.stale) {
+        qsheet.stale = false;
+        updateCard();
+      }
+    };
+    if (!commit) { finish(); return; }
+    // settle into its new place, then the card is redrawn in the new order
+    row.classList.add("settle");
+    row.style.transform = `translateY(${d.tops[d.to] - d.tops[d.from]}px)`;
+    setTimeout(finish, 190);
+  }
+
+  // keyboard: a handle's arrow keys move its song up or down one place
+  els.np.addEventListener("keydown", (e) => {
+    const handle = e.target.closest(".np-handle");
+    if (!handle || !qsheet.open || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    const rows = queueRows();
+    const from = rows.findIndex((r) => r.contains(handle));
+    const to = from + (e.key === "ArrowUp" ? -1 : 1);
+    if (from < 0 || to < 0 || to >= rows.length) return;
+    const ids = snap.queue.slice(0, rows.length);
+    const [moved] = ids.splice(from, 1);
+    ids.splice(to, 0, moved);
+    reorderQueue(ids);
+    const again = queueRows()[to];
+    const h = again && again.querySelector(".np-handle");
+    if (h) h.focus();
+  });
+
+  async function reorderQueue(ids) {
+    // straight away on the card (and the map's queue on the next update)
+    snap.queue = ids.concat(snap.queue.filter((t) => !ids.includes(t)));
+    snap.queue.forEach((tid, i) => { if (snap.tracks[tid]) snap.tracks[tid].queue_pos = i; });
+    qsheet.stale = false;
+    updateCard();
+    try {
+      const res = await fetch("/api/queue/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: snap.queue, demo: snap.mode === "demo" }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) toast(out.error || "Couldn't reorder the queue.");
+    } catch (err) {
+      toast("Couldn't reach Music Metro to reorder the queue.");
+    }
+    setTimeout(pollNow, 500);
   }
 
   // ---------- tooltip ----------

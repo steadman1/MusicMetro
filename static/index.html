@@ -80,10 +80,13 @@
           <div class="np-next-title" id="next-title"><span class="mq">End of the line</span></div>
           <div class="np-next-artist" id="next-artist"><span class="mq">Queue is empty</span></div>
         </div>
+        <button class="np-handle" id="next-handle" type="button" aria-label="Move"><svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 1h40M0 8h40M0 15h40" stroke="#000" stroke-width="2"/></svg></button>
       </div>
       <div class="np-vert" id="np-arr"></div>
-      <div class="np-later" id="np-later"></div>
+      <div class="np-later" id="np-later" role="button" tabindex="0" aria-label="Edit the queue"></div>
     </div>
+    <!-- the rest of the queue, shown when the card opens into the queue sheet -->
+    <div class="np-queue" id="np-queue" hidden></div>
   </section>
 
   <div class="toast" id="toast" hidden></div>

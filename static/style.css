@@ -273,16 +273,10 @@ body.side-open .side { transform: none; }
   100% { --mq-l: 0px; --mq-r: 28px; }
 }
 .mq { display: inline-block; white-space: nowrap; }
-/* a link to the song's, artist's or album's Spotify page: an arrow on the right */
+/* the song playing's names open their Spotify page */
 .linked { cursor: pointer; }
-/* one small size for every link arrow, whatever the text's size, centred on the line */
-.go { display: inline-block; width: 16px; height: 16px; margin-left: 8px; vertical-align: middle; position: relative; top: -0.06em; }
-.go svg {
-  width: 100%; height: 100%; display: block; transform: rotate(-90deg);
-  fill: currentColor;
-}
-/* hovered, the name leans a little toward the pointer (app.js sets translate) */
-.linked { transition: translate 0.25s cubic-bezier(.2, .8, .2, 1); }
+/* hovered, a name leans a little toward the pointer (app.js sets translate) */
+.linked, #next-title, #next-artist { transition: translate 0.25s cubic-bezier(.2, .8, .2, 1); }
 .mq.slide { animation: mqSlide var(--mq-dur, 8s) ease-in-out infinite; }
 @keyframes mqSlide {
   0%, 18% { transform: translateX(0); }
@@ -398,6 +392,34 @@ body.side-open .side { transform: none; }
 .np-later .badge:nth-child(2) { z-index: 2; }
 .np-later .badge:nth-child(3) { z-index: 1; }
 .np.idle .np-title { color: #999; }
+.np-later { cursor: pointer; }   /* opens the queue sheet */
+.np-later:focus-visible { outline: 2px solid #000; outline-offset: -6px; }
+
+/* ---------- the queue sheet: the card opens upward into the whole queue ---------- */
+.np-handle {
+  flex: none; display: none; place-items: center; width: 40px; height: 40px; margin: 0 12px 0 4px;
+  padding: 0; border: 0; background: none; cursor: grab; touch-action: none;
+}
+.np-handle svg { width: 40px; height: 16px; display: block; }
+.np-handle:active { cursor: grabbing; }
+.np-handle:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+.np.open .np-handle { display: grid; }
+.np.open .np-later { display: none; }
+.np.open .np-next { border-bottom: 2px solid #000; }
+.np-next, .np-qrow { position: relative; background: #fff; }
+.np-queue { overflow: hidden; padding-bottom: 6px; }
+.np-queue[hidden] { display: none; }
+/* each song its own row, boxed, a little gap between: a double rule */
+.np-qrow { display: flex; height: 78px; margin-top: 6px; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+.np-qrow > * { flex: none; }
+.np-qrow > * + * { border-left: 2px solid #000; }
+.np-qrow .np-vert-up { width: 21px; font-size: 12px; }
+.np-qsong { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding-left: 8.5px; }
+.np-qtime { width: 22px; }
+/* dragging: the row lifts off, the others slide out of its way */
+.np-next.shift, .np-qrow.shift { transition: transform 0.2s cubic-bezier(.2, .8, .2, 1); }
+.np-next.dragging, .np-qrow.dragging { z-index: 2; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
+.np-next.settle, .np-qrow.settle { transition: transform 0.18s cubic-bezier(.2, .8, .2, 1); }
 
 /* ---------- toast ---------- */
 .toast {

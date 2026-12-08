@@ -52,6 +52,12 @@ class SpotifySource:
         self._added.append((dict(track), time.time() + 15))
         self._queue = (self._queue[0], 0.0)   # and ask Spotify for the queue again
 
+    def reordered(self, items: list) -> None:
+        """The queue was just put in a new order: show it so until Spotify's
+        own queue catches up (the next fetch)."""
+        self._added = []
+        self._queue = ([dict(t) for t in items], time.time())
+
     def forget(self) -> None:
         """Fetch the queue and recent plays afresh next time (playback changed)."""
         self._recent = (self._recent[0], 0.0)
@@ -159,6 +165,44 @@ class Listening:
                 self.spotify.queued(track)
             else:
                 self.spotify.forget()   # not one we know: fetch the queue afresh
+
+    def reorder(self, ids: list, demo: bool) -> None:
+        """Put the queue in a new order: the songs in `ids` first, in that
+        order, then the rest as they were. Spotify's API can't reorder a
+        queue, so the song playing restarts where it is with the new order
+        after it (the playlist or album that would have carried on is left
+        behind). Raises PlaybackError."""
+        ids = [i for i in dict.fromkeys(ids) if i]
+        if demo or not self.client.authed:
+            with self._lock:
+                if not self.demo.reorder(ids):
+                    raise PlaybackError("demo", "That isn't the demo's queue any more.")
+            return
+        playing = self.client.get("/me/player/currently-playing", {"additional_types": "track,episode"}) or {}
+        current = normalize_item(playing.get("item"))
+        if not current or not current.get("uri"):
+            raise PlaybackError("idle", "Nothing's playing, so there's no queue to reorder.")
+        with self._lock:
+            queue = [t for t, _ in self.spotify._added] + list(self.spotify._queue[0])
+            by_id = {}
+            for t in queue:
+                by_id.setdefault(t["id"], t)
+            for tid in ids:
+                if tid not in by_id and tid in self._known:
+                    by_id[tid] = self._known[tid]
+            first = [by_id[i] for i in ids if i in by_id]
+            seen = {t["id"] for t in first} | {current["id"]}
+            rest = []
+            for t in queue:
+                if t["id"] not in seen:
+                    seen.add(t["id"])
+                    rest.append(t)
+            order = first + rest
+        # a moment for the request to land, so it carries on from where it is
+        position = int(playing.get("progress_ms") or 0) + 300
+        self.client.play_list([current["uri"]] + [t.get("uri") for t in order], position_ms=position)
+        with self._lock:
+            self.spotify.reordered(order)
 
     def play(self, uri: str, track_id: str, demo: bool) -> None:
         """Play a song now, then rebuild the map around the new queue once
