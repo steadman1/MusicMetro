@@ -111,11 +111,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 /* a dashed link from the end of the queue to a queued song's own line: a grey flight path */
 .link { fill: none; stroke: #000; stroke-opacity: 0.5; stroke-dasharray: 18 32; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: opacity 0.6s ease, stroke 0.25s ease; }
 .link.fresh, .link.gone { opacity: 0; }
-.plane { pointer-events: none; fill: #000; }
-/* the plane resting on a flight path; it hides while it's in the air */
-.parked { pointer-events: none; fill: #000; transition: opacity 0.35s ease, fill 0.25s ease; }
-.parked.fresh, .parked.gone, .parked.away { opacity: 0; }
-#map.focus .parked { fill: #dcdcdc; }
+.plane { pointer-events: none; fill: #000; fill-opacity: 0.5; }   /* the same as its flight path */
 /* each line's hover area: an invisible, wider copy (width set in app.js) */
 .line-hit { fill: none; stroke: transparent; stroke-width: var(--hit, 44px); stroke-linejoin: round; pointer-events: stroke; }
 .line-hit.song { cursor: pointer; }
