@@ -284,12 +284,12 @@
       root,
       gLines: el("g", {}, root),
       gCar: el("g", { class: "car" }, root),
-      gPulse: el("g", {}, root),
       gStations: el("g", {}, root),
+      gSignal: el("g", {}, root),   // the light in the next station, above the stations
       edges: new Map(),      // key -> {path, ln}
       stations: new Map(),   // key -> {g, shape, tag}
       legs: {},
-      pulseKey: null,
+      signal: null,
     };
     const body = el("polygon", { class: "car-body", points: carShape() }, scene.gCar);
     scene.gCar.style.opacity = 0;
@@ -445,7 +445,8 @@
       const h = Math.max(y1 - y0 + 2 * m, 500);
       camTarget = [(x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h];
     }
-    fitTarget = fitAspect(camTarget);
+    fitBox = camTarget.slice();
+    fitTarget = fitView(fitBox);
     if (userView) camTarget = cam.slice();
     else camTarget = fitTarget.slice();
     if (!cam) {
@@ -457,6 +458,32 @@
   // ---------- zoom and pan ----------
 
   let fitTarget = null;
+  let fitBox = null;        // the stretch of map to fit, before fitting it to the screen
+
+  // The map fills the window; the header and the card float over it. This is
+  // the part left clear between them, in px from the map's top and bottom.
+  function clearArea() {
+    const r = els.map.getBoundingClientRect();
+    const top = Math.max(0, document.querySelector(".topbar").getBoundingClientRect().bottom - r.top);
+    const bottom = Math.max(0, r.bottom - els.np.getBoundingClientRect().top);
+    const h = Math.max(120, r.height - top - bottom);
+    return { r, top, bottom, h, fy: (top + h / 2) / (r.height || 1) };   // fy: where its middle is, down the map
+  }
+
+  // A view box showing `box` whole in the clear area, at the map's shape.
+  function fitView(box) {
+    const { r, h: clearH, fy } = clearArea();
+    if (!r.width || !r.height) return box.slice();
+    const k = Math.max(box[2] / r.width, box[3] / clearH);   // map px per screen px
+    const w = r.width * k, h = r.height * k;
+    const cx = box[0] + box[2] / 2, cy = box[1] + box[3] / 2;
+    return [cx - w / 2, cy - h * fy, w, h];
+  }
+
+  // A view box of size w x h with (x, y) in the middle of the clear area.
+  function centreOn(x, y, w, h) {
+    return [x - w / 2, y - h * clearArea().fy, w, h];
+  }
 
   // Grow a view box to the map element's shape, so map px scale evenly.
   function fitAspect(box) {
@@ -492,7 +519,7 @@
       const w = Math.min(maxW, Math.max(ZOOM_MIN_W, base[2] / factor));
       const h = base[3] * (w / base[2]);
       const c = carPoint || { x: base[0] + base[2] / 2, y: base[1] + base[3] / 2 };
-      camTarget = [c.x - w / 2, c.y - h / 2, w, h];
+      camTarget = centreOn(c.x, c.y, w, h);
       const cx = cam[0] + cam[2] / 2, cy = cam[1] + cam[3] / 2;
       const cw = Math.min(maxW, Math.max(ZOOM_MIN_W, cam[2] / factor));
       const ch = cam[3] * (cw / cam[2]);
@@ -529,7 +556,7 @@
     let [, , w, h] = cam;
     if (w > FOLLOW_W) { h *= FOLLOW_W / w; w = FOLLOW_W; }
     const c = carPoint || { x: cam[0] + cam[2] / 2, y: cam[1] + cam[3] / 2 };
-    camTarget = [c.x - w / 2, c.y - h / 2, w, h];   // frame() glides there
+    camTarget = centreOn(c.x, c.y, w, h);   // frame() glides there
   }
 
   els.follow.addEventListener("click", () => setFollow(!following));
@@ -538,7 +565,7 @@
     setFollow(false);
     userView = false;
     els.fit.hidden = true;
-    if (fitTarget) camTarget = fitAspect(fitTarget);
+    if (fitBox) camTarget = fitTarget = fitView(fitBox);
   }
 
   // Scroll wheel or trackpad: scrolling and pinching (which browsers send as a
@@ -612,7 +639,7 @@
   window.addEventListener("resize", () => {
     scaleCard();
     if (cam) setViewQuiet(fitAspect(cam));
-    if (!userView && fitTarget) camTarget = fitAspect(fitTarget);
+    if (!userView && fitBox) camTarget = fitTarget = fitView(fitBox);
   });
 
   function setViewQuiet(box) {
@@ -665,31 +692,36 @@
     span.classList.add("slide");
   }
 
-  // Pulse rings on the station the now-playing song is heading for.
+  // A signal light in the station the train is heading for: a small dot in
+  // the accent colour, blinking, on the side of the station its line comes in.
+  const SIGNAL = { r: 7, inset: 2.5 };
   function updatePulse() {
     if (!view || !snap) return;
     const nowSong = snap.now && byTrack[snap.now.track];
     const ln = nowSong && layout.lines[nowSong.line];
-    const key = ln && ln.to ? `${ln.to[0]},${ln.to[1]},${ln.slot}` : null;
-    if (key === view.pulseKey) return;
-    view.pulseKey = key;
-    const rings = [...view.gPulse.children];
-    if (!ln || !ln.to) {
-      view.gPulse.replaceChildren();
+    const leg = nowSong && view.legs[nowSong.line];
+    if (!ln || !ln.to || !leg) {
+      if (view.signal) { const old = view.signal; view.signal = null; fadeOut(old, () => old.remove()); }
       return;
     }
-    if (rings.length === 2) {
-      for (const r of rings) {
-        tweenAttr(r, "cx", ln.to[0]);
-        tweenAttr(r, "cy", ln.to[1]);
-        r.setAttribute("stroke", lineColor(ln.slot));
-      }
+    // which way the line comes in: a point a little way back along it
+    const r = measure(ln.draw);
+    const len = r.getTotalLength();
+    const back = leg.fB >= leg.fA ? -1 : 1;
+    const p = r.getPointAtLength(Math.max(0, Math.min(len, len * leg.fB + back * 40)));
+    let dx = p.x - ln.to[0], dy = p.y - ln.to[1];
+    const n = Math.hypot(dx, dy) || 1;
+    dx /= n; dy /= n;
+    const off = layout.stationRadius - layout.stationStroke / 2 - SIGNAL.r - SIGNAL.inset;
+    const cx = (ln.to[0] + dx * off).toFixed(2), cy = (ln.to[1] + dy * off).toFixed(2);
+    if (view.signal && view.signal.isConnected) {
+      view.signal.classList.remove("gone");
+      tweenAttr(view.signal, "cx", cx);
+      tweenAttr(view.signal, "cy", cy);
       return;
     }
-    view.gPulse.replaceChildren();
-    for (const cls of ["pulse", "pulse b"]) {
-      el("circle", { class: cls, cx: ln.to[0], cy: ln.to[1], r: layout.stationRadius + 1, stroke: lineColor(ln.slot) }, view.gPulse);
-    }
+    view.signal = el("circle", { class: "signal", cx, cy, r: SIGNAL.r }, view.gSignal);
+    fadeIn(view.signal);
   }
 
   // ---------- the car ----------
@@ -949,7 +981,7 @@
     // following: keep the target on the car; the easing above glides after it
     if (following && carPoint && camTarget) {
       const [, , w, h] = camTarget;
-      camTarget = [carPoint.x - w / 2, carPoint.y - h / 2, w, h];
+      camTarget = centreOn(carPoint.x, carPoint.y, w, h);
     }
     requestAnimationFrame(frame);
   }
