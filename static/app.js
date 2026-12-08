@@ -598,6 +598,9 @@
   els.np.addEventListener("mouseover", (e) => { if (!noHover()) focusBadge(e.target.closest(".badge")); });
   els.np.addEventListener("click", (e) => {
     if (e.target.closest(".np-later")) { openQueue(); return; }   // the overlapping circles open the queue sheet
+    // on touch, a tap anywhere on the next-up row opens the sheet too (open,
+    // its circles and names work as usual)
+    if (!qsheet.open && noHover() && e.target.closest(".np-next")) { openQueue(); return; }
     const link = e.target.closest("[data-href]");
     if (link) { window.open(link.dataset.href, "_blank", "noopener"); return; }   // a name: its Spotify page
     const b = e.target.closest(".badge");
