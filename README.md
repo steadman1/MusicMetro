@@ -36,8 +36,9 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 - **Zoom** with a trackpad pinch, Ctrl/Cmd + scroll, or two fingers on a touch screen (out as far as the whole network and a margin).
 - **Scroll** (or drag) to move around the map; it stops at the map's edges, with room to bring any station out from under the Now Playing card. The view follows the train: the last few songs, the current one and the queue.
 - **Move around** by dragging the map (hold the mouse button, or one finger).
-- **Follow** (top right), or a click on the car in the progress bar, keeps the camera on the train car as it moves. You can still zoom in and out; dragging the map stops following.
-- **Fit map** (top right, once you've moved) or a double-click brings the view back to the train.
+- **Follow** (just above the Now Playing card), or a click on the car in the progress bar, keeps the camera on the train car as it moves. The button tucks away under the card while you're following and slides back up when you stop. You can still zoom in and out; dragging the map stops following.
+- **Double-click** the map to bring the view back to the train.
+- **Click the logo** (top left) to open the side bar, with **Disconnect Spotify** in it; click the logo again, outside the bar or press Esc to close it.
 
 Edges, stations, the car and the Now Playing card follow the Figma mockup's measurements at 100% zoom: 28px lines, stations 57px across with a 9px ring, and a card 242px tall (scaled down below 686px wide; its progress bar 22px, with an 18px car), its title 44px and its other text 28px. The car is 19px tall, 4.5px in from each edge of its line, drawn twice in the colour text takes on its line (black on yellow and teal, white on the rest): at 10%, and at 60% with an overlay blend.
 
@@ -86,7 +87,7 @@ SPOTIFY_REDIRECT_URIS=http://127.0.0.1:5000/callback,https://music.example.com/c
 
 Sign-in uses the callback on the address you opened the page on; on any other address it sends you to the first one. The proxy must pass the original `Host` header through (Cloudflare Tunnel does unless you set `httpHostHeader`). Spotify accepts `http` only for loopback addresses like `127.0.0.1`, so other callbacks must use `https`.
 
-Anyone who can open that address sees your listening and can press **Disconnect**, so keep it somewhere only you use.
+Anyone who can open that address sees your listening and can press **Disconnect Spotify** (in the side bar the logo opens), so keep it somewhere only you use.
 
 Until you connect, the page runs a **demo**: an endless invented playlist with short songs, so you can watch the map change. Add `?demo=1` to the URL to see the demo while signed in.
 
@@ -107,7 +108,7 @@ Until you connect, the page runs a **demo**: an endless invented playlist with s
 | `user-top-read` | Your long- and medium-term top tracks, for the rest of the map |
 | `user-modify-playback-state` | Playing a song when you click it, and adding songs to your queue |
 
-If you signed in before `user-top-read` or `user-modify-playback-state` were added, press **Disconnect** and connect again to grant them; until then the bare track only gets songs from your last 50 plays, and clicking a song says to reconnect.
+If you signed in before `user-top-read` or `user-modify-playback-state` were added, press **Disconnect Spotify** (in the side bar the logo opens) and connect again to grant them; until then the bare track only gets songs from your last 50 plays, and clicking a song says to reconnect.
 
 Your access token is stored on your machine in `.spotify_token.json` (ignored by git) so you stay signed in across restarts. **Disconnect** deletes it.
 

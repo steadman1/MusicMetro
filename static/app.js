@@ -68,7 +68,8 @@
     map: $("map"), tip: $("tip"), empty: $("empty"),
     pill: $("mode-pill"), auth: $("auth-btn"), logout: $("logout-btn"), toast: $("toast"),
     np: $("np"), bar: $("np-bar"), elapsed: $("np-elapsed"), track: $("np-track"),
-    hatch: $("np-hatch"), carEdge: $("np-car-edge"), car: $("np-car"), title: $("np-title"), badge: $("np-badge"), fit: $("fit-btn"),
+    hatch: $("np-hatch"), carEdge: $("np-car-edge"), car: $("np-car"), title: $("np-title"), badge: $("np-badge"),
+    sideBtn: $("side-btn"), side: $("side"), sideBackdrop: $("side-backdrop"), sideNote: $("side-note"),
     follow: $("follow-btn"), carHit: $("np-car-hit"), tipBackdrop: $("tip-backdrop"),
     artist: $("np-artist"), album: $("np-album"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
     nextArtist: $("next-artist"), arr: $("np-arr"), later: $("np-later"),
@@ -234,6 +235,7 @@
     updateHeader();
     updatePulse();
     updateCard();
+    placeFollowDock();
     refreshTip();
   }
 
@@ -344,6 +346,7 @@
     }
     els.auth.hidden = snap.authed;
     els.logout.hidden = !snap.authed;
+    els.sideNote.textContent = snap.authed ? "Connected" : "Not connected: showing the demo";
     if (!snap.configured) {
       els.auth.setAttribute("aria-disabled", "true");
       els.auth.title = "Set SPOTIFY_CLIENT_ID in .env and restart the server";
@@ -353,7 +356,31 @@
   els.logout.addEventListener("click", async () => {
     await fetch("/logout", { method: "POST" });
     layout = null;
+    setSide(false);
   });
+
+  // ---------- side bar (the logo opens it) ----------
+
+  let sideTimer = 0;
+  function setSide(open) {
+    if (open === document.body.classList.contains("side-open")) return;
+    clearTimeout(sideTimer);
+    els.sideBtn.setAttribute("aria-expanded", String(open));
+    els.side.inert = !open;
+    if (open) {
+      els.sideBackdrop.hidden = false;
+      els.sideBackdrop.getBoundingClientRect();   // so it fades in
+      document.body.classList.add("side-open");
+      const first = els.side.querySelector("button:not([hidden]), a:not([hidden])");
+      if (first) first.focus({ preventScroll: true });
+    } else {
+      document.body.classList.remove("side-open");
+      sideTimer = setTimeout(() => { els.sideBackdrop.hidden = true; }, 300);
+    }
+  }
+  els.sideBtn.addEventListener("click", () => setSide(!document.body.classList.contains("side-open")));
+  els.sideBackdrop.addEventListener("click", () => setSide(false));
+  addEventListener("keydown", (e) => { if (e.key === "Escape") setSide(false); });
 
   // ---------- map ----------
 
@@ -810,7 +837,7 @@
       if (ln.start) pts.push(ln.start);
       if (ln.end) pts.push(ln.end);
     }
-    // the view Fit map would show (worked out here, never applied here except
+    // the view a double-click would show (worked out here, never applied here except
     // on the very first map: the camera itself is left alone)
     if (!pts.length) {
       fitBox = [0, 0, layout.width, layout.height];
@@ -826,7 +853,7 @@
     }
     fitTarget = fitView(fitBox);
     // only the first map places the camera; after that a redrawn map leaves
-    // the view where it is and how far it's zoomed (Fit map, a double-click or
+    // the view where it is and how far it's zoomed (a double-click or
     // Follow move it; following carries on at its zoom)
     if (cam) return;
     camTarget = fitTarget.slice();
@@ -932,9 +959,7 @@
   function setFollow(on) {
     if (on === following) return;
     following = on;
-    els.follow.classList.toggle("on", on);
-    els.follow.setAttribute("aria-pressed", String(on));
-    els.follow.textContent = on ? "Following" : "Follow";
+    updateFollowBtn();
     if (!on || !cam) return;
     userView = true;
     let [, , w, h] = cam;
@@ -943,7 +968,23 @@
     camTarget = centreOn(c.x, c.y, w, h);   // frame() glides there
   }
 
-  els.follow.addEventListener("click", () => setFollow(!following));
+  els.follow.addEventListener("click", () => setFollow(true));
+
+  // The Follow button sits above the Now Playing card while there's a train to
+  // follow and you aren't; otherwise it's tucked away under the card.
+  let trainShown = false;
+  function updateFollowBtn() {
+    const tucked = following || !trainShown;
+    if (els.follow.classList.contains("tucked") === tucked) return;
+    els.follow.classList.toggle("tucked", tucked);
+    els.follow.setAttribute("aria-hidden", String(tucked));
+    els.follow.tabIndex = tucked ? -1 : 0;
+  }
+  // the dock sits on the card's top edge, wherever the card's scale puts it
+  function placeFollowDock() {
+    const top = els.np.getBoundingClientRect().top;
+    document.documentElement.style.setProperty("--card-top", `${Math.max(0, innerHeight - top)}px`);
+  }
   // the car on the progress bar: click it to follow the train on the map
   // Dragging it moves playback to that point in the song; a click (no drag)
   // follows the train on the map.
@@ -1085,7 +1126,6 @@
   els.map.addEventListener("pointerup", endPointer);
   els.map.addEventListener("pointercancel", endPointer);
   els.map.addEventListener("dblclick", resetView);
-  els.fit.addEventListener("click", resetView);
   window.addEventListener("resize", () => {
     scaleCard();
     moveTip();
@@ -1123,6 +1163,7 @@
     barScale = k < CARD_SCALE ? Math.min(1.8, CARD_SCALE / k) : 1;
     els.bar.style.setProperty("--bs", String(barScale));
     marqueeBoxes().forEach(fitMarquee);
+    placeFollowDock();
   }
 
   // ---------- sliding text ----------
@@ -1429,10 +1470,10 @@
     if (!pos) {
       car.g.style.opacity = 0;
       carPoint = null;
-      els.follow.hidden = true;
+      if (trainShown) { trainShown = false; updateFollowBtn(); }
       return;
     }
-    els.follow.hidden = false;
+    if (!trainShown) { trainShown = true; updateFollowBtn(); }
     const { leg, p } = pos;
     car.key = leg.ln.key;
     car.leg = leg;

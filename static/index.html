@@ -10,23 +10,28 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <img class="brand-mark" src="/static/icons/icon-128.png" width="44" height="44" alt="Music Metro">
-    </div>
+    <button class="brand" id="side-btn" type="button" aria-label="Music Metro menu" aria-expanded="false" aria-controls="side">
+      <img class="brand-mark" src="/static/icons/icon-128.png" width="44" height="44" alt="">
+    </button>
     <div class="status">
       <span class="pill" id="mode-pill">Connecting…</span>
       <a class="btn" id="auth-btn" href="/login" hidden>Connect Spotify</a>
-      <button class="btn ghost" id="logout-btn" type="button" hidden>Disconnect</button>
     </div>
   </header>
+
+  <!-- the side bar the logo opens -->
+  <div class="side-backdrop" id="side-backdrop" hidden></div>
+  <aside class="side" id="side" aria-label="Music Metro" inert>
+    <div class="side-body">
+      <p class="side-label">Spotify account</p>
+      <p class="side-note" id="side-note">Not connected</p>
+      <button class="btn ghost" id="logout-btn" type="button" hidden>Disconnect Spotify</button>
+    </div>
+  </aside>
 
   <main class="stage">
     <div class="map-wrap" id="map-wrap">
       <svg id="map" role="img" aria-label="Metro map of your listening: each song is a stretch of track. Scroll or pinch to zoom, drag to move, hover a line for its song." preserveAspectRatio="xMidYMid meet"></svg>
-      <div class="map-tools">
-        <button class="map-btn follow-btn" id="follow-btn" type="button" aria-pressed="false" hidden>Follow</button>
-        <button class="map-btn" id="fit-btn" type="button">Fit map</button>
-      </div>
       <div class="empty" id="empty" hidden>
         <p class="empty-title">No service yet</p>
         <p>Play something on Spotify — stations appear as you listen.</p>
@@ -37,6 +42,11 @@
   <!-- the song card over a hovered line: outside the map's layer, so it floats over the Now Playing card -->
   <div class="tip-backdrop" id="tip-backdrop" hidden></div>
   <div class="tip" id="tip" hidden></div>
+
+  <!-- above the Now Playing card; it tucks away under the card while following -->
+  <div class="follow-dock" id="follow-dock">
+    <button class="map-btn follow-btn tucked" id="follow-btn" type="button" tabindex="-1" aria-hidden="true">Follow</button>
+  </div>
 
   <section class="np" id="np" aria-label="Now playing and queue">
     <div class="np-bar" id="np-bar">
