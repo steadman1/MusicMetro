@@ -146,6 +146,7 @@ class _Edge:
     pts: list = field(default_factory=list)   # the track, as grid points from a to b (ends and corners)
     cells: dict = field(default_factory=dict) # grid point the track passes -> its heading (None at a corner)
     song: str | None = None    # track id riding this edge in the current window
+    shown: bool = False        # drawn on the map (it carries a song, or an older one)
 
 
 class Planner:
@@ -607,6 +608,9 @@ class Planner:
             score += CENTRE_PULL * self._off_centre(w) ** 2
             score += 1.5 if not [k for k in self._open_edges(w) if k != key] else 0.0
             score += 2.0 if w in visited else 0.0
+            # a line already on the map (an older song's, which just leaves the
+            # map) rather than track that isn't drawn, so no new line appears
+            score += 2.0 if not e.shown else 0.0
             score += rng.random() * 0.5
             cands.append((score, w, key))
         # new track
@@ -725,9 +729,9 @@ class Planner:
         visited, bridges = set(), set()
         ids = [t["id"] for t in window]
         now_at = ids.index(now_id) if now_id in ids else len(ids)
-        # an older song from the spare track that's now queued keeps its line:
-        # it's that song's edge now (the queue links to it, below)
-        for tid in ids[now_at + 1:]:
+        # an older song from the spare track that's now playing or queued keeps
+        # its line: it's that song's edge now (the train flies there if need be)
+        for tid in ids[now_at:]:
             key = next((k for k, t in self.past.items() if t == tid), None)
             if key is not None and tid not in self.route:
                 del self.past[key]
@@ -895,7 +899,8 @@ class Planner:
         song on it, like any other you've played."""
         self.passing = {tid for tid in self.passing if tid == now_id}
         if (now_id and self.generated and self._queued_before is not None
-                and now_id not in self._queued_before and now_id not in self.route):
+                and now_id not in self._queued_before and now_id not in self.route
+                and now_id not in self.past.values()):
             self.passing.add(now_id)
 
     def _orient_run(self, run: list, start) -> None:
@@ -1029,7 +1034,7 @@ class Planner:
         """Give each bare edge an older song, at random (the edge's own artist
         first when there is one), and keep it there while it can stay."""
         pool = {t["id"]: t for t in archive}
-        used = set()
+        used = set(self.route)   # one song, one line: never a song that's on the trail
         for key, tid in list(self.past.items()):
             e = self.edges.get(key)
             if e is None or e.song is not None or tid not in pool or tid in used:
@@ -1043,9 +1048,16 @@ class Planner:
                 self.past[key] = tid
                 used.add(tid)
         self._left = {}
+        # A line that's drawn and has lost its song gets another older song, so
+        # no line is ever blank. Track that isn't drawn (spare network track on
+        # a first map with more track than songs, or track whose song has gone
+        # with none to take its place) stays hidden: it's only drawn once a song
+        # of yours runs on it, so lines never appear or vanish on their own.
+        first = not getattr(self, "_filled", False)
+        self._filled = True
         for key in sorted(self.edges):
             e = self.edges[key]
-            if e.song is not None or key in self.past:
+            if e.song is not None or key in self.past or not (e.shown or first):
                 continue
             avail = [tid for tid in pool if tid not in used]
             if not avail:
@@ -1055,10 +1067,13 @@ class Planner:
             tid = self.rng.choice(own or avail)
             self.past[key] = tid
             used.add(tid)
+        for key, e in self.edges.items():
+            e.shown = e.song is not None or key in self.past
 
     def _build_layout(self, order: list, slot_of: dict) -> dict:
         started = time.perf_counter()
-        keys = sorted(self.edges)
+        # only lines with a song on them are drawn (see _assign_past)
+        keys = sorted(k for k, e in self.edges.items() if e.song is not None or k in self.past)
         vertex = {n: Vertex(VertexType.STATION, Point(*n)) for n in self.nodes}
         # every edge as its own MetroKit line, along the track already routed
         lines = []

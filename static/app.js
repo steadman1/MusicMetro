@@ -216,17 +216,21 @@
       if (layout && data.layout.network !== layout.network) startOver();
       layout = data.layout;
       byTrack = layout.songs || {};
-      renderMap();
     }
     // a new song whose line starts somewhere else (Play now, a queued song
     // whose line is elsewhere, a skip): the plane flies the train there
-    // (also onto a map made afresh: the song's own line is kept in place)
+    let hop = null;
     if (leftFrom && nowId) {
       const next = lineOf(nowId);
       if (next && next.from && leftFrom.to && Math.hypot(next.from[0] - leftFrom.to[0], next.from[1] - leftFrom.to[1]) > 1) {
-        startFlight(flightArc(leftFrom.to, next.from));
+        hop = flightArc(leftFrom.to, next.from);
       }
     }
+    // the map's new lines (the new queue) wait until the plane has landed
+    springDelay = hop ? flightDuration(hop) : 0;
+    if (!data.layout.unchanged) renderMap();
+    springDelay = 0;
+    if (hop) startFlight(hop);
     updateHeader();
     updatePulse();
     updateCard();
@@ -550,6 +554,8 @@
   let centres = {};
   const stationCentre = (key) => centres[key];
 
+  let springDelay = 0;   // ms to hold new lines back (while the plane is in the air)
+
   function spring(fresh, intro) {
     if (!fresh.edges.length && !fresh.stations.length) return;
     centres = Object.fromEntries(layout.stations.map((st) => [st.key.join(","), st.center]));
@@ -593,7 +599,7 @@
       const anim = ed.path.animate(
         [{ strokeDasharray: `${len} ${len}`, strokeDashoffset: fromStart ? len : -len },
          { strokeDasharray: `${len} ${len}`, strokeDashoffset: 0 }],
-        { duration: Math.max(180, len * msPerPx), delay: Math.min(da, db) * msPerPx,
+        { duration: Math.max(180, len * msPerPx), delay: springDelay + Math.min(da, db) * msPerPx,
           easing: intro ? "linear" : "cubic-bezier(.3, 0, .2, 1)", fill: "backwards" });
       anim.onfinish = () => anim.cancel();
     }
@@ -603,7 +609,7 @@
       const at = (dist[key] ?? late) * msPerPx;
       st.g.animate(
         [{ transform: "scale(0)" }, { transform: "scale(1.15)", offset: 0.7 }, { transform: "scale(1)" }],
-        { duration: 450, delay: Math.max(0, at - 120), easing: "ease-out", fill: "backwards" });
+        { duration: 450, delay: springDelay + Math.max(0, at - 120), easing: "ease-out", fill: "backwards" });
     }
   }
 
@@ -1345,11 +1351,12 @@
     flight = null;
   }
 
+  // quick, but long enough to follow: longer for a longer hop
+  const flightDuration = (P) => Math.max(1050, Math.min(2000, 800 + cubicLength(P) * 0.5));
+
   function startFlight(P) {
     endFlight();
-    const L = cubicLength(P);
-    // quick, but long enough to follow: longer for a longer hop
-    const dur = Math.max(1050, Math.min(2000, 800 + L * 0.5));
+    const dur = flightDuration(P);
     flight = { P, t0: performance.now(), dur, point: { x: P[0][0], y: P[0][1] } };
     songSeenAt = flight.t0 + dur;   // the car pulls out once the plane has landed
     scene.gPlane.style.display = "";

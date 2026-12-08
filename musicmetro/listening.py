@@ -1,6 +1,7 @@
 """Collects what you're listening to and turns it into the page's state."""
 from __future__ import annotations
 
+import re
 import threading
 import time
 from datetime import datetime
@@ -14,7 +15,7 @@ QUEUE_STATIONS = 5      # upcoming songs shown as stations under construction
 RECENT_TTL = 25         # seconds between recently-played fetches (unless the song changes)
 QUEUE_TTL = 8           # seconds between queue fetches (unless the song changes)
 TOP_TTL = 3600          # seconds between top-track fetches
-ARCHIVE_MAX = 150       # older songs kept for the map's bare track
+ARCHIVE_MAX = 5000      # older songs kept for the map's spare lines
 
 
 def _played_at(value: str) -> float:
@@ -24,9 +25,16 @@ def _played_at(value: str) -> float:
         return 0.0
 
 
+_VERSION = re.compile(r"\s+-\s+.*$")              # "Song - 2015 Remaster", "Song - Live"
+_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")   # "Song (feat. X)", "Song [Deluxe]"
+
+
 def _song_key(t: dict) -> tuple:
-    """The same song, whatever Spotify's id for it: name and first artist."""
-    return ((t.get("name") or "").strip().lower(), (t.get("artist") or "").strip().lower())
+    """The same song, whatever Spotify's id or version of it: its name without
+    a " - Remaster"-style suffix or anything in brackets, and its first artist."""
+    name = (t.get("name") or "").strip().lower()
+    name = _BRACKETS.sub("", _VERSION.sub("", name)).strip() or name
+    return (" ".join(name.split()), (t.get("artist") or "").strip().lower())
 
 
 class SpotifySource:
@@ -55,9 +63,10 @@ class SpotifySource:
         if now - self._top[1] < TOP_TTL:
             return self._top[0]
         items = []
-        for span in ("long_term", "medium_term"):
+        for span, offset in (("long_term", 0), ("long_term", 49), ("medium_term", 0),
+                             ("medium_term", 49), ("short_term", 0)):
             try:
-                data = self.client.get("/me/top/tracks", {"time_range": span, "limit": 50})
+                data = self.client.get("/me/top/tracks", {"time_range": span, "limit": 50, "offset": offset})
             except SpotifyError:
                 data = None
             for item in (data or {}).get("items", []):
@@ -113,6 +122,11 @@ class SpotifySource:
         }
 
 
+def window_all(current, raw) -> list:
+    """The song playing and the queue, as they came."""
+    return ([current] if current else []) + list(raw["queue"])
+
+
 class Listening:
     def __init__(self, client: SpotifyClient) -> None:
         self.client = client
@@ -122,7 +136,7 @@ class Listening:
         self._lock = threading.Lock()
         self._regen: dict = {}   # mode -> (track id, deadline): a new map once that song is playing
         self._known: dict = {}   # track id -> track, for every song the page can see (to play it)
-        self._fallback: dict = {}   # mode -> kept edge: rebuild around it if laying the new queue fails
+        self._library: dict = {"spotify": {}, "demo": {}}   # every song seen this session, newest last
         self._upcoming: list = []   # the queue's URIs, to follow a song played on its own
 
     def seek(self, position_ms: int, demo: bool) -> None:
@@ -150,8 +164,6 @@ class Listening:
         """Play a song now, then rebuild the map around the new queue once
         Spotify (or the demo) reports it playing. Raises PlaybackError."""
         mode = "spotify" if self.client.authed and not demo else "demo"
-        with self._lock:
-            keep = self.planners[mode].kept_edge(track_id)   # the clicked song stays put
         if mode == "demo":
             with self._lock:
                 if not self.demo.play(track_id):
@@ -163,7 +175,7 @@ class Listening:
             with self._lock:
                 self.spotify.forget()
         with self._lock:
-            self._regen[mode] = (track_id, time.time() + 8, keep)
+            self._regen[mode] = (track_id, time.time() + 8)
 
     def snapshot(self, force_demo: bool = False) -> dict:
         mode = "spotify" if self.client.authed and not force_demo else "demo"
@@ -182,24 +194,15 @@ class Listening:
                                "history": [], "queue": [], "older": []}
             else:
                 raw = self.demo.state()
-            # a song was picked: once it's playing, start a fresh map around it
+            # a song was picked: once it's playing it stays on its own line, and
+            # the new queue is laid on from it. The map itself never changes.
             regen = self._regen.get(mode)
             current = raw.get("current")
             playing = current and regen and regen[0] in (current["id"], current.get("linked_from"))
             if regen and (playing or time.time() > regen[1]):
                 del self._regen[mode]
-                keep = regen[2]
-                if keep and playing and current["id"] != keep["track"]:
-                    keep = dict(keep, track=current["id"])   # Spotify played its own version of it
-                # keep the map: the song stays on its edge and the new queue is
-                # laid on from it. Only if a queued song can't be laid anywhere
-                # (see _build) is the map made afresh around the song. A song
-                # that isn't on the map gets a line of its own, like any other
-                # that starts without being queued; one that hasn't started in
-                # time changes nothing.
-                planner = self.planners[mode]
-                if playing and planner.pin(current["id"] if keep is None else keep["track"]):
-                    self._fallback[mode] = keep
+                if playing:
+                    self.planners[mode].pin(current["id"]) or self.planners[mode].pin(regen[0])
             return self._build(mode, raw, error)
 
     def _build(self, mode: str, raw: dict, error: str | None) -> dict:
@@ -238,10 +241,15 @@ class Listening:
         # oldest -> newest, then now playing, then what's coming
         window = list(reversed(history)) + ([current] if current else []) + queue
 
-        # older songs for the bare track: plays from before the window, then
-        # long-standing favourites
+        # older songs for the spare lines: plays from before the window, then
+        # long-standing favourites, then every other song seen this session (so
+        # a song stays on its line once it's there, and no line goes blank)
+        library = self._library[mode]
+        for t in list(raw.get("older", [])) + list(raw["history"]) + window_all(current, raw):
+            library.pop(t["id"], None)
+            library[t["id"]] = t
         archive = []
-        for t in list(raw["history"]) + list(raw.get("older", [])):
+        for t in list(raw["history"]) + list(raw.get("older", [])) + list(reversed(library.values())):
             if len(archive) >= ARCHIVE_MAX:
                 break
             if fresh(t):
@@ -251,11 +259,6 @@ class Listening:
         self._upcoming = [t.get("uri") for t in queue]
         queue_ids = [t["id"] for t in queue]
         layout = self.planners[mode].update(window, archive, now_id=cur_id, queue_ids=queue_ids)
-        fallback = self._fallback.pop(mode, None)
-        if fallback is not None and self.planners[mode].strained:
-            # the new queue didn't fit on this map: make a fresh one around the song
-            self.planners[mode] = Planner(keep=fallback)
-            layout = self.planners[mode].update(window, archive, now_id=cur_id, queue_ids=queue_ids)
 
         tracks = {}
         for t in window:
