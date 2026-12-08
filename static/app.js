@@ -594,13 +594,28 @@
     setFocus({ edges, stations: new Set([stationKey]) });
   }
 
+  // Every queued song's line in full, and the stations at their ends; the rest grey.
+  function focusQueue() {
+    const edges = new Set(), stations = new Set();
+    for (const tid of (snap && snap.queue) || []) {
+      const song = byTrack[tid];
+      const ln = song && song.line != null && layout && layout.lines[song.line];
+      if (!ln || !ln.key) continue;
+      edges.add(ln.key);
+      for (const st of ends(ln.key)) stations.add(st);
+    }
+    setFocus(edges.size ? { edges, stations } : null);
+  }
+
   // the colour circles on the card (the queue's are rebuilt on every update,
   // so the focus follows the pointer rather than any one element)
   let badgeFocus = null;
   function focusBadge(b) {
-    const tid = b && b.dataset.tid;
+    // the black +N circle stands for the whole queue
+    const tid = b && (b.classList.contains("more") ? "@queue" : b.dataset.tid);
     if (tid === badgeFocus) return;
     badgeFocus = tid || null;
+    if (tid === "@queue") return focusQueue();
     const song = tid && byTrack[tid];
     const ln = song && layout && layout.lines[song.line];
     if (ln) focusEdge(ln.key);
