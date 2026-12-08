@@ -96,7 +96,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .line.ghost { pointer-events: none; }
 .grid-dot { fill: var(--dot); }
 
-.line { fill: none; stroke-linecap: butt; stroke-linejoin: round; transition: opacity 0.6s ease, stroke 0.6s ease; }
+.line { fill: none; stroke-linecap: butt; stroke-linejoin: round; }
 .line.draw { animation: draw 1.8s cubic-bezier(.6,.1,.2,1) both; }
 @keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
 .leg-label { font: 700 19px var(--font); pointer-events: none; }
@@ -105,10 +105,16 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .car { pointer-events: none; transition: opacity 0.4s; }
 
 .station { cursor: pointer; transition: opacity 0.6s; }
-.station .shape { fill: #fff; stroke: #000; stroke-width: var(--station-stroke, 4.5); transition: fill 0.3s, opacity 0.6s ease; }
+.station .shape { fill: #fff; stroke: #000; stroke-width: var(--station-stroke, 4.5); }
 .station.pop { animation: pop 0.7s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
-.station:hover .shape { fill: var(--hover, #fff); }
+/* hover focus: everything but the hovered station, edge or song goes grey */
+#map.focus .line:not(.lit) { stroke: #dcdcdc; }
+#map.focus .station:not(.lit) .shape { stroke: #c8c8c8; }
+#map.focus .car:not(.lit) .car-body { fill: #b0b0b0; }
+#map.focus .signal:not(.lit) { fill: #e4e4e4; stroke: #c8c8c8; }
+.line, .station .shape, .car-body, .signal { transition: stroke 0.25s ease, fill 0.25s ease, opacity 0.6s ease; }
+.badge { cursor: default; }
 .station .hit { fill: transparent; }
 
 /* the signal light in the station the train is heading for */

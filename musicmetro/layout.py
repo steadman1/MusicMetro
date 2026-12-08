@@ -52,6 +52,10 @@ MIN_GAP = 3             # Chebyshev distance between any two stations
 EDGE_MIN, EDGE_PREF, EDGE_MAX = 3, 4, 5   # lengths of track the trail lays itself (cells)
 EXPRESS_MAX = 12        # longest such track, when heading for a far-off line
 CLUSTER_GAP = 13        # preferred distance between group centres
+SHARED_STOPS = 4        # stops each line adds at other lines' stations, making interchanges
+SHARE_REACH = 9         # how far (cells) a line reaches for those stations
+SAME_COLOUR_COST = 1.5  # at an interchange, lean toward a different line from the last song's
+OTHER_LINE_COST = 0.4   # ... and toward the song's artist's own line
 MAX_DEGREE = 4          # most edges meeting at one station
 MAX_DEGREE_STUCK = 6    # ... when the trail can't go on otherwise
 MAX_DETOUR = 3          # bare edges the trail may ride to reach room for the next song
@@ -305,6 +309,38 @@ class Planner:
                     want -= 1
         return stations
 
+    def _interchange(self, m: MetroMap) -> None:
+        """Have each line also stop at a few nearby stations of other lines, so
+        lines meet and cross more (more places to change line, so more colour
+        along your trail). MetroKit re-routes every line from its new stops."""
+        stations = m.stations
+        lines = m.lines
+        for name, spec in lines.items():
+            stops = list(spec["stations"])
+            for _ in range(SHARED_STOPS):
+                mine = set(stops)
+                best = None
+                for other, pos in stations.items():
+                    if other in mine:
+                        continue
+                    for k in range(len(stops) + 1):
+                        # cheapest place in the line to add it
+                        prev = stations[stops[k - 1]] if k > 0 else None
+                        nxt = stations[stops[k]] if k < len(stops) else None
+                        near = min(_cheb(pos, q) for q in (prev, nxt) if q is not None)
+                        if near > SHARE_REACH:
+                            continue
+                        old = _cheb(prev, nxt) if prev and nxt else 0
+                        added = sum(_cheb(pos, q) for q in (prev, nxt) if q is not None) - old
+                        score = added + self.rng.random() * 2
+                        if best is None or score < best[0]:
+                            best = (score, other, k)
+                if best is None:
+                    break
+                stops.insert(best[2], best[1])
+            if stops != spec["stations"]:
+                m.set_line_stations(name, stops)
+
     def _generate_network(self) -> None:
         """Have MetroKit design the lines through randomly scattered stations,
         and take its routed track as the map's edges."""
@@ -317,6 +353,7 @@ class Planner:
         m = MetroMap.generate([p for p, _ in stations], line_count=lines_wanted,
                               grid_size=(GRID_W, GRID_H), cell_size=CELL_SIZE,
                               magnetism=MAGNETISM, seed=self.rng.randrange(2 ** 31))
+        self._interchange(m)
         lines = m.route()
 
         # each line takes the colour of the group most of its stations came from
@@ -370,7 +407,7 @@ class Planner:
         return None
 
     def _route_song(self, slot: int, v: tuple | None, heading: tuple | None, visited: set,
-                    stuck: bool = False):
+                    stuck: bool = False, last_line: int | None = None):
         """The edge for the next song: (from, to, existing key or None)."""
         rng = self.rng
         if v is None:
@@ -390,7 +427,8 @@ class Planner:
             w = e.b if e.a == v else e.a
             d = _dir(e.pts[0], e.pts[1]) if e.a == v else _dir(e.pts[-1], e.pts[-2])
             score = -3.0 + 0.3 * _turn(heading, d)
-            score += 0.0 if e.slot == slot else 1.2
+            score += 0.0 if e.slot == slot else OTHER_LINE_COST
+            score += SAME_COLOUR_COST if e.slot == last_line else 0.0
             score += 0.15 * max(0, home_dist(w) - home_dist(v))
             score += 1.5 if not [k for k in self._open_edges(w) if k != key] else 0.0
             score += 2.0 if w in visited else 0.0
@@ -499,7 +537,7 @@ class Planner:
             else:
                 e.song = tid
 
-        v = heading = None
+        v = heading = last_line = None
         visited, bridges = set(), set()
         ids = [t["id"] for t in window]
         for i, t in enumerate(window):
@@ -527,10 +565,11 @@ class Planner:
                 if ok:
                     visited.update((a, b))
                     v, heading = b, _dir(a, b)
+                    last_line = self.edges[_key(a, b)].slot
                     continue
                 self.edges[_key(a, b)].song = None
                 del self.route[tid]
-            found = self._route_song(s, v, heading, visited)
+            found = self._route_song(s, v, heading, visited, last_line=last_line)
             if found is None and v is not None:
                 # boxed in: squeeze in more track here, or ride bare track to
                 # somewhere with room
@@ -557,6 +596,7 @@ class Planner:
             self.route[tid] = (a, b)
             visited.update((a, b))
             v, heading = b, _dir(a, b)
+            last_line = self.edges[key].slot
 
         # take up track laid for songs that have gone
         for key in [k for k, e in self.edges.items() if not e.base and e.song is None and k not in bridges]:

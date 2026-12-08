@@ -276,6 +276,60 @@
     return ruler;
   }
 
+  // ---------- hover focus ----------
+  // Hovering a station, an edge or a song's colour circle on the card greys
+  // out the rest of the map: a station keeps its lines, an edge or a song
+  // keeps its stretch of track and the stations at either end.
+
+  let focus = null;   // {edges: Set of edge keys, stations: Set of station keys}
+
+  function setFocus(f) {
+    focus = f;
+    applyFocus();
+  }
+
+  function applyFocus() {
+    if (!scene) return;
+    els.map.classList.toggle("focus", !!focus);
+    for (const [key, ed] of scene.edges) ed.path.classList.toggle("lit", !!focus && focus.edges.has(key));
+    for (const [key, st] of scene.stations) st.g.classList.toggle("lit", !!focus && focus.stations.has(key));
+    const carLeg = scene.car.leg;
+    scene.car.g.classList.toggle("lit", !!focus && !!carLeg && focus.edges.has(carLeg.ln.key));
+    if (scene.signal) {
+      const nowSong = snap && snap.now && byTrack[snap.now.track];
+      const ln = nowSong && layout.lines[nowSong.line];
+      scene.signal.classList.toggle("lit", !!focus && !!ln && focus.edges.has(ln.key));
+    }
+  }
+
+  const ends = (edgeKey) => edgeKey.split("-");   // "x,y-x,y" -> station keys
+
+  function focusEdge(edgeKey) {
+    if (!edgeKey) return setFocus(null);
+    setFocus({ edges: new Set([edgeKey]), stations: new Set(ends(edgeKey)) });
+  }
+
+  function focusStation(stationKey) {
+    const edges = new Set();
+    for (const key of scene.edges.keys()) if (ends(key).includes(stationKey)) edges.add(key);
+    setFocus({ edges, stations: new Set([stationKey]) });
+  }
+
+  // the colour circles on the card (the queue's are rebuilt on every update,
+  // so the focus follows the pointer rather than any one element)
+  let badgeFocus = null;
+  function focusBadge(b) {
+    const tid = b && b.dataset.tid;
+    if (tid === badgeFocus) return;
+    badgeFocus = tid || null;
+    const song = tid && byTrack[tid];
+    const ln = song && layout && layout.lines[song.line];
+    if (ln) focusEdge(ln.key);
+    else setFocus(null);
+  }
+  els.np.addEventListener("mouseover", (e) => focusBadge(e.target.closest(".badge")));
+  els.np.addEventListener("mouseleave", () => focusBadge(null));
+
   let scene = null;
   function ensureScene() {
     if (scene) return scene;
@@ -300,9 +354,13 @@
   function edgeEl(ln) {
     const path = el("path", { class: "line", d: ln.draw, "stroke-width": layout.stroke }, scene.gLines);
     const ed = { path, ln };
-    path.addEventListener("mouseenter", (e) => { if (ed.ln.track) showTip(ed.ln.track, e); });
+    path.addEventListener("mouseenter", (e) => {
+      if (pointers.size) return;
+      if (ed.ln.track) showTip(ed.ln.track, e);
+      focusEdge(ed.ln.key);
+    });
     path.addEventListener("mousemove", moveTip);
-    path.addEventListener("mouseleave", hideTip);
+    path.addEventListener("mouseleave", () => { hideTip(); setFocus(null); });
     path.addEventListener("click", () => {
       if (dragged || !ed.ln.track) return;
       const t = snap && snap.tracks[ed.ln.track];
@@ -386,6 +444,8 @@
         const shape = el(st.tag, Object.assign({ class: "shape" }, st.attrs), g);
         s = { g, shape, tag: st.tag };
         scene.stations.set(key, s);
+        g.addEventListener("mouseenter", () => { if (!pointers.size) focusStation(key); });
+        g.addEventListener("mouseleave", () => setFocus(null));
         g.classList.add("pop");
         g.style.animationDelay = firstRender ? `${0.4 + Math.min(i * 0.012, 1.2)}s` : "0.35s";
         g.addEventListener("animationend", () => g.classList.remove("pop"), { once: true });
@@ -413,6 +473,7 @@
 
     scene.legs = legs;
     view = scene;
+    applyFocus();
     frameContent(trail);
     firstRender = false;
   }
@@ -613,6 +674,7 @@
         try { els.map.setPointerCapture(e.pointerId); } catch (_) { /* pointer already gone */ }
         els.map.classList.add("dragging");
         hideTip();
+        setFocus(null);
       }
       panBy(dx, dy);
       pointers.set(e.pointerId, cur);
@@ -737,14 +799,43 @@
     return { leg, p: t ? Math.min(1, elapsedMs() / (t.duration_ms || 1)) : 0 };
   }
 
-  function placeAt(path, len, s, flip) {
-    s = Math.max(0, Math.min(len, s));
-    const p = path.getPointAtLength(s);
-    const a = path.getPointAtLength(Math.max(0, s - 1));
-    const b = path.getPointAtLength(Math.min(len, s + 1));
-    let deg = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-    if (flip) deg += 180;
-    return `translate(${p.x.toFixed(2)} ${p.y.toFixed(2)}) rotate(${deg.toFixed(1)})`;
+  // The car's outline, bent along the track: sample the line along the car's
+  // length and offset either side, narrowing to the point at the front.
+  // `way` is +1 when the car runs toward the path's end, -1 toward its start.
+  const CAR_SAMPLES = 16;
+  function carOutline(path, len, s, way) {
+    const L = CAR.body + CAR.point;
+    const h = layout.stroke / 2 - CAR.inset;
+    // a point at distance t along the path; beyond its ends, carry straight on
+    const ends = {};
+    const at = (t) => {
+      if (t >= 0 && t <= len) return path.getPointAtLength(t);
+      const end = t < 0 ? 0 : len;
+      if (!ends[end]) {
+        const a = path.getPointAtLength(end);
+        const b = path.getPointAtLength(end === 0 ? Math.min(len, 1) : Math.max(0, len - 1));
+        const n = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        ends[end] = { a, ux: (a.x - b.x) / n, uy: (a.y - b.y) / n };
+      }
+      const e = ends[end], d = Math.abs(t - end);
+      return { x: e.a.x + e.ux * d, y: e.a.y + e.uy * d };
+    };
+    const pts = [];
+    for (let i = 0; i <= CAR_SAMPLES; i++) {
+      const u = -L / 2 + (L * i) / CAR_SAMPLES;    // tail (-L/2) to tip (+L/2)
+      pts.push([u, at(s + way * u)]);
+    }
+    const left = [], right = [];
+    pts.forEach(([u, p], i) => {
+      const a = pts[Math.max(0, i - 1)][1], b = pts[Math.min(pts.length - 1, i + 1)][1];
+      let tx = b.x - a.x, ty = b.y - a.y;
+      const n = Math.hypot(tx, ty) || 1;
+      tx /= n; ty /= n;
+      const w = u <= L / 2 - CAR.point ? h : (h * (L / 2 - u)) / CAR.point;
+      left.push(`${(p.x - ty * w).toFixed(2)},${(p.y + tx * w).toFixed(2)}`);
+      right.push(`${(p.x + ty * w).toFixed(2)},${(p.y - tx * w).toFixed(2)}`);
+    });
+    return left.concat(right.reverse()).join(" ");
   }
 
   function tickCar() {
@@ -765,9 +856,8 @@
     }
     const len = leg.path.getTotalLength();
     const s = len * (leg.fA + (leg.fB - leg.fA) * p);
-    const tf = placeAt(leg.path, len, s, leg.fB < leg.fA);
+    car.body.setAttribute("points", carOutline(leg.path, len, s, leg.fB < leg.fA ? -1 : 1));
     carPoint = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
-    car.body.setAttribute("transform", tf);
     car.g.style.opacity = 1;
   }
 
