@@ -270,14 +270,16 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 }
 .np-sub .badge { min-width: 56px; height: 56px; }
 .np-next { display: flex; height: 78px; border-top: 2px solid #000; }
-.np-next > * { flex: none; border-right: 2px solid #000; }
-.np-next > :last-child { border-right: 0; }
+.np-next > * { flex: none; }
+/* a divider on the left of every cell after the first: a hidden cell (no
+   queue, no countdown) takes its divider with it, and the row never ends in
+   a stray rule beside the card's own border */
+.np-next > * + * { border-left: 2px solid #000; }
 .np-vert {
   writing-mode: vertical-rl; display: flex; align-items: center; justify-content: center;
   width: 21px; font: 700 14px/1 var(--font); text-transform: uppercase; white-space: nowrap;
 }
-.np-vert-up { transform: rotate(180deg); border-right: 0; border-left: 2px solid #000; }
-.np-next > .np-vert-up { border-right: 0; }
+.np-vert-up { transform: rotate(180deg); }
 #np-arr { width: 22px; }
 /* last 5 seconds of a song, and 10 seconds after the next one starts: the
    words breathe in and out (the box stays put) */

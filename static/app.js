@@ -1323,6 +1323,7 @@
     // the next train's departure; nothing to show with nothing queued
     const text = arrived ? "Arrived" : t && queued ? `Dep ${fmt(left)}` : "";
     if (els.arr.textContent !== text) els.arr.textContent = text;
+    els.arr.hidden = !text;   // no countdown, no cell
     els.arr.classList.toggle("blink", arrived || (!!t && queued && left <= 5000));
   }
 
