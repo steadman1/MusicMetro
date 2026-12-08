@@ -560,6 +560,8 @@
   els.np.addEventListener("mouseover", (e) => focusBadge(e.target.closest(".badge")));
   els.np.addEventListener("click", (e) => {
     if (e.target.closest(".np-later")) { openQueue(); return; }   // the overlapping circles open the queue sheet
+    const link = e.target.closest("[data-href]");
+    if (link) { window.open(link.dataset.href, "_blank", "noopener"); return; }   // a name: its Spotify page
     const b = e.target.closest(".badge");
     if (!b || !b.dataset.tid || b === els.badge) return;
     playSong(b.dataset.tid);   // a song's circle plays it straight away
@@ -1230,26 +1232,31 @@
     fitMarquee(box);
   }
 
-  // Hovered, a name is drawn a little toward the pointer: up to MAGNET_MAX
-  // px, more the further the pointer is from its middle. The song playing's
-  // names open in Spotify; the Next Up song's just follow the pointer.
+  // Hovered, a name on the card (the song playing's, Next Up's, the queue
+  // sheet's) is drawn a little toward the pointer: up to MAGNET_MAX px, more
+  // the further the pointer is from its middle. Clicked, it opens its Spotify
+  // page. One set of listeners for the whole card, as the sheet's rows are
+  // redrawn with each update.
   const MAGNET_MAX = 4, MAGNET_PULL = 0.12;
-  for (const box of [els.title, els.artist, els.album, els.nextTitle, els.nextArtist]) {
-    const always = box === els.nextTitle || box === els.nextArtist;
-    box.addEventListener("click", () => {
-      if (box.dataset.href) window.open(box.dataset.href, "_blank", "noopener");
-    });
-    box.addEventListener("mousemove", (e) => {
-      if (!box.dataset.href && !(always && box.querySelector(".mq").dataset.text)) return;
-      const text = box.querySelector(".mq").getBoundingClientRect();
-      const k = (parseFloat(els.np.style.zoom) || 1);
-      const clamp = (v) => Math.max(-MAGNET_MAX, Math.min(MAGNET_MAX, v));
-      const dx = clamp(((e.clientX - (text.left + text.width / 2)) * MAGNET_PULL) / k);
-      const dy = clamp(((e.clientY - (text.top + text.height / 2)) * MAGNET_PULL) / k);
-      box.style.translate = `${dx.toFixed(2)}px ${dy.toFixed(2)}px`;
-    });
-    box.addEventListener("mouseleave", () => { box.style.translate = ""; });
-  }
+  const MAGNETIC = ".linked, .np-next-title, .np-next-artist";
+  let magnetBox = null;
+  els.np.addEventListener("mousemove", (e) => {
+    const box = qsheet.drag ? null : e.target.closest(MAGNETIC);
+    if (magnetBox && magnetBox !== box) magnetBox.style.translate = "";
+    magnetBox = box;
+    const span = box && box.querySelector(".mq");
+    if (!span || !span.dataset.text) return;
+    const text = span.getBoundingClientRect();
+    const k = parseFloat(els.np.style.zoom) || 1;
+    const clamp = (v) => Math.max(-MAGNET_MAX, Math.min(MAGNET_MAX, v));
+    const dx = clamp(((e.clientX - (text.left + text.width / 2)) * MAGNET_PULL) / k);
+    const dy = clamp(((e.clientY - (text.top + text.height / 2)) * MAGNET_PULL) / k);
+    box.style.translate = `${dx.toFixed(2)}px ${dy.toFixed(2)}px`;
+  });
+  els.np.addEventListener("mouseleave", () => {
+    if (magnetBox) magnetBox.style.translate = "";
+    magnetBox = null;
+  });
 
   // Text wider than its box slides across to its end and back, pausing at each
   // end, at a reading pace. The box reaches out to the card's edge; the text
@@ -1587,11 +1594,12 @@
 
   function heroParts() {
     const parts = [];
-    const rows = [...els.npQueue.querySelectorAll(".np-qrow")];
-    for (const b of [els.badge, els.nextBadge, ...els.later.children, ...rows.map((r) => r.querySelector(".badge"))]) {
+    // (with the queue sheet open, the Next Up row moves as a whole row instead)
+    const nextToo = !qsheet.open;
+    for (const b of [els.badge, ...(nextToo ? [els.nextBadge] : []), ...els.later.children]) {
       if (b && b.dataset.tid && b.offsetParent) parts.push([`b:${b.dataset.tid}`, b]);
     }
-    for (const box of [els.title, els.nextTitle, ...rows.map((r) => r.querySelector(".np-next-title"))]) {
+    for (const box of [els.title, ...(nextToo ? [els.nextTitle] : [])]) {
       const span = box && box.querySelector(".mq");
       if (span && span.dataset.tid && box.offsetParent) parts.push([`t:${span.dataset.tid}`, span]);
     }
@@ -1634,6 +1642,8 @@
   function updateCard() {
     if (qsheet.drag) { qsheet.stale = true; return; }   // after the drop
     const before = heroBefore();
+    const rowsBefore = qsheet.rowsBefore || rowTops();
+    qsheet.rowsBefore = null;
     const t = currentTrack();
     els.np.classList.toggle("idle", !t);
     if (t) {
@@ -1658,8 +1668,8 @@
     const next = nextId && snap.tracks[nextId];
     if (next) {
       badge(els.nextBadge, nextId);
-      setMarquee(els.nextTitle, next.name, nextId);
-      setMarquee(els.nextArtist, next.artists.join(", "));
+      setMarquee(els.nextTitle, next.name, nextId, next.url);
+      setMarquee(els.nextArtist, next.artists.join(", "), "", (next.artist_urls || [])[0]);
     } else {
       els.nextBadge.textContent = "—";
       els.nextBadge.dataset.tid = "";
@@ -1677,12 +1687,14 @@
     }
     els.later.hidden = !els.later.children.length;
     if (next) els.nextHandle.setAttribute("aria-label", `Move ${next.name} in the queue`);
+    els.nextRow.dataset.tid = nextId || "";
     if (qsheet.open) {
       if (!snap || !snap.queue.length) closeQueue();
       else renderQueueRows();
     }
     tickCard();
     heroAfter(before);
+    slideRows(rowsBefore);
   }
 
   const BAR_IN_MS = 700;   // how long the progress bar's car takes to slide in at a new song
@@ -1739,7 +1751,7 @@
   // demo, the invented playlist itself is reordered).
   const HANDLE_SVG = '<svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 1h40M0 8h40M0 15h40" stroke="#000" stroke-width="2"/></svg>';
   const ORDINALS = ["Next up", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
-  const qsheet = { open: false, drag: null, stale: false, moving: false };
+  const qsheet = { open: false, drag: null, stale: false, moving: false, rowsBefore: null };
 
   function renderQueueRows() {
     els.npQueue.replaceChildren();
@@ -1761,8 +1773,8 @@
       handle.innerHTML = HANDLE_SVG;
       handle.setAttribute("aria-label", `Move ${t.name} in the queue`);
       html("div", "np-vert np-qtime", "", row);
-      setMarquee(title, t.name, tid);
-      setMarquee(artist, t.artists.join(", "));
+      setMarquee(title, t.name, tid, t.url);
+      setMarquee(artist, t.artists.join(", "), "", (t.artist_urls || [])[0]);
     });
   }
 
@@ -1774,7 +1786,7 @@
     const top = document.querySelector(".topbar").getBoundingClientRect().bottom + 12;
     const card = els.np.getBoundingClientRect(), q = els.npQueue.getBoundingClientRect();
     const rest = card.height - q.height;   // the card without the sheet
-    const room = Math.max(84, (innerHeight - 18 - top - rest) / zoom);
+    const room = Math.max(84, (innerHeight - top - rest) / zoom);   // open, the card runs to the bottom edge
     els.npQueue.style.maxHeight = `${Math.floor(room)}px`;
   }
 
@@ -1785,7 +1797,7 @@
     // where the overlapping circles are now, to fly them down into their rows
     const circles = [...els.later.children].map((b) => [b.dataset.tid, b.getBoundingClientRect()]);
     qsheet.open = true;
-    els.np.classList.add("open", "opening");
+    els.np.classList.add("open", "opening", "reach");
     els.npQueue.hidden = false;
     renderQueueRows();
     sizeQueue();
@@ -1826,6 +1838,7 @@
     endDrag(false);
     qsheet.moving = true;
     els.np.classList.add("opening");   // clipped while it closes
+    els.np.classList.remove("reach");   // and the card rises back off the bottom edge
     const a = els.npQueue.animate([{ height: `${els.npQueue.offsetHeight}px` }, { height: "0px" }],
       { duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)" });
     a.onfinish = () => {
@@ -1845,6 +1858,28 @@
   addEventListener("keydown", (e) => { if (e.key === "Escape") closeQueue(); });
 
   const queueRows = () => [els.nextRow, ...els.npQueue.querySelectorAll(".np-qrow")];
+
+  // Where each song's row is on screen (as it looks, shifts and all), so that
+  // after the sheet is redrawn every row can slide from there as one piece:
+  // circle, names, handle and time together.
+  function rowTops() {
+    const m = new Map();
+    if (!qsheet.open) return m;
+    for (const r of queueRows()) if (r.dataset.tid) m.set(r.dataset.tid, r.getBoundingClientRect().top);
+    return m;
+  }
+  function slideRows(before) {
+    if (!qsheet.open || !before.size) return;
+    const zoom = parseFloat(els.np.style.zoom) || 1;
+    for (const r of queueRows()) {
+      const was = before.get(r.dataset.tid);
+      if (was == null) continue;
+      const dy = (was - r.getBoundingClientRect().top) / zoom;
+      if (Math.abs(dy) < 1) continue;
+      r.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
+        { duration: 380, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    }
+  }
 
   // Dragging a row by its handle: a floating copy of the row follows the
   // pointer (over everything, so the scrolling list doesn't cut it off),
@@ -1906,8 +1941,15 @@
     const d = qsheet.drag;
     if (!d) return;
     const finish = () => {
+      // where every song's row looks to be now (the moved one: where its copy settled)
+      const tops = new Map();
+      d.rows.forEach((r, k) => {
+        const tid = r.dataset.tid;
+        if (tid) tops.set(tid, k === d.from ? d.ghost.getBoundingClientRect().top : r.getBoundingClientRect().top);
+      });
       d.ghost.remove();
       d.rows.forEach((r) => { r.classList.remove("shift"); r.style.transform = ""; r.style.visibility = ""; });
+      qsheet.rowsBefore = tops;
       qsheet.drag = null;
       const ids = snap.queue.slice(0, d.rows.length);
       if (commit && d.to !== d.from) {
@@ -1939,6 +1981,7 @@
     const ids = snap.queue.slice(0, rows.length);
     const [moved] = ids.splice(from, 1);
     ids.splice(to, 0, moved);
+    qsheet.rowsBefore = rowTops();
     reorderQueue(ids);
     const again = queueRows()[to];
     const h = again && again.querySelector(".np-handle");

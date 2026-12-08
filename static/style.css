@@ -240,7 +240,10 @@ body.side-open .side { transform: none; }
   position: fixed; left: 0; right: 0; bottom: 18px; z-index: 3;
   width: 686px; margin: 0 auto; background: #fff; color: #000;
   border: 2px solid #000; transform-origin: bottom center;
+  transition: bottom 0.38s cubic-bezier(.2, .8, .2, 1);
 }
+/* the queue sheet open: the card reaches down to the bottom edge */
+.np.reach { bottom: 0; border-bottom-width: 0; }
 /* Text too long for its box slides across and back instead of being cut off.
    Each box reaches out to the card's edge (or the rule beside it): --fl and
    --fr are how far, so text at rest sits where it always did, and while it
@@ -273,10 +276,10 @@ body.side-open .side { transform: none; }
   100% { --mq-l: 0px; --mq-r: 28px; }
 }
 .mq { display: inline-block; white-space: nowrap; }
-/* the song playing's names open their Spotify page */
+/* a name that opens its Spotify page */
 .linked { cursor: pointer; }
 /* hovered, a name leans a little toward the pointer (app.js sets translate) */
-.linked, #next-title, #next-artist { transition: translate 0.25s cubic-bezier(.2, .8, .2, 1); }
+.linked, .np-next-title, .np-next-artist { transition: translate 0.25s cubic-bezier(.2, .8, .2, 1); }
 .mq.slide { animation: mqSlide var(--mq-dur, 8s) ease-in-out infinite; }
 @keyframes mqSlide {
   0%, 18% { transform: translateX(0); }
@@ -407,7 +410,10 @@ body.side-open .side { transform: none; }
 .np.open .np-later { display: none; }
 .np.open .np-next { border-bottom: 2px solid #000; }
 .np-next, .np-qrow { position: relative; background: #fff; }
-.np-queue { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 6px; }
+.np-queue {
+  overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  scrollbar-width: thin; scrollbar-color: #000 transparent;
+}
 .np.opening .np-queue { overflow: hidden; }
 /* a queue circle flying down from the overlap into its row as the sheet opens */
 .badge-flight { position: absolute; z-index: 4; margin: 0; pointer-events: none; }
