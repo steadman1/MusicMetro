@@ -169,7 +169,8 @@ body.side-open .side { transform: none; }
 @keyframes fadeIn { from { opacity: 0; } }
 .car { pointer-events: none; transition: opacity 0.4s; }
 /* your picture beside your train while you're not following it: a white
-   bubble, its tail pointing at the train (turned by app.js), kept on screen */
+   bubble outlined in black, its round-tipped tail pointing at the train
+   (turned by app.js), kept on screen */
 .me-tag {
   position: fixed; left: 0; top: 0; width: 64px; height: 64px; margin: -32px 0 0 -32px; z-index: 1;
   padding: 0; border: 0; background: none; cursor: pointer; will-change: transform;
@@ -178,7 +179,7 @@ body.side-open .side { transform: none; }
 .me-tag.off { opacity: 0; pointer-events: none; }
 .me-tag-shape {
   position: absolute; inset: 0; width: 64px; height: 64px; overflow: visible;
-  fill: #fff; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5));
+  fill: #fff; stroke: #000; stroke-width: 2px; stroke-linejoin: round;
 }
 .me-tag-pic {
   position: absolute; left: 10px; top: 10px; width: 44px; height: 44px; border-radius: 50%;
