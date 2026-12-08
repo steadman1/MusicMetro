@@ -1641,12 +1641,10 @@
 
   function heroParts() {
     const parts = [];
-    // (with the queue sheet open, the Next Up row moves as a whole row instead)
-    const nextToo = !qsheet.open;
-    for (const b of [els.badge, ...(nextToo ? [els.nextBadge] : []), ...els.later.children]) {
+    for (const b of [els.badge, els.nextBadge, ...els.later.children]) {
       if (b && b.dataset.tid && b.offsetParent) parts.push([`b:${b.dataset.tid}`, b]);
     }
-    for (const box of [els.title, ...(nextToo ? [els.nextTitle] : [])]) {
+    for (const box of [els.title, els.nextTitle]) {
       const span = box && box.querySelector(".mq");
       if (span && span.dataset.tid && box.offsetParent) parts.push([`t:${span.dataset.tid}`, span]);
     }
@@ -2035,26 +2033,40 @@
   els.np.addEventListener("touchcancel", endSwipe);
 
   const queueRows = () => [els.nextRow, ...els.npQueue.querySelectorAll(".np-qrow")];
+  // The part of a row that is its song: circle, names and handle. The Next Up
+  // row's "Next up" label, arrow and departure time are its own and stay put:
+  // a song moves into and out of it, so there only the song's cell moves.
+  const songPart = (r) => r.querySelector(r === els.nextRow ? ".np-next-song" : ".np-qsong");
+  const mover = (r) => (r === els.nextRow ? songPart(r) : r);
+  const spot = (node, dy = 0) => { const b = node.getBoundingClientRect(); return { top: b.top + dy, left: b.left }; };
 
-  // Where each song's row is on screen (as it looks, shifts and all), so that
-  // after the sheet is redrawn every row can slide from there as one piece:
-  // circle, names, handle and time together.
+  // Where each song is on screen (as it looks, shifts and all), so that after
+  // the sheet is redrawn every song can slide from there.
   function rowTops() {
     const m = new Map();
     if (!qsheet.open) return m;
-    for (const r of queueRows()) if (r.dataset.tid) m.set(r.dataset.tid, r.getBoundingClientRect().top);
+    for (const r of queueRows()) if (r.dataset.tid && songPart(r)) m.set(r.dataset.tid, spot(songPart(r)));
     return m;
   }
+  // A row in the list slides as one piece: circle, names, handle and time
+  // together. A song moving into or out of the Next Up row slides on its own,
+  // across into its new place, over the rows it passes.
   function slideRows(before) {
     if (!qsheet.open || !before.size) return;
     const zoom = parseFloat(els.np.style.zoom) || 1;
     for (const r of queueRows()) {
       const was = before.get(r.dataset.tid);
-      if (was == null) continue;
-      const dy = (was - r.getBoundingClientRect().top) / zoom;
-      if (Math.abs(dy) < 1) continue;
-      r.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
-        { duration: 380, easing: "cubic-bezier(.2, .8, .2, 1)" });
+      const part = songPart(r);
+      if (!was || !part) continue;
+      const now = part.getBoundingClientRect();
+      const dx = (was.left - now.left) / zoom, dy = (was.top - now.top) / zoom;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      const node = r === els.nextRow || Math.abs(dx) >= 1 ? part : r;
+      if (node === part) part.classList.add("lift");
+      const anim = node.animate(
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
+        { duration: 420, easing: "cubic-bezier(.2, .8, .2, 1)" });
+      anim.onfinish = anim.oncancel = () => part.classList.remove("lift");
     }
   }
 
@@ -2078,21 +2090,30 @@
     const zoom = parseFloat(els.np.style.zoom) || 1;
     const card = els.np.getBoundingClientRect();
     const rr = rows[from].getBoundingClientRect();
-    const ghost = rows[from].cloneNode(true);
-    ghost.className = "np-drag-ghost " + (from === 0 ? "np-next" : "np-qrow");
+    // the row lifts off; from Next Up, only the song lifts (the label stays)
+    const ghost = mover(rows[from]).cloneNode(true);
+    ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+    ghost.className = "np-drag-ghost " + (from === 0 ? "np-next-song" : "np-qrow");
     ghost.style.top = `${(rr.top - card.top) / zoom - 2}px`;
     ghost.style.height = `${rr.height / zoom}px`;
+    if (from === 0) {
+      const sr = songPart(rows[0]).getBoundingClientRect();
+      ghost.style.left = `${(sr.left - card.left) / zoom - 2}px`;
+      ghost.style.width = `${sr.width / zoom}px`;
+      ghost.style.right = "auto";
+    }
     els.np.appendChild(ghost);
-    rows[from].style.visibility = "hidden";
+    mover(rows[from]).style.visibility = "hidden";
     qsheet.drag = {
       from, to: from, rows, ghost, pid: e.pointerId, y0: e.clientY, zoom, start: rr.top,
       tops: rows.map((r) => r.offsetTop),
     };
-    rows.forEach((r, k) => r.classList.toggle("shift", k !== from));
+    rows.forEach((r, k) => mover(r).classList.toggle("shift", k !== from));
     try { handle.setPointerCapture(e.pointerId); } catch (_) { /* gone */ }
   });
   // where row k's slot is on screen now (without the shift it's been given)
-  const slotTop = (d, k) => d.rows[k].getBoundingClientRect().top - rowShift(d, k) * d.zoom;
+  // (the Next Up row itself never moves: only its song does)
+  const slotTop = (d, k) => d.rows[k].getBoundingClientRect().top - (k ? rowShift(d, k) * d.zoom : 0);
   els.np.addEventListener("pointermove", (e) => {
     const d = qsheet.drag;
     if (!d || e.pointerId !== d.pid) return;
@@ -2107,7 +2128,8 @@
     d.to = to;
     d.rows.forEach((r, k) => {
       const shift = rowShift(d, k);
-      r.style.transform = shift ? `translateY(${shift}px)` : "";
+      mover(r).style.transform = shift ? `translateY(${shift}px)` : "";
+      mover(r).classList.toggle("displaced", !!shift);
     });
   });
   const dropDrag = (e) => { if (qsheet.drag && e.pointerId === qsheet.drag.pid) endDrag(true); };
@@ -2118,14 +2140,22 @@
     const d = qsheet.drag;
     if (!d) return;
     const finish = () => {
-      // where every song's row looks to be now (the moved one: where its copy settled)
+      // where every song looks to be now (the moved one: where its copy settled)
       const tops = new Map();
       d.rows.forEach((r, k) => {
         const tid = r.dataset.tid;
-        if (tid) tops.set(tid, k === d.from ? d.ghost.getBoundingClientRect().top : r.getBoundingClientRect().top);
+        if (!tid) return;
+        if (k !== d.from) tops.set(tid, spot(songPart(r)));
+        else if (d.from === 0) tops.set(tid, spot(d.ghost, 2 * d.zoom));   // the copy's top rule is its own
+        else tops.set(tid, spot(d.ghost.querySelector(".np-qsong")));
       });
       d.ghost.remove();
-      d.rows.forEach((r) => { r.classList.remove("shift"); r.style.transform = ""; r.style.visibility = ""; });
+      d.rows.forEach((r) => {
+        const m = mover(r);
+        m.classList.remove("shift", "displaced");
+        m.style.transform = "";
+        m.style.visibility = "";
+      });
       qsheet.rowsBefore = tops;
       qsheet.drag = null;
       const ids = snap.queue.slice(0, d.rows.length);
