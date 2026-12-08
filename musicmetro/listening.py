@@ -24,6 +24,11 @@ def _played_at(value: str) -> float:
         return 0.0
 
 
+def _song_key(t: dict) -> tuple:
+    """The same song, whatever Spotify's id for it: name and first artist."""
+    return ((t.get("name") or "").strip().lower(), (t.get("artist") or "").strip().lower())
+
+
 class SpotifySource:
     def __init__(self, client: SpotifyClient) -> None:
         self.client = client
@@ -192,36 +197,45 @@ class Listening:
         current = raw["current"]
         cur_id = current["id"] if current else None
 
-        history, seen = [], {cur_id}
-        for t in raw["history"]:
-            if t["id"] in seen:
-                continue
-            seen.add(t["id"])
-            history.append(t)
-            if len(history) >= HISTORY_STATIONS:
-                break
-        queue, qseen = [], {cur_id}
+        # One song, one line: a song is matched by its id and by its name and
+        # artist (a single and its album version are the same song). The song
+        # playing and the queue come first; history leaves out anything in
+        # them, and the older songs on the spare track leave out all of these.
+        seen_ids, seen_keys = set(), set()
+
+        def fresh(t):
+            k = _song_key(t)
+            if t["id"] in seen_ids or k in seen_keys:
+                return False
+            seen_ids.add(t["id"])
+            seen_keys.add(k)
+            return True
+
+        if current:
+            fresh(current)
+        queue = []
         for t in raw["queue"]:
-            if t["id"] in qseen:
-                continue
-            qseen.add(t["id"])
-            queue.append(t)
             if len(queue) >= QUEUE_STATIONS:
                 break
+            if fresh(t):
+                queue.append(t)
+        history = []
+        for t in raw["history"]:
+            if len(history) >= HISTORY_STATIONS:
+                break
+            if fresh(t):
+                history.append(t)
 
         # oldest -> newest, then now playing, then what's coming
-        window, wseen = [], set()
-        for t in list(reversed(history)) + ([current] if current else []) + queue:
-            if t["id"] not in wseen:
-                wseen.add(t["id"])
-                window.append(t)
+        window = list(reversed(history)) + ([current] if current else []) + queue
 
         # older songs for the bare track: plays from before the window, then
         # long-standing favourites
-        archive, aseen = [], set(wseen)
+        archive = []
         for t in list(raw["history"]) + list(raw.get("older", [])):
-            if t["id"] not in aseen and len(archive) < ARCHIVE_MAX:
-                aseen.add(t["id"])
+            if len(archive) >= ARCHIVE_MAX:
+                break
+            if fresh(t):
                 archive.append(t)
 
         self._known = {t["id"]: t for t in list(archive) + window}

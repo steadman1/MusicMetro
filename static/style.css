@@ -226,9 +226,23 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .np-artist, .np-album { --fl: 9px; --fr: 9px; }
 .np-next-title, .np-next-artist { --fl: 9px; --fr: 0px; padding-right: 12px; }
 .hc-title, .hc-artist { --fl: 9px; --fr: 14px; padding-top: 0.12em; padding-bottom: 0.26em; margin-top: -0.12em; margin-bottom: -0.26em; }
+/* the fade at each edge: 28px wide, and only on a side where the text is cut
+   off. It moves with the slide (mqFade runs alongside mqSlide): at rest at
+   the start there's no fade on the left, at rest at the end none on the
+   right, so the text never looks dimmed where it's whole. */
+@property --mq-l { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --mq-r { syntax: "<length>"; inherits: false; initial-value: 28px; }
 .sliding {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - max(var(--fr), 12px)), transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - max(var(--fr), 12px)), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--mq-l), #000 calc(100% - var(--mq-r)), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 var(--mq-l), #000 calc(100% - var(--mq-r)), transparent 100%);
+  animation: mqFade var(--mq-dur, 8s) ease-in-out infinite;
+}
+@keyframes mqFade {
+  0%, 18% { --mq-l: 0px; --mq-r: 28px; }
+  24%, 44% { --mq-l: 28px; --mq-r: 28px; }
+  50%, 68% { --mq-l: 28px; --mq-r: 0px; }
+  74%, 94% { --mq-l: 28px; --mq-r: 28px; }
+  100% { --mq-l: 0px; --mq-r: 28px; }
 }
 .mq { display: inline-block; white-space: nowrap; }
 .mq.slide { animation: mqSlide var(--mq-dur, 8s) ease-in-out infinite; }

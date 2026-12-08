@@ -88,7 +88,7 @@
   let lastFrame = 0;
   let userView = false;     // the user has zoomed or moved the map: stop auto-fitting
   let dragged = false;      // the last pointer press moved the map (so it isn't a click)
-  let arrivedUntil = 0;     // performance.now() until which the card says "Arrived"
+  let arrivedUntil = 0;     // performance.now() until which the card says "Departed"
   let following = false;    // the camera stays on the train car (zooming allowed; moving the map stops it)
   let carPoint = null;      // where the car is, in map px
 
@@ -205,7 +205,7 @@
       const d = shown - rawElapsed();
       if (Math.abs(d) < 2500) { drift = d; driftAt = received; }
     }
-    // the train reached the next station: "Arrived" for 10 seconds
+    // the train left for the next song: "Departed" for 10 seconds
     if (nowId && prevId && nowId !== prevId) arrivedUntil = received + 10000;
     if (!data.layout.unchanged) {
       if (layout && data.layout.network !== layout.network) startOver();
@@ -1047,17 +1047,19 @@
   function fitMarquee(box) {
     const span = box.querySelector(".mq");
     span.classList.remove("slide");
+    box.classList.remove("sliding");   // both restart together, so the fade keeps time with the slide
     const cs = getComputedStyle(box);
     const room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const over = span.offsetWidth - room;
-    box.classList.toggle("sliding", over > 1);
     if (over <= 1) return;
     const travel = over / 60;                       // seconds, at 60px a second
     const dur = Math.max(5, (2 * travel) / 0.64);   // the slides take 64% of a cycle
     span.style.setProperty("--mq-shift", `${-over}px`);
     span.style.setProperty("--mq-dur", `${dur.toFixed(2)}s`);
+    box.style.setProperty("--mq-dur", `${dur.toFixed(2)}s`);
     void span.offsetWidth;                          // restart from the beginning
     span.classList.add("slide");
+    box.classList.add("sliding");
   }
 
   // A signal light in the station the train is heading for: a dot in the
@@ -1368,7 +1370,7 @@
     }
     const arrived = performance.now() < arrivedUntil;
     // the next train's departure; nothing to show with nothing queued
-    const text = arrived ? "Arrived" : t && queued ? `Dep ${fmt(left)}` : "";
+    const text = arrived ? "Departed" : t && queued ? `Dep ${fmt(left)}` : "";
     if (els.arr.textContent !== text) els.arr.textContent = text;
     els.arr.hidden = !text;   // no countdown, no cell
     els.arr.classList.toggle("blink", arrived || (!!t && queued && left <= 5000));

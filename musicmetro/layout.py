@@ -723,6 +723,14 @@ class Planner:
         visited, bridges = set(), set()
         ids = [t["id"] for t in window]
         now_at = ids.index(now_id) if now_id in ids else len(ids)
+        # an older song from the spare track that's now queued: its line there
+        # goes; it's laid on in the queue like any new song
+        for tid in ids[now_at + 1:]:
+            key = next((k for k, t in self.past.items() if t == tid), None)
+            if key is not None:
+                del self.past[key]
+                if key in self.edges and self.edges[key].song is None:
+                    self._remove_edge(key)
         for i, t in enumerate(window):
             tid, s = t["id"], slot_of[t["id"]]
             if tid in self.gone_by:
@@ -733,8 +741,14 @@ class Planner:
                 continue
             if tid in self.route:
                 a, b = self.route[tid]
-                ok = v is None or a == v or tid in self.jumped
-                if not ok:
+                # your history and the song playing never move: if the trail
+                # before them has shifted, it just has a gap. The queue is laid
+                # on from the song playing, end to end, so the train's path ahead
+                # is continuous.
+                ok = v is None or a == v or tid in self.jumped or i <= now_at
+                if not ok and i > now_at:
+                    pass   # the queue: re-laid end to end (no riding bare track between songs)
+                elif not ok:
                     # the trail reached this song along bare track (a detour, or a
                     # song that dropped out from between two others): that track
                     # stays, so the rest needn't move. A song further on that
@@ -758,8 +772,13 @@ class Planner:
                     v, heading = b, _dir(a, b)
                     last_line = self.edges[_key(a, b)].slot
                     continue
-                self.edges[_key(a, b)].song = None
+                old = self.edges[_key(a, b)]
+                old.song = None
                 del self.route[tid]
+                if old.base and self._queued_before is not None and tid not in self._queued_before:
+                    # queued from somewhere else on the map: that line goes,
+                    # and the song joins the queue
+                    self._remove_edge(_key(a, b))
             found = None
             if tid in self.passing and v is not None:
                 # not from the queue: a line of its own, to another station
