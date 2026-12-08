@@ -109,7 +109,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 
 .line { fill: none; stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; }
 /* a dashed link from the end of the queue to a queued song's own line: a grey flight path */
-.link { fill: none; stroke: #404040; stroke-dasharray: 18 32; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: opacity 0.6s ease, stroke 0.25s ease; }
+.link { fill: none; stroke: #000; stroke-opacity: 0.5; stroke-dasharray: 18 32; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: opacity 0.6s ease, stroke 0.25s ease; }
 .link.fresh, .link.gone { opacity: 0; }
 .plane { pointer-events: none; fill: #000; }
 /* the plane resting on a flight path; it hides while it's in the air */
@@ -136,7 +136,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
 /* hover focus: everything but the hovered station, edge or song goes grey */
 #map.focus .line:not(.lit):not(.kin) { stroke: #dcdcdc; }
-#map.focus .link { stroke: #dcdcdc; }
+#map.focus .link { stroke: #dcdcdc; stroke-opacity: 1; }
 #map.focus .line.kin { stroke-opacity: 0.35; }              /* the hovered line's colour, dimmed */
 #map.focus .station:not(.lit):not(.kin) .shape { stroke: #c8c8c8; }
 #map.focus .station.kin .shape { stroke-opacity: 0.35; }
