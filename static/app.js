@@ -1195,7 +1195,35 @@
   // A signal light in the station the train is heading for: a dot in the
   // colour of the line coming in, blinking, centred where that line meets the
   // station (on its own lane, which in a capsule isn't the capsule's middle).
-  const SIGNAL = { r: 12 };
+  const SIGNAL = { r: 12, gap: 3 };
+
+  // Where the light sits: in a round station, its middle; in a capsule or a
+  // square one, on the incoming line, as near the side it comes in from as it
+  // fits (the line's path runs on to its lane's slot in the middle, so walk
+  // back along it from there).
+  function signalSpot(ln) {
+    const st = layout.stations.find((t) => Math.hypot(t.center[0] - ln.to[0], t.center[1] - ln.to[1]) < 1);
+    if (!st || st.tag !== "rect") return ln.end;
+    const a = st.attrs, half = layout.stationStroke / 2;
+    const cx = a.x + a.width / 2, cy = a.y + a.height / 2;
+    const hw = a.width / 2 - half, hh = a.height / 2 - half, rr = Math.max(0, (a.rx || 0) - half);
+    // signed distance from the station's inside edge (negative inside)
+    const sd = (x, y) => {
+      const qx = Math.abs(x - cx) - (hw - rr), qy = Math.abs(y - cy) - (hh - rr);
+      return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr;
+    };
+    const fit = -(SIGNAL.r + SIGNAL.gap);
+    const path = measure(ln.d);
+    const len = path.getTotalLength();
+    let p = path.getPointAtLength(len);
+    if (sd(p.x, p.y) > fit) return ln.end;
+    for (let t = len - 1; t >= 0; t -= 1) {
+      const q = path.getPointAtLength(t);
+      if (sd(q.x, q.y) > fit) break;
+      p = q;
+    }
+    return [p.x, p.y];
+  }
   function updatePulse() {
     if (!view || !snap) return;
     const nowSong = snap.now && byTrack[snap.now.track];
@@ -1204,7 +1232,8 @@
       if (view.signal) { const old = view.signal; view.signal = null; fadeOut(old, () => old.remove()); }
       return;
     }
-    const cx = ln.end[0].toFixed(2), cy = ln.end[1].toFixed(2);
+    const spot = signalSpot(ln);
+    const cx = spot[0].toFixed(2), cy = spot[1].toFixed(2);
     const colour = lineColor(ln.slot);
     if (view.signal && view.signal.isConnected) {
       view.signal.classList.remove("gone");
