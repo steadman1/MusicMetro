@@ -705,11 +705,18 @@
   // Lines are easier to hover than they look: their hover area reaches past
   // each side by at least HIT_PAD screen px (or HIT_PAD map px, zoomed in).
   const HIT_PAD = 8;
-  let hitWidth = 0;
+  const GRAB_PAD = 8;
+  let hitWidth = 0, grabWidth = 0;
   function updateHitWidth() {
     if (!layout || !cam) return;
     const r = els.map.getBoundingClientRect();
     const mapPerPx = r.width ? cam[2] / r.width : 1;
+    // the car's grab area reaches GRAB_PAD screen px past its outline, at any zoom
+    const g = 2 * GRAB_PAD * mapPerPx;
+    if (Math.abs(g - grabWidth) > 0.05 * grabWidth) {
+      grabWidth = g;
+      els.map.style.setProperty("--grab", `${g.toFixed(2)}px`);
+    }
     const w = layout.stroke + 2 * HIT_PAD * Math.max(1, mapPerPx);
     if (Math.abs(w - hitWidth) < 0.5) return;
     hitWidth = w;
@@ -1586,10 +1593,14 @@
     const dt = Math.min(100, now - (carTickAt || now));
     carTickAt = now;
     car.g.style.setProperty("--k", textOn(pose.color));   // black on light lines, white on dark ones
-    // drawn just above its own line, so lines drawn over that one cover it too
-    if (car.g.previousSibling !== pose.path && pose.path.parentNode) {
+    // drawn just above its own line, so lines drawn over that one cover it
+    // too; off the tracks, over everything
+    if (!pose.path) {
+      if (car.g.nextSibling !== scene.carGrab) scene.root.insertBefore(car.g, scene.carGrab);
+    } else if (car.g.previousSibling !== pose.path && pose.path.parentNode) {
       pose.path.parentNode.insertBefore(car.g, pose.path.nextSibling);
     }
+    car.g.classList.toggle("floating", !pose.path);
     const easing = (carDrag && carDrag.moved) || carPark || now < carEaseUntil;
     if (easing && carDrawn && carDrawn.length === pose.pts.length) {
       const k = 1 - Math.exp(-dt / (carDrag ? 60 : 90));
@@ -1615,7 +1626,7 @@
     const car = view.car;
     if (carPark && now > carPark.until) releasePark();   // the song never started
     const held = carDrag && carDrag.moved ? carDrag : carPark;
-    if (held && held.ed.path.isConnected) {
+    if (held && (!held.ed || held.ed.path.isConnected)) {
       showCar(car, heldPose(held, now), now);
       return;
     }
@@ -1667,7 +1678,8 @@
   // beginning, then pulls out as usual. Let go on its own line (or if the song
   // can't be played) and it glides back to where it belongs. A tap on the car
   // follows it.
-  const GRAB_REACH_PX = 40;   // how near a line the pointer comes for the car to hop onto it
+  const SNAP_ON_PX = 22;    // how near a line (on screen) the car comes before it snaps onto it
+  const SNAP_OFF_PX = 46;   // and how far from it before it comes off again
   const PARK_MS = 650;        // the glide to the start of the line it was dropped on
   let carDrag = null;   // {pid, x0, y0, moved, ed, s, dx, dy, wasFollowing}
   let carPark = null;   // {tid, ed, from, t0, until, wasFollowing}: dropped, waiting for the song to start
@@ -1706,6 +1718,10 @@
   }
 
   function heldPose(h, now) {
+    if (!h.ed) {
+      // off the tracks: under the hand, straight, still facing the way it last ran
+      return { pts: straightCar(h.fx, h.fy, h.angle), point: { x: h.fx, y: h.fy }, path: null, color: "#ffffff" };
+    }
     const tr = edgeTrack(h.ed);
     let s = h.s;
     if (h === carPark) {
@@ -1716,6 +1732,25 @@
     const at = h.ed.path.getPointAtLength(Math.max(0, Math.min(tr.len, s)));
     return { pts: carOutline(h.ed.path, tr.len, s, tr.way), point: { x: at.x, y: at.y },
              path: h.ed.path, color: lineColor(h.ed.ln.slot) };
+  }
+
+  // The car's outline laid straight, its middle at (x, y), its nose toward `angle`.
+  function straightCar(x, y, angle) {
+    const shape = carUnits();
+    const H = layout.stroke - 2 * CAR_INSET;
+    const L = shape.length * H;
+    const ux = Math.cos(angle), uy = Math.sin(angle);
+    return shape.pts.map(([px, py]) => {
+      const along = px * H - L / 2, across = py * H;
+      return [x + ux * along - uy * across, y + uy * along + ux * across];
+    });
+  }
+
+  // which way the car points at s on a path, running `way`
+  function headingAt(path, len, s, way) {
+    const a = path.getPointAtLength(Math.max(0, Math.min(len, s - way)));
+    const b = path.getPointAtLength(Math.max(0, Math.min(len, s + way)));
+    return Math.atan2(b.y - a.y, b.x - a.x);
   }
 
   // the song lines the car can be dragged onto
@@ -1733,7 +1768,9 @@
     const [mx, my] = toMap(e.clientX, e.clientY);
     // held where it was grabbed, not by its middle
     carDrag = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, ed, s: car.s,
-                dx: car.point.x - mx, dy: car.point.y - my, wasFollowing: following };
+                dx: car.point.x - mx, dy: car.point.y - my, fx: car.point.x, fy: car.point.y,
+                angle: headingAt(car.leg.path, car.leg.path.getTotalLength(), car.s, car.way),
+                wasFollowing: following };
     try { scene.carGrab.setPointerCapture(e.pointerId); } catch (_) { /* gone */ }
   }
 
@@ -1751,22 +1788,36 @@
       focusEdge(d.ed.ln.key);
     }
     const [mx, my] = toMap(e.clientX, e.clientY);
-    const x = mx + d.dx, y = my + d.dy;
+    const x = mx + d.dx, y = my + d.dy;   // where the car's middle is, held where it was grabbed
     const r = els.map.getBoundingClientRect();
-    const reach = GRAB_REACH_PX * (r.width ? cam[2] / r.width : 1);
-    // stay on this line unless another comes clearly nearer, within reach
-    const here = nearestOn(d.ed, x, y);
-    let to = d.ed, at = here;
+    const px = r.width ? cam[2] / r.width : 1;
+    // On a line, it stays on it until the hand moves well away; it snaps onto
+    // a line only once the hand is close to it (and clearly closer than to the
+    // line it's on). Near no line, it hangs under the hand.
+    let to = null, at = null;
+    if (d.ed) {
+      const n = nearestOn(d.ed, x, y);
+      if (n.d < SNAP_OFF_PX * px) { to = d.ed; at = n; }
+    }
     for (const ed of songEdges()) {
       if (ed === d.ed) continue;
       const n = nearestOn(ed, x, y);
-      if (n.d < reach && n.d < at.d * 0.75) { to = ed; at = n; }
+      if (n.d < SNAP_ON_PX * px && (!at || n.d < at.d * 0.75)) { to = ed; at = n; }
     }
     if (to !== d.ed) {
       d.ed = to;
-      focusEdge(to.ln.key);
+      if (to) focusEdge(to.ln.key);
+      else setFocus(null);
     }
-    d.s = clampS(edgeTrack(d.ed), at.s);
+    if (!to) {
+      d.fx = x;
+      d.fy = y;
+      hideTip();
+      return;
+    }
+    const tr = edgeTrack(to);
+    d.s = clampS(tr, at.s);
+    d.angle = headingAt(to.path, tr.len, d.s, tr.way);   // floating off again, it keeps this heading
     // the song it would start, beside the pointer
     const tid = d.ed.ln.track;
     if (tid && snap.now && tid !== snap.now.track) {
@@ -1788,7 +1839,7 @@
     const now = performance.now();
     carEaseUntil = now + 900;
     if (!d.moved) { if (commit) setFollow(true); return; }   // a tap on the car follows it
-    const tid = d.ed.ln.track;
+    const tid = d.ed && d.ed.ln.track;
     if (!commit || !tid || !snap.now || tid === snap.now.track) {
       if (d.wasFollowing) setFollow(true);
       return;   // back to where it belongs

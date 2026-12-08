@@ -169,14 +169,17 @@ body.side-open .side { transform: none; }
 @keyframes fadeIn { from { opacity: 0; } }
 .car { pointer-events: none; transition: opacity 0.4s; }
 /* grabbing the car: its outline, wider, over everything on the map */
+/* (the open hand over it; a closed one while it's held) */
 .car-grab {
-  fill: transparent; stroke: transparent; stroke-width: 16px; stroke-linejoin: round;
-  vector-effect: non-scaling-stroke; pointer-events: all; cursor: grab; touch-action: none;
+  fill: transparent; stroke: transparent; stroke-width: var(--grab, 16px); stroke-linejoin: round;
+  pointer-events: all; cursor: -webkit-grab; cursor: grab; touch-action: none;
 }
-.car-dragging, .car-dragging .car-grab, .car-dragging .line-hit { cursor: grabbing; }
+.car-dragging, .car-dragging .car-grab, .car-dragging .line-hit { cursor: -webkit-grabbing; cursor: grabbing; }
 /* picked up: the car darkens a little */
 .car .car-body { transition: fill-opacity 0.25s ease; }
 .car.lifted .car-body { fill-opacity: 0.28; }
+/* off the tracks under the hand: solid enough to see on the bare map */
+.car.floating .car-body { fill-opacity: 0.5; }
 /* the car: the same shape twice, in the colour text takes on its line (black
    on light lines, white on dark ones): at 10%, and at 60% as an overlay */
 .car-body { fill: var(--k, #000); fill-opacity: 0.1; }
