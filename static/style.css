@@ -214,13 +214,13 @@ button, input, select, textarea, svg text { font-family: var(--font); }
    Each box reaches out to the card's edge (or the rule beside it): --fl and
    --fr are how far, so text at rest sits where it always did, and while it
    slides it fades away at the edges. */
-.np-title, .np-artist, .np-next-title, .np-next-artist, .hc-title, .hc-artist {
+.np-title, .np-artist, .np-album, .np-next-title, .np-next-artist, .hc-title, .hc-artist {
   position: relative;
   margin-left: calc(-1 * var(--fl)); margin-right: calc(-1 * var(--fr));
   padding-left: var(--fl); padding-right: var(--fr);
 }
-.np-title { --fl: 14px; --fr: 14px; text-indent: -2.5px; }   /* -2.5px: a capital's own side bearing */
-.np-artist { --fl: 9px; --fr: 18px; }
+.np-title { --fl: 9px; --fr: 9px; text-indent: -1.5px; }   /* -1.5px: a capital's own side bearing */
+.np-artist, .np-album { --fl: 9px; --fr: 9px; }
 .np-next-title, .np-next-artist { --fl: 9px; --fr: 0px; padding-right: 12px; }
 .hc-title, .hc-artist { --fl: 9px; --fr: 14px; padding-top: 0.12em; padding-bottom: 0.26em; margin-top: -0.12em; margin-bottom: -0.26em; }
 .sliding {
@@ -271,21 +271,27 @@ button, input, select, textarea, svg text { font-family: var(--font); }
    between the title and the circle, and from the circle down to the next
    rule. The odd numbers below allow for where the font sits in its line. */
 .np-main {
-  --pad: 14px;
-  height: 132.2px; padding: 8.2px var(--pad) 0; min-width: 0; border-top: 2px solid #000;   /* the rule under the bar */
+  /* 13px from the rule to the title's capitals, 17px from its baseline to the
+     circle, 13.5px under the circle; 9px in from the side. (The odd numbers
+     allow for where the font sits in its line box.) */
+  height: 132px; padding: 6.4px 9px 0; min-width: 0; border-top: 2px solid #000;   /* the rule under the bar */
 }
 .np-title {
-  display: block; font: 700 44px/44px var(--font); letter-spacing: 0;
+  display: block; font: 700 50px/50px var(--font); letter-spacing: 0;
   white-space: nowrap; overflow: hidden; color: inherit; text-decoration: none;
 }
 /* text that clips (overflow: hidden for the ellipsis) gets room above and
    below its tight line box for accents and descenders (g, j, p, q, y);
    the matching negative margin keeps the mockup's layout unchanged */
-.np-title, .np-artist, .np-next-title, .np-next-artist {
+.np-title, .np-artist, .np-album, .np-next-title, .np-next-artist {
   padding-top: 0.12em; padding-bottom: 0.26em; margin-top: -0.12em; margin-bottom: -0.26em;
 }
-.np-sub { display: flex; align-items: center; gap: calc(var(--pad) + 1px); margin: 8px 0 0; height: 56px; min-width: 0; }
-.np-artist { flex: 1 1 auto; min-width: 0; font: 700 28px/1 var(--font); white-space: nowrap; overflow: hidden; }   /* the queue's size */
+/* the circle runs from the top of the artist line's capitals to the album
+   line's baseline */
+.np-sub { display: flex; align-items: flex-start; gap: 9px; margin: 8px 0 0; min-width: 0; }
+.np-sub .badge { margin-top: 2.2px; }
+.np-lines { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }   /* a column: the lines' margins don't collapse */
+.np-artist, .np-album { display: block; font: 700 32px/27.5px var(--font); white-space: nowrap; overflow: hidden; }
 .badge {
   --c: #fbea55; --t: #000;
   /* a circle, stretching into a short capsule when its code is too wide to fit */
@@ -293,7 +299,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   padding: 0 10px; border-radius: 999px; white-space: nowrap;
   background: var(--c); color: var(--t); font: 700 28px/1 var(--font); letter-spacing: 0;
 }
-.np-sub .badge { min-width: 56px; height: 56px; }
+.np .badge { min-width: 50px; height: 50px; font-size: 25px; padding: 0 9px; }
 .np-next { display: flex; height: 78px; border-top: 2px solid #000; }
 .np-next > * { flex: none; }
 /* a divider on the left of every cell after the first: a hidden cell (no
@@ -304,18 +310,18 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   writing-mode: vertical-rl; display: flex; align-items: center; justify-content: center;
   width: 21px; font: 700 14px/1 var(--font); text-transform: uppercase; white-space: nowrap;
 }
-.np-vert-up { transform: rotate(180deg); }
+.np-vert-up { transform: rotate(180deg); width: 17px; font-size: 12px; }
 #np-arr { width: 22px; }
 /* last 5 seconds of a song, and 10 seconds after the next one starts: the
    words breathe in and out (the box stays put) */
 #np-arr.blink { animation: arrFade 1.8s ease-in-out infinite; }
 @keyframes arrFade { 50% { color: rgba(0, 0, 0, 0.12); } }
-.np-arrow { width: 79px; display: grid; place-items: center; }
-.np-arrow svg { width: 67px; height: 67px; fill: #000; display: block; }
-.np-next-song { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 11px; padding-left: 10px; }
-.np-next-text { flex: 1 1 auto; min-width: 0; }
+.np-arrow { width: 75px; display: grid; place-items: center; }
+.np-arrow svg { width: 64px; height: 64px; fill: #000; display: block; }
+.np-next-song { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding-left: 8.5px; }
+.np-next-text { flex: 1 1 auto; min-width: 0; margin-top: -1px; display: flex; flex-direction: column; }
 .np-next-title, .np-next-artist {
-  font: 700 28px/26px var(--font); white-space: nowrap; overflow: hidden;
+  font: 700 32px/27px var(--font); white-space: nowrap; overflow: hidden;
 }
 .np-later { display: flex; align-items: center; padding: 0 10px; }
 /* overlapping, the leftmost (soonest) on top. Each circle under another
@@ -325,7 +331,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .np-later .badge { position: relative; overflow: hidden; isolation: isolate; }
 .np-later .badge + .badge::before {
   content: ""; position: absolute; z-index: -1; top: 0; bottom: 0;
-  left: calc(12px - 56px); width: 56px; border-radius: 999px;
+  left: calc(12px - 50px); width: 50px; border-radius: 999px;
   box-shadow: 1px 0 3px rgba(0, 0, 0, 0.18);
 }
 .np-later .badge + .badge { margin-left: -12px; }

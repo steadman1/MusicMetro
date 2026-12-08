@@ -70,7 +70,7 @@
     np: $("np"), bar: $("np-bar"), elapsed: $("np-elapsed"), track: $("np-track"),
     hatch: $("np-hatch"), carEdge: $("np-car-edge"), car: $("np-car"), title: $("np-title"), badge: $("np-badge"), fit: $("fit-btn"),
     follow: $("follow-btn"), carHit: $("np-car-hit"), tipBackdrop: $("tip-backdrop"),
-    artist: $("np-artist"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
+    artist: $("np-artist"), album: $("np-album"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
     nextArtist: $("next-artist"), arr: $("np-arr"), later: $("np-later"),
   };
 
@@ -1032,7 +1032,7 @@
 
   // ---------- sliding text ----------
 
-  const marqueeBoxes = () => [els.title, els.artist, els.nextTitle, els.nextArtist];
+  const marqueeBoxes = () => [els.title, els.artist, els.album, els.nextTitle, els.nextArtist];
 
   function setMarquee(box, text, tid = "") {
     const span = box.querySelector(".mq");
@@ -1305,7 +1305,9 @@
     if (t) {
       setMarquee(els.title, t.name, t.id);
       badge(els.badge, t.id);
-      setMarquee(els.artist, byArtist(t) + (t.album ? `—${t.album}` : ""));
+      // artist, and "& album" under it
+      setMarquee(els.artist, t.artists.join(", "));
+      setMarquee(els.album, t.album ? `& ${t.album}` : "");
       const st = byTrack[t.id];
       els.bar.style.setProperty("--c", st ? lineColor(st.slot) : COLORS[0]);
     } else {
@@ -1314,7 +1316,8 @@
       els.badge.dataset.tid = "";
       els.badge.style.setProperty("--c", "#d0d0d0");
       const last = snap && snap.history.length ? snap.tracks[snap.history[0]] : null;
-      setMarquee(els.artist, last ? `Last stop: ${last.name} ${byArtist(last)}` : "Start playing on Spotify");
+      setMarquee(els.artist, last ? `Last stop: ${last.name}` : "Start playing on Spotify");
+      setMarquee(els.album, last ? last.artists.join(", ") : "");
     }
 
     const nextId = snap && snap.queue[0];
@@ -1322,7 +1325,7 @@
     if (next) {
       badge(els.nextBadge, nextId);
       setMarquee(els.nextTitle, next.name, nextId);
-      setMarquee(els.nextArtist, byArtist(next));
+      setMarquee(els.nextArtist, next.artists.join(", "));
     } else {
       els.nextBadge.textContent = "—";
       els.nextBadge.dataset.tid = "";
