@@ -44,14 +44,14 @@ from Point import Point  # noqa: E402
 from Renderer import EPS, Renderer, _cross  # noqa: E402
 from Vertex import Vertex, VertexType  # noqa: E402
 
-GRID_W, GRID_H = 44, 26
+GRID_W, GRID_H = 60, 36
 CELL_SIZE = 192         # MetroKit draws one grid cell as CELL_SIZE / 2 px
 MAGNETISM = 0.0         # edges are straight; nothing to pull toward
 MAX_ARTIST_SLOTS = 8
-MIN_GAP = 2             # Chebyshev distance between any two stations
-EDGE_MIN, EDGE_PREF, EDGE_MAX = 2, 3, 4   # edge lengths in cells
-EXPRESS_MAX = 9         # longest edge a song may lay to reach its artist's cluster
-CLUSTER_GAP = 9         # preferred distance between cluster centres
+MIN_GAP = 3             # Chebyshev distance between any two stations
+EDGE_MIN, EDGE_PREF, EDGE_MAX = 3, 4, 5   # edge lengths in cells
+EXPRESS_MAX = 12        # longest edge a song may lay to reach its artist's cluster
+CLUSTER_GAP = 13        # preferred distance between cluster centres
 MAX_DEGREE = 4          # most edges meeting at one station
 MAX_DEGREE_STUCK = 6    # ... when the trail can't go on otherwise
 MAX_DETOUR = 3          # bare edges the trail may ride to reach room for the next song
@@ -276,10 +276,10 @@ class Planner:
 
     def _pick_anchor(self, near: tuple | None) -> tuple | None:
         rng = self.rng
-        for clearance in (4, 3, 2):
+        for clearance in (6, 5, 4, MIN_GAP):
             best = None
             for _ in range(400):
-                c = (rng.randint(4, GRID_W - 5), rng.randint(3, GRID_H - 4))
+                c = (rng.randint(5, GRID_W - 6), rng.randint(4, GRID_H - 5))
                 if not self._free_cell(c):
                     continue
                 clear = min((_cheb(c, n) for n in self.nodes), default=99)
@@ -302,8 +302,9 @@ class Planner:
         """Lay up to `count` edges of a line from `start`, wandering a little."""
         rng, cur, d = self.rng, start, heading
         for _ in range(count):
-            options = [(d, 3), (d, 4), (d, 2), (_rot(d, 1), 3), (_rot(d, -1), 3), (_rot(d, 1), 4), (_rot(d, -1), 4)]
-            options.sort(key=lambda o: rng.random() * (1.0 if o[0] == d else 2.4) * (1.6 if o[1] == 2 else 1.0))
+            options = [(d, EDGE_PREF), (d, EDGE_MAX), (d, EDGE_MIN), (_rot(d, 1), EDGE_PREF), (_rot(d, -1), EDGE_PREF),
+                       (_rot(d, 1), EDGE_MAX), (_rot(d, -1), EDGE_MAX)]
+            options.sort(key=lambda o: rng.random() * (1.0 if o[0] == d else 2.4) * (1.6 if o[1] == EDGE_MIN else 1.0))
             for nd, length in options:
                 t = (cur[0] + nd[0] * length, cur[1] + nd[1] * length)
                 if self._can_edge(cur, t):
@@ -392,7 +393,7 @@ class Planner:
             d = _dir(v, w)
             score = -1.5 + 0.4 * _turn(heading, d)
             score += 8.0 if _turn(heading, d) == 4 else 0.0
-            score += 0.4 * max(0, home_dist(w) - 3)
+            score += 0.4 * max(0, home_dist(w) - EDGE_PREF)
             score += 0.8 if not [k for k in self._open_edges(w, slot) if k != key] else 0.0
             score += 2.0 if w in visited else 0.0
             score += rng.random() * 0.5
@@ -412,11 +413,11 @@ class Planner:
                 if far > EDGE_MAX:
                     score += 1.0 * home_dist(t) + 0.1 * abs(length - EDGE_PREF)
                 else:
-                    score += 0.4 * max(0, home_dist(t) - 3) + 0.4 * abs(length - EDGE_PREF)
+                    score += 0.4 * max(0, home_dist(t) - EDGE_PREF) + 0.4 * abs(length - EDGE_PREF)
                 if t in self.nodes:
                     score += -1.0 if self._open_edges(t, slot) else 0.5
                     score += 2.0 if t in visited else 0.0
-                score += 0.4 * sum(1 for n in self.nodes if n != t and _cheb(n, t) <= 2)
+                score += 0.4 * sum(1 for n in self.nodes if n != t and _cheb(n, t) <= MIN_GAP)
                 margin = min(t[0], t[1], GRID_W - 1 - t[0], GRID_H - 1 - t[1])
                 score += max(0, 3 - margin) * 1.0
                 score += rng.random() * 0.5
