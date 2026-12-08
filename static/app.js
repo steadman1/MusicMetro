@@ -752,35 +752,29 @@
     span.classList.add("slide");
   }
 
-  // A signal light in the station the train is heading for: a small dot in
-  // the accent colour, blinking, on the side of the station its line comes in.
-  const SIGNAL = { r: 7, inset: 2.5 };
+  // A signal light in the station the train is heading for: a dot in the
+  // colour of the line coming in, blinking, centred where that line meets the
+  // station (on its own lane, which in a capsule isn't the capsule's middle).
+  const SIGNAL = { r: 12 };
   function updatePulse() {
     if (!view || !snap) return;
     const nowSong = snap.now && byTrack[snap.now.track];
     const ln = nowSong && layout.lines[nowSong.line];
-    const leg = nowSong && view.legs[nowSong.line];
-    if (!ln || !ln.to || !leg) {
+    if (!ln || !ln.end) {
       if (view.signal) { const old = view.signal; view.signal = null; fadeOut(old, () => old.remove()); }
       return;
     }
-    // which way the line comes in: a point a little way back along it
-    const r = measure(ln.draw);
-    const len = r.getTotalLength();
-    const back = leg.fB >= leg.fA ? -1 : 1;
-    const p = r.getPointAtLength(Math.max(0, Math.min(len, len * leg.fB + back * 40)));
-    let dx = p.x - ln.to[0], dy = p.y - ln.to[1];
-    const n = Math.hypot(dx, dy) || 1;
-    dx /= n; dy /= n;
-    const off = layout.stationRadius - layout.stationStroke / 2 - SIGNAL.r - SIGNAL.inset;
-    const cx = (ln.to[0] + dx * off).toFixed(2), cy = (ln.to[1] + dy * off).toFixed(2);
+    const cx = ln.end[0].toFixed(2), cy = ln.end[1].toFixed(2);
+    const colour = lineColor(ln.slot);
     if (view.signal && view.signal.isConnected) {
       view.signal.classList.remove("gone");
       tweenAttr(view.signal, "cx", cx);
       tweenAttr(view.signal, "cy", cy);
+      view.signal.style.setProperty("--c", colour);
       return;
     }
     view.signal = el("circle", { class: "signal", cx, cy, r: SIGNAL.r }, view.gSignal);
+    view.signal.style.setProperty("--c", colour);
     fadeIn(view.signal);
   }
 
