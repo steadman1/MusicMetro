@@ -73,6 +73,9 @@ class SpotifySource:
                     t = normalize_item(entry.get("track"))
                     if t:
                         t["played_at"] = _played_at(entry.get("played_at"))
+                        ctx = entry.get("context") or {}
+                        if ctx.get("type") in ("playlist", "album"):
+                            t["context"] = ctx.get("uri")   # what it was played from
                         items.append(t)
                 items.sort(key=lambda t: -t["played_at"])
                 self._recent = (items, now)
@@ -102,6 +105,8 @@ class Listening:
         self.planners = {"spotify": Planner(), "demo": Planner()}
         self._lock = threading.Lock()
         self._regen: dict = {}   # mode -> (track id, deadline): a new map once that song is playing
+        self._known: dict = {}   # track id -> track, for every song the page can see (to play it)
+        self._upcoming: list = []   # the queue's URIs, to follow a song played on its own
 
     def enqueue(self, uri: str, demo: bool) -> None:
         """Add a song to the end of your queue. Raises PlaybackError."""
@@ -122,7 +127,9 @@ class Listening:
                 if not self.demo.play(track_id):
                     raise PlaybackError("demo", "That song isn't in the demo's playlist.")
         else:
-            self.client.play(uri)
+            known = self._known.get(track_id) or {}
+            contexts = [known.get("context"), known.get("album_uri")]
+            self.client.play(uri, contexts=contexts, then=self._upcoming)
             with self._lock:
                 self.spotify.forget()
         with self._lock:
@@ -189,6 +196,8 @@ class Listening:
                 aseen.add(t["id"])
                 archive.append(t)
 
+        self._known = {t["id"]: t for t in list(archive) + window}
+        self._upcoming = [t.get("uri") for t in queue]
         layout = self.planners[mode].update(window, archive, now_id=cur_id,
                                             queue_ids=[t["id"] for t in queue])
 

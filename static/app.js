@@ -763,8 +763,13 @@
     }
     fitBox = camTarget.slice();
     fitTarget = fitView(fitBox);
-    if (userView) camTarget = cam.slice();
-    else camTarget = fitTarget.slice();
+    // only the first map places the camera; after that a redrawn map leaves
+    // the view where it is (Fit map, a double-click or Follow move it)
+    if (cam) {
+      camTarget = following ? camTarget : cam.slice();
+      return;
+    }
+    camTarget = fitTarget.slice();
     if (!cam) {
       cam = camTarget.slice();
       els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
@@ -823,7 +828,7 @@
     cam = box.slice();
     camTarget = box.slice();
     els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
-    if (!userView) { userView = true; els.fit.hidden = false; }
+    if (!userView) userView = true;
   }
 
   // Zoom by `factor` (> 1 zooms in) keeping the map point under (clientX, clientY)
@@ -870,7 +875,6 @@
     els.follow.textContent = on ? "Following" : "Follow";
     if (!on || !cam) return;
     userView = true;
-    els.fit.hidden = false;
     let [, , w, h] = cam;
     if (w > FOLLOW_W) { h *= FOLLOW_W / w; w = FOLLOW_W; }
     const c = carPoint || { x: cam[0] + cam[2] / 2, y: cam[1] + cam[3] / 2 };
@@ -884,7 +888,6 @@
   function resetView() {
     setFollow(false);
     userView = false;
-    els.fit.hidden = true;
     if (fitBox) camTarget = fitTarget = fitView(fitBox);
   }
 
@@ -1305,13 +1308,13 @@
     const p = t ? Math.max(0, Math.min(1, progressNow())) : 0;
     els.elapsed.textContent = fmt(e);
     // sub-pixel moves on the compositor, so the car glides instead of stepping
-    const x = (els.track.clientWidth - 38 * barScale) * p;   // the car is 38px long (at bar scale 1)
+    const x = (els.track.clientWidth - 54 * barScale) * p;   // the car is 54px long (at bar scale 1)
     const tf = `translate3d(${x.toFixed(2)}px, 0, 0)`;
     els.car.style.transform = tf;
     els.carEdge.style.transform = tf;
     els.carHit.style.transform = tf;
     // the stripes stay put; only the part the car has passed is cut away
-    els.hatch.style.clipPath = `inset(0 0 0 ${(x + 33 * barScale).toFixed(2)}px)`;
+    els.hatch.style.clipPath = `inset(0 0 0 ${(x + 46 * barScale).toFixed(2)}px)`;
 
     const left = dur - e;
     const queued = !!(snap && snap.queue && snap.queue.length);

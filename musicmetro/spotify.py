@@ -147,9 +147,21 @@ class SpotifyClient:
 
     # ---------- API ----------
 
-    def play(self, uri: str) -> None:
-        """Start playing a track or episode now."""
-        self._control("PUT", "/me/player/play", body={"uris": [uri]})
+    def play(self, uri: str, contexts: list = (), then: list = ()) -> None:
+        """Start playing a track or episode now, inside something Spotify can
+        carry on from, so a queue follows it: the first of `contexts` (playlist
+        or album URIs containing it) that works, starting at the song; failing
+        those, the song and then the URIs in `then`."""
+        for ctx in contexts:
+            if not ctx:
+                continue
+            try:
+                self._control("PUT", "/me/player/play", body={"context_uri": ctx, "offset": {"uri": uri}})
+                return
+            except PlaybackError as exc:
+                if exc.reason in ("premium", "scope", "no_device"):
+                    raise   # no use trying another context
+        self._control("PUT", "/me/player/play", body={"uris": [uri] + [u for u in then if u and u != uri][:50]})
 
     def add_to_queue(self, uri: str) -> None:
         """Put a track or episode at the end of your queue."""
@@ -227,6 +239,7 @@ def normalize_item(item: dict | None) -> dict | None:
     if not item:
         return None
     kind = item.get("type", "track")
+    album_uri = None
     if kind == "episode":
         show = item.get("show") or {}
         artists = [show.get("name") or "Podcast"]
@@ -235,6 +248,7 @@ def normalize_item(item: dict | None) -> dict | None:
     else:
         artists = [a.get("name") for a in item.get("artists") or [] if a.get("name")] or ["Unknown artist"]
         album = (item.get("album") or {}).get("name", "")
+        album_uri = (item.get("album") or {}).get("uri")
         images = (item.get("album") or {}).get("images") or []
     image = None
     if images:
@@ -252,5 +266,6 @@ def normalize_item(item: dict | None) -> dict | None:
         "duration_ms": item.get("duration_ms") or 0,
         "uri": item.get("uri"),
         "url": (item.get("external_urls") or {}).get("spotify"),
+        "album_uri": album_uri if kind != "episode" else None,
         "kind": kind,
     }
