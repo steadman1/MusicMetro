@@ -298,7 +298,10 @@ body.side-open .side { transform: none; }
 .np-time { font: 700 calc(12px * var(--bs))/1 var(--font); }
 .np-elapsed { color: #fff; width: calc(30px * var(--bs)); flex: none; position: relative; margin-right: calc(8px * var(--bs)); }
 /* the song's length, at the bar's right end, in the song's colour */
-.np-length { color: var(--c); flex: none; padding: 0 calc(5px * var(--bs)) 0 calc(8px * var(--bs)); }
+.np-length {
+  color: var(--c); background: #fff; flex: none; align-self: stretch; display: flex; align-items: center;
+  padding: 0 calc(5px * var(--bs)) 0 calc(8px * var(--bs));
+}
 .np-length:empty { display: none; }
 /* next to the time while Spotify is paused */
 .np-paused { color: #fff; flex: none; margin-right: calc(10px * var(--bs)); text-transform: uppercase; letter-spacing: 0.08em; font-size: calc(10px * var(--bs)); }

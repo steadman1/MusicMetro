@@ -23,8 +23,15 @@
 
   // The part of the map the camera may show: the network and a margin. The
   // view never goes past its edges (when it's wider than that, it centres on it).
+  let boundsFor = null, boundsMemo = null;   // worked out once per map
   function mapBounds() {
     if (!layout || !layout.stations.length) return null;
+    if (boundsFor === layout) return boundsMemo;
+    boundsFor = layout;
+    boundsMemo = measureBounds();
+    return boundsMemo;
+  }
+  function measureBounds() {
     const xs = layout.stations.map((s) => s.center[0]);
     const ys = layout.stations.map((s) => s.center[1]);
     const x0 = Math.min(...xs) - ZOOM_MARGIN, y0 = Math.min(...ys) - ZOOM_MARGIN;
@@ -943,7 +950,13 @@
 
   // The map fills the window; the header and the card float over it. This is
   // the part left clear between them, in px from the map's top and bottom.
+  let clearMemo = null;   // cleared at the start of every frame, and on resize
   function clearArea() {
+    if (clearMemo) return clearMemo;
+    clearMemo = measureClearArea();
+    return clearMemo;
+  }
+  function measureClearArea() {
     const r = els.map.getBoundingClientRect();
     const top = Math.max(0, document.querySelector(".topbar").getBoundingClientRect().bottom - r.top);
     const bottom = Math.max(0, r.bottom - els.np.getBoundingClientRect().top);
@@ -1038,8 +1051,16 @@
     let [, , w, h] = cam;
     if (w > FOLLOW_W) { h *= FOLLOW_W / w; w = FOLLOW_W; }
     const c = carPoint || { x: cam[0] + cam[2] / 2, y: cam[1] + cam[3] / 2 };
-    camTarget = centreOn(c.x, c.y, w, h);   // frame() glides there
+    camTarget = centreOn(c.x, c.y, w, h);
+    // one smooth glide onto the (moving) car, longer for a longer way, then
+    // frame() follows it from right on top of it
+    const r = els.map.getBoundingClientRect();
+    const k = r.width ? r.width / cam[2] : 1;   // screen px per map px, now
+    const far = Math.hypot((camTarget[0] + w / 2 - cam[0] - cam[2] / 2) * k, (camTarget[1] + h / 2 - cam[1] - cam[3] / 2) * k)
+      + Math.abs(Math.log(cam[2] / w)) * 300;   // zooming counts as distance too
+    followIn = { t0: performance.now(), dur: Math.max(600, Math.min(1100, 450 + far * 0.6)), from: cam.slice() };
   }
+  let followIn = null;   // the glide onto the car as following starts
 
   els.follow.addEventListener("click", () => setFollow(true));
 
@@ -1199,6 +1220,7 @@
   els.map.addEventListener("pointercancel", endPointer);
   els.map.addEventListener("dblclick", resetView);
   window.addEventListener("resize", () => {
+    clearMemo = null;
     scaleCard();
     sizeQueue();
     moveTip();
@@ -2392,6 +2414,8 @@
   function frame(now) {
     const dt = Math.min(100, now - (lastFrame || now));
     lastFrame = now;
+    clearMemo = null;   // measured afresh this frame, before anything on the page moves
+    clearArea();
     stepTweens(now);
     if (snap) {
       tickCard();
@@ -2419,10 +2443,20 @@
       // (centred for the zoom the camera is at right now, in case that's still easing)
       const pos = kPos !== k && carPoint ? clampView(centreOn(carPoint.x, carPoint.y, cam[2], cam[3]), null) : camTarget;
       let moving = false;
-      for (let i = 0; i < 4; i++) {
-        const d = (i < 2 ? pos[i] : camTarget[i]) - cam[i];
-        if (Math.abs(d) > 0.05) moving = true;
-        cam[i] += d * (i < 2 ? kPos : k);
+      if (followIn && following) {
+        // gliding onto the car: eased from where the camera was to where the car is now
+        const f = Math.min(1, (now - followIn.t0) / followIn.dur);
+        const e = easeInOut(f);
+        for (let i = 0; i < 4; i++) cam[i] = followIn.from[i] + (camTarget[i] - followIn.from[i]) * e;
+        moving = true;
+        if (f >= 1) followIn = null;
+      } else {
+        followIn = null;
+        for (let i = 0; i < 4; i++) {
+          const d = (i < 2 ? pos[i] : camTarget[i]) - cam[i];
+          if (Math.abs(d) > 0.05) moving = true;
+          cam[i] += d * (i < 2 ? kPos : k);
+        }
       }
       if (moving || !els.map.dataset.cam) {
         els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
