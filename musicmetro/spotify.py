@@ -20,6 +20,7 @@ import requests
 AUTH_URL = "https://accounts.spotify.com/authorize"
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 API = "https://api.spotify.com/v1"
+PROFILE_TTL = 1800.0   # seconds before your name and picture are fetched again
 
 SCOPES = " ".join([
     "user-read-currently-playing",
@@ -49,6 +50,7 @@ class SpotifyClient:
         self._token = self._load()
         self._blocked_until = 0.0  # set when Spotify rate-limits us
         self.http = requests.Session()
+        self._profile = None   # (your name and picture, fetched at)
 
     # ---------- token storage ----------
 
@@ -79,7 +81,30 @@ class SpotifyClient:
     def logout(self) -> None:
         with self._lock:
             self._token = None
+            self._profile = None
             self._save()
+
+    def profile(self) -> dict | None:
+        """Your Spotify name and profile picture (kept PROFILE_TTL), or None.
+        The picture is the smallest one at least 64px wide, else the largest."""
+        if not self.authed:
+            return None
+        now = time.time()
+        if self._profile and now - self._profile[1] < PROFILE_TTL:
+            return self._profile[0]
+        try:
+            data = self.get("/me")
+        except SpotifyError:
+            data = None
+        if not data:
+            return self._profile[0] if self._profile else None   # the last we had, a while longer
+        images = sorted(data.get("images") or [], key=lambda i: i.get("width") or 0)
+        image = next((i.get("url") for i in images if (i.get("width") or 0) >= 64), None)
+        if not image and images:
+            image = images[-1].get("url")
+        me = {"name": data.get("display_name") or data.get("id") or "", "image": image}
+        self._profile = (me, now)
+        return me
 
     # ---------- OAuth ----------
 

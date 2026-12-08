@@ -202,6 +202,7 @@ def api_state():
     snap = listening.snapshot(force_demo=request.args.get("demo") == "1")
     snap["authed"] = client.authed
     snap["configured"] = bool(CLIENT_ID)
+    snap["me"] = client.profile() if snap["mode"] == "spotify" else None   # name and picture
     # the map only changes when stations do; skip it if the page already has it
     if request.args.get("have") == snap["layout"]["version"]:
         snap["layout"] = {"version": snap["layout"]["version"], "unchanged": True}

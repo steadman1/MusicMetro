@@ -48,6 +48,13 @@
   <main class="stage">
     <div class="map-wrap" id="map-wrap">
       <svg id="map" role="img" aria-label="Metro map of your listening: each song is a stretch of track. Scroll or pinch to zoom, drag (left or middle button) to move, hover a line for its song." preserveAspectRatio="xMidYMid meet"></svg>
+      <!-- your picture beside your train while you're not following it (kept on screen, pointing at it) -->
+      <button class="me-tag off" id="me-tag" type="button" title="Follow your train" aria-label="Follow your train on the map">
+        <svg class="me-tag-shape" viewBox="-32 -32 64 64" aria-hidden="true">
+          <path d="M -40 0 C -31 -1.5 -23.1 -15.6 -14.9 -21.3 A 26 26 0 1 1 -14.9 21.3 C -23.1 15.6 -31 1.5 -40 0 Z"/>
+        </svg>
+        <img class="me-tag-pic" id="me-tag-pic" alt="">
+      </button>
       <div class="empty" id="empty" hidden>
         <p class="empty-title">No service yet</p>
         <p>Play something on Spotify — stations appear as you listen.</p>

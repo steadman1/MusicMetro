@@ -84,7 +84,7 @@
     hatch: $("np-hatch"), carEdge: $("np-car-edge"), car: $("np-car"), title: $("np-title"), badge: $("np-badge"),
     play: $("play-btn"), paused: $("np-paused"), length: $("np-length"),
     sideBtn: $("side-btn"), side: $("side"), sideBackdrop: $("side-backdrop"), sideNote: $("side-note"),
-    follow: $("follow-btn"), resetStations: $("reset-stations"), carHit: $("np-car-hit"), tipBackdrop: $("tip-backdrop"),
+    follow: $("follow-btn"), resetStations: $("reset-stations"), meTag: $("me-tag"), meTagPic: $("me-tag-pic"), carHit: $("np-car-hit"), tipBackdrop: $("tip-backdrop"),
     artist: $("np-artist"), album: $("np-album"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
     nextArtist: $("next-artist"), arr: $("np-arr"), later: $("np-later"),
     npQueue: $("np-queue"), sheetBackdrop: $("sheet-backdrop"), nextHandle: $("next-handle"), nextRow: document.querySelector(".np-next"),
@@ -400,7 +400,8 @@
     }
     els.auth.hidden = snap.authed;
     els.logout.hidden = !snap.authed;
-    els.sideNote.textContent = snap.authed ? "Connected" : "Not connected: showing the demo";
+    els.sideNote.textContent = !snap.authed ? "Not connected: showing the demo"
+      : snap.me && snap.me.name ? `Connected as ${snap.me.name}` : "Connected";
     if (!snap.configured) {
       els.auth.setAttribute("aria-disabled", "true");
       els.auth.title = "Set SPOTIFY_CLIENT_ID in .env and restart the server";
@@ -3032,8 +3033,61 @@
       }
     }
     if (snap) tickTip();
+    tickMeTag(dt);
     requestAnimationFrame(frame);
   }
+
+  // ---------- your picture beside your train ----------
+  // While you aren't following the train, a bubble with your Spotify picture
+  // (Music Metro's icon in the demo, or with no picture) sits beside it, its
+  // tail pointing at it: to its right, or its left where there's no room.
+  // When the train is off screen the bubble stays at the edge of the clear
+  // map area, its tail turned toward the train. Click it to follow.
+  const ME_R = 26;      // the bubble's radius, px
+  const ME_TAIL = 14;   // how far its tail reaches past the circle
+  const ME_GAP = 6;     // between the tail's tip and the train
+  const ME_EDGE = 10;   // kept this far inside the clear area
+  let meSide = 1;       // +1 to the right of the train, -1 to its left (eased between)
+  let meSideTo = 1;
+
+  function tickMeTag(dt) {
+    const tag = els.meTag;
+    const on = !!(snap && snap.now && carPoint && view && !following && !(carDrag && carDrag.moved) && !qsheet.open);
+    tag.classList.toggle("off", !on);
+    if (!on) return;
+    const pic = (snap.me && snap.me.image) || "/static/icons/icon-128.png";
+    if (tag.dataset.pic !== pic) {
+      tag.dataset.pic = pic;
+      els.meTagPic.src = pic;
+    }
+    const name = snap.me && snap.me.name;
+    const label = name ? `${name}: follow your train` : "Follow your train";
+    if (tag.title !== label) tag.title = label;
+    // the train on screen, and how far it reaches either side of its middle
+    const m = els.map.getScreenCTM();
+    if (!m) return;
+    const scr = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+    const [px, py] = scr(carPoint.x, carPoint.y);
+    let half = 0;
+    if (!flight && view.car.pts) {
+      for (const [x, y] of view.car.pts) half = Math.max(half, Math.abs(scr(x, y)[0] - px));
+    }
+    const b = tipBounds();
+    const reach = half + ME_GAP + ME_TAIL + ME_R;
+    // the right side unless it would run off the clear area there (and the left wouldn't)
+    if (px + reach + ME_R + ME_EDGE > b.right && px - reach - ME_R - ME_EDGE >= b.left) meSideTo = -1;
+    else if (px + reach + ME_R + ME_EDGE <= b.right) meSideTo = 1;
+    meSide += (meSideTo - meSide) * (1 - Math.exp(-(dt || 16) / 120));
+    // kept inside the clear area, between the header and the Now Playing card
+    const cx = Math.max(b.left + ME_R + ME_EDGE, Math.min(b.right - ME_R - ME_EDGE, px + meSide * reach));
+    const cy = Math.max(b.top + ME_R + ME_EDGE, Math.min(b.bottom - ME_R - ME_EDGE, py));
+    tag.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px)`;
+    // the tail (drawn pointing left) turned toward the train
+    const angle = (Math.atan2(py - cy, px - cx) * 180) / Math.PI - 180;
+    tag.firstElementChild.style.transform = `rotate(${angle.toFixed(1)}deg)`;
+  }
+
+  els.meTag.addEventListener("click", () => setFollow(true));
 
   // ---------- keep the screen on ----------
   // So a screen left showing the map (a smart display, a tablet on a stand)
