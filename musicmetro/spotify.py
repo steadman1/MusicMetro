@@ -267,5 +267,7 @@ def normalize_item(item: dict | None) -> dict | None:
         "uri": item.get("uri"),
         "url": (item.get("external_urls") or {}).get("spotify"),
         "album_uri": album_uri if kind != "episode" else None,
+        # Spotify may play another version of a song you picked (relinking)
+        "linked_from": (item.get("linked_from") or {}).get("id"),
         "kind": kind,
     }

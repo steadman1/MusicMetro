@@ -30,15 +30,24 @@
   // map, so the camera may go that much further up and down: every station
   // can be brought out from under them. Zoomed out past the map, it centres
   // in the clear area between them.
-  function clampView(box) {
+  // `from` is the view now: a move may always head back toward the map, and is
+  // never pulled further than where it already is. So when the map changes
+  // under a view that's past its new edges, nothing jumps; it just can't go
+  // any further out.
+  function clampView(box, from = cam) {
     const b = mapBounds();
     if (!b || !box) return box;
     let [x, y, w, h] = box;
     const { r, top, bottom, fy } = clearArea();
     const k = r.height ? h / r.height : 1;   // map px per screen px
-    const y0 = b.y - top * k, y1 = b.y + b.h + bottom * k;
-    x = w >= b.w ? b.x + (b.w - w) / 2 : Math.min(Math.max(x, b.x), b.x + b.w - w);
-    y = h >= y1 - y0 ? b.y + b.h / 2 - h * fy : Math.min(Math.max(y, y0), y1 - h);
+    let x0 = b.x, x1 = b.x + b.w;
+    let y0 = b.y - top * k, y1 = b.y + b.h + bottom * k;
+    if (from) {   // wherever the view already is counts as inside
+      x0 = Math.min(x0, from[0]); x1 = Math.max(x1, from[0] + from[2]);
+      y0 = Math.min(y0, from[1]); y1 = Math.max(y1, from[1] + from[3]);
+    }
+    x = w >= x1 - x0 ? (from ? from[0] + (from[2] - w) / 2 : b.x + (b.w - w) / 2) : Math.min(Math.max(x, x0), x1 - w);
+    y = h >= y1 - y0 ? (from ? from[1] + (from[3] - h) / 2 : b.y + b.h / 2 - h * fy) : Math.min(Math.max(y, y0), y1 - h);
     return [x, y, w, h];
   }
 
@@ -1535,7 +1544,7 @@
     const dt = Math.min(100, now - (lastFrame || now));
     lastFrame = now;
     if (cam && camTarget) {
-      camTarget = clampView(camTarget);   // fitting and following stay inside the map too
+      if (following) camTarget = clampView(camTarget, null);   // following stays inside the map
       // following trails the car a little more softly than other camera moves
       const k = 1 - Math.exp(-dt / (following ? 650 : 450));
       let moving = false;

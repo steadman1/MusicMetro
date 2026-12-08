@@ -155,9 +155,13 @@ class Listening:
             # a song was picked: once it's playing, start a fresh map around it
             regen = self._regen.get(mode)
             current = raw.get("current")
-            if regen and ((current and current["id"] == regen[0]) or time.time() > regen[1]):
+            playing = current and regen and regen[0] in (current["id"], current.get("linked_from"))
+            if regen and (playing or time.time() > regen[1]):
                 del self._regen[mode]
-                self.planners[mode] = Planner(keep=regen[2])
+                keep = regen[2]
+                if keep and playing and current["id"] != keep["track"]:
+                    keep = dict(keep, track=current["id"])   # Spotify played its own version of it
+                self.planners[mode] = Planner(keep=keep)
             return self._build(mode, raw, error)
 
     def _build(self, mode: str, raw: dict, error: str | None) -> dict:

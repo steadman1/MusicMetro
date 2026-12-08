@@ -847,6 +847,12 @@ class Planner:
     def kept_edge(self, track_id: str) -> dict | None:
         """Where a song runs on this map, to hand to the next one (Planner(keep=...))."""
         r = self.route.get(track_id)
+        if r is None:
+            # an older song on one of the map's spare edges
+            key = next((k for k, tid in self.past.items() if tid == track_id and k in self.edges), None)
+            if key:
+                e = self.edges[key]
+                r = (e.a, e.b)
         e = r and self.edges.get(_key(*r))
         if not e:
             return None
