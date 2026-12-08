@@ -139,7 +139,7 @@ class DemoSession:
         elapsed = (time.time() - self.started) * 1000
         i = self._index_at(elapsed)
         spots = {}
-        for j in range(i + 1, i + 30):
+        for j in range(i + 1, i + 61):
             spots.setdefault(self._item(j)["id"], j)
         if not ids or any(t not in spots for t in ids):
             return False
@@ -162,7 +162,7 @@ class DemoSession:
             item = self._item(j)
             item["played_at"] = self.started + self._starts[j + 1] / 1000.0
             history.append(item)
-        queue = [self._item(j) for j in range(i + 1, i + 9)]
+        queue = [self._item(j) for j in range(i + 1, i + 61)]   # enough for 20 different songs
         return {
             "current": current,
             "progress_ms": progress,

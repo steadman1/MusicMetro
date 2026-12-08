@@ -61,6 +61,7 @@
     const w = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * aspect) + 2 * ZOOM_MARGIN;
     return Math.max(ZOOM_MIN_W * 4, Math.min(ZOOM_MAX_W, w));
   }
+  const FRAME_QUEUE = 5;    // queued songs kept in view (the queue can run to 20)
   const FRAME_HISTORY = 6;  // recent songs kept in view along with the current one and the queue
 
   const $ = (id) => document.getElementById(id);
@@ -861,7 +862,7 @@
       at = ln;
     }
     at = now;
-    for (const t of snap.queue) {
+    for (const t of snap.queue.slice(0, FRAME_QUEUE)) {
       const ln = lineOf(t);
       if (!ln || !same(ln.from, at.to)) break;
       out.add(t);
@@ -1167,6 +1168,7 @@
   els.map.addEventListener("dblclick", resetView);
   window.addEventListener("resize", () => {
     scaleCard();
+    sizeQueue();
     moveTip();
     if (cam) setViewQuiet(fitAspect(cam));
     if (!userView && fitBox) camTarget = fitTarget = fitView(fitBox);
@@ -1764,18 +1766,56 @@
     });
   }
 
+  // The sheet is as tall as the queue, up to what fits under the top bar; past
+  // that it scrolls.
+  function sizeQueue() {
+    if (!qsheet.open) return;
+    const zoom = parseFloat(els.np.style.zoom) || 1;
+    const top = document.querySelector(".topbar").getBoundingClientRect().bottom + 12;
+    const card = els.np.getBoundingClientRect(), q = els.npQueue.getBoundingClientRect();
+    const rest = card.height - q.height;   // the card without the sheet
+    const room = Math.max(84, (innerHeight - 18 - top - rest) / zoom);
+    els.npQueue.style.maxHeight = `${Math.floor(room)}px`;
+  }
+
   function openQueue() {
     if (qsheet.open || !snap || !snap.queue.length) return;
+    const zoom = parseFloat(els.np.style.zoom) || 1;
+    const card0 = els.np.getBoundingClientRect();
+    // where the overlapping circles are now, to fly them down into their rows
+    const circles = [...els.later.children].map((b) => [b.dataset.tid, b.getBoundingClientRect()]);
     qsheet.open = true;
-    els.np.classList.add("open");
+    els.np.classList.add("open", "opening");
     els.npQueue.hidden = false;
     renderQueueRows();
+    sizeQueue();
     [...els.npQueue.querySelectorAll(".np-next-title, .np-next-artist")].forEach(fitMarquee);
-    const h = els.npQueue.scrollHeight;
+    const h = Math.min(els.npQueue.scrollHeight, parseFloat(els.npQueue.style.maxHeight) || Infinity);
     qsheet.moving = true;
-    const a = els.npQueue.animate([{ height: "0px" }, { height: `${h}px` }],
-      { duration: 380, easing: "cubic-bezier(.2, .8, .2, 1)" });
-    a.onfinish = () => { qsheet.moving = false; placeFollowDock(); };
+    const ease = "cubic-bezier(.2, .8, .2, 1)";
+    const a = els.npQueue.animate([{ height: "0px" }, { height: `${h}px` }], { duration: 380, easing: ease });
+    a.onfinish = () => { qsheet.moving = false; els.np.classList.remove("opening"); placeFollowDock(); };
+    // each circle flies from its place in the overlap to its row (in the card's
+    // own coordinates, so it rides along as the card grows)
+    const card = els.np.getBoundingClientRect();
+    circles.forEach(([tid, r], k) => {
+      const row = [...els.npQueue.children].find((x) => x.dataset.tid === tid);
+      const target = row && row.querySelector(".badge");
+      if (!target) return;
+      const tr = target.getBoundingClientRect();
+      const ghost = target.cloneNode(true);
+      ghost.classList.add("badge-flight");
+      ghost.removeAttribute("data-tid");
+      ghost.style.left = `${(tr.left - card.left) / zoom - 2}px`;
+      ghost.style.top = `${(tr.top - card.top) / zoom - 2}px`;
+      els.np.appendChild(ghost);
+      target.style.visibility = "hidden";
+      const dx = (r.left - card0.left - (tr.left - card.left)) / zoom;
+      const dy = (r.top - card0.top - (tr.top - card.top)) / zoom;
+      const fly = ghost.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
+        { duration: 460, delay: k * 40, easing: ease, fill: "backwards" });
+      fly.onfinish = fly.oncancel = () => { ghost.remove(); target.style.visibility = ""; };
+    });
     tickCard();
     hideTip();
   }
@@ -1785,13 +1825,14 @@
     qsheet.open = false;
     endDrag(false);
     qsheet.moving = true;
+    els.np.classList.add("opening");   // clipped while it closes
     const a = els.npQueue.animate([{ height: `${els.npQueue.offsetHeight}px` }, { height: "0px" }],
       { duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)" });
     a.onfinish = () => {
       if (qsheet.open) return;   // opened again meanwhile
       els.npQueue.hidden = true;
       els.npQueue.replaceChildren();
-      els.np.classList.remove("open");
+      els.np.classList.remove("open", "opening");
       qsheet.moving = false;
       placeFollowDock();
     };
@@ -1805,7 +1846,15 @@
 
   const queueRows = () => [els.nextRow, ...els.npQueue.querySelectorAll(".np-qrow")];
 
-  // dragging a row by its handle
+  // Dragging a row by its handle: a floating copy of the row follows the
+  // pointer (over everything, so the scrolling list doesn't cut it off),
+  // its place stays open, and the other rows slide out of its way.
+  const rowShift = (d, k) => {
+    if (k === d.from) return 0;
+    if (d.from < d.to && k > d.from && k <= d.to) return d.tops[k - 1] - d.tops[k];
+    if (d.from > d.to && k >= d.to && k < d.from) return d.tops[k + 1] - d.tops[k];
+    return 0;
+  };
   els.np.addEventListener("pointerdown", (e) => {
     const handle = e.target.closest(".np-handle");
     if (!handle || !qsheet.open || qsheet.drag) return;
@@ -1815,33 +1864,37 @@
     if (from < 0 || rows.length < 2) return;
     e.preventDefault();
     const zoom = parseFloat(els.np.style.zoom) || 1;
+    const card = els.np.getBoundingClientRect();
+    const rr = rows[from].getBoundingClientRect();
+    const ghost = rows[from].cloneNode(true);
+    ghost.className = "np-drag-ghost " + (from === 0 ? "np-next" : "np-qrow");
+    ghost.style.top = `${(rr.top - card.top) / zoom - 2}px`;
+    ghost.style.height = `${rr.height / zoom}px`;
+    els.np.appendChild(ghost);
+    rows[from].style.visibility = "hidden";
     qsheet.drag = {
-      from, to: from, rows, pid: e.pointerId, y0: e.clientY, zoom,
-      tops: rows.map((r) => r.offsetTop), heights: rows.map((r) => r.offsetHeight),
+      from, to: from, rows, ghost, pid: e.pointerId, y0: e.clientY, zoom, start: rr.top,
+      tops: rows.map((r) => r.offsetTop),
     };
     rows.forEach((r, k) => r.classList.toggle("shift", k !== from));
-    rows[from].classList.add("dragging");
     try { handle.setPointerCapture(e.pointerId); } catch (_) { /* gone */ }
   });
+  // where row k's slot is on screen now (without the shift it's been given)
+  const slotTop = (d, k) => d.rows[k].getBoundingClientRect().top - rowShift(d, k) * d.zoom;
   els.np.addEventListener("pointermove", (e) => {
     const d = qsheet.drag;
     if (!d || e.pointerId !== d.pid) return;
     const last = d.rows.length - 1;
-    let dy = (e.clientY - d.y0) / d.zoom;
-    dy = Math.max(d.tops[0] - d.tops[d.from], Math.min(d.tops[last] - d.tops[d.from], dy));
-    d.rows[d.from].style.transform = `translateY(${dy.toFixed(1)}px)`;
-    // the slot nearest the dragged row's middle
-    const mid = d.tops[d.from] + d.heights[d.from] / 2 + dy;
+    const lo = slotTop(d, 0), hi = slotTop(d, last);
+    const y = Math.max(lo, Math.min(hi, d.start + (e.clientY - d.y0)));
+    d.ghost.style.transform = `translateY(${((y - d.start) / d.zoom).toFixed(1)}px)`;
+    // the slot nearest the dragged row
     let to = 0;
-    d.tops.forEach((t, k) => {
-      if (Math.abs(t + d.heights[k] / 2 - mid) < Math.abs(d.tops[to] + d.heights[to] / 2 - mid)) to = k;
-    });
+    for (let k = 1; k <= last; k++) if (Math.abs(slotTop(d, k) - y) < Math.abs(slotTop(d, to) - y)) to = k;
+    if (to === d.to) return;
     d.to = to;
     d.rows.forEach((r, k) => {
-      if (k === d.from) return;
-      let shift = 0;
-      if (d.from < to && k > d.from && k <= to) shift = d.tops[k - 1] - d.tops[k];
-      if (d.from > to && k >= to && k < d.from) shift = d.tops[k + 1] - d.tops[k];
+      const shift = rowShift(d, k);
       r.style.transform = shift ? `translateY(${shift}px)` : "";
     });
   });
@@ -1852,9 +1905,9 @@
   function endDrag(commit) {
     const d = qsheet.drag;
     if (!d) return;
-    const row = d.rows[d.from];
     const finish = () => {
-      d.rows.forEach((r) => { r.classList.remove("shift", "dragging", "settle"); r.style.transform = ""; });
+      d.ghost.remove();
+      d.rows.forEach((r) => { r.classList.remove("shift"); r.style.transform = ""; r.style.visibility = ""; });
       qsheet.drag = null;
       const ids = snap.queue.slice(0, d.rows.length);
       if (commit && d.to !== d.from) {
@@ -1867,9 +1920,10 @@
       }
     };
     if (!commit) { finish(); return; }
-    // settle into its new place, then the card is redrawn in the new order
-    row.classList.add("settle");
-    row.style.transform = `translateY(${d.tops[d.to] - d.tops[d.from]}px)`;
+    // the copy settles into its new place, then the card is redrawn in the new order
+    const target = (slotTop(d, d.to) - d.start) / d.zoom;
+    d.ghost.style.transition = "transform 0.18s cubic-bezier(.2, .8, .2, 1)";
+    d.ghost.style.transform = `translateY(${target.toFixed(1)}px)`;
     setTimeout(finish, 190);
   }
 

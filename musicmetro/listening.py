@@ -11,7 +11,7 @@ from .layout import Planner
 from .spotify import PlaybackError, SpotifyClient, SpotifyError, normalize_item
 
 HISTORY_STATIONS = 22   # recently played songs kept on the map before they fade out
-QUEUE_STATIONS = 5      # upcoming songs shown as stations under construction
+QUEUE_STATIONS = 20     # upcoming songs on the map and card: as many as Spotify's API gives (20)
 RECENT_TTL = 25         # seconds between recently-played fetches (unless the song changes)
 QUEUE_TTL = 8           # seconds between queue fetches (unless the song changes)
 TOP_TTL = 3600          # seconds between top-track fetches
