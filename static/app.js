@@ -1177,14 +1177,28 @@
     if (fitBox) camTarget = fitTarget = fitView(fitBox);
   }
 
-  // Scroll wheel or trackpad: scrolling zooms, around the pointer (while
-  // following, around the train). A trackpad pinch (which browsers send as a
-  // ctrl + wheel) zooms a little faster, to keep up with the fingers.
+  // Trackpad: a two-finger scroll moves the camera (as dragging does, so it
+  // stops following the train), and a pinch zooms around the pointer (while
+  // following, around the train). Browsers send a pinch as a wheel event with
+  // ctrl held (Safari as gesture events, below). A mouse's scroll wheel,
+  // which steps in whole notches, still zooms.
+  // (A trackpad's stream can hit a notch-sized step by chance: once it's been
+  // seen scrolling finely, the rest of that scroll counts as a trackpad too.)
+  let fineWheelAt = -1e9;
+  const wheelNotch = (e) => {
+    const notch = e.deltaMode !== 0 || (e.deltaX === 0 && e.wheelDeltaY && Math.abs(e.wheelDeltaY) % 120 === 0);
+    if (!notch) fineWheelAt = e.timeStamp;
+    return notch && e.timeStamp - fineWheelAt > 400;
+  };
   els.map.addEventListener("wheel", (e) => {
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
-    const dy = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * unit;
     const pinching = e.ctrlKey && !e.metaKey;
+    if (!pinching && !wheelNotch(e)) {
+      panBy(-e.deltaX * unit, -e.deltaY * unit);
+      return;
+    }
+    const dy = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * unit;
     zoomAt(e.clientX, e.clientY, Math.exp(-dy * (pinching ? 0.012 : 0.0022)));
   }, { passive: false });
 
