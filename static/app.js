@@ -1100,10 +1100,19 @@
   // the car on the progress bar: click it to follow the train on the map
   // Dragging it moves playback to that point in the song; a click (no drag)
   // follows the train on the map.
+  // While a car (this one or the map's) is held, the cursor is a closed hand
+  // everywhere on the page, from the press until it's let go: the cursor
+  // comes from whatever is under the pointer, so without this it would change
+  // as the hand slid off the car onto the card, a station or the header.
+  // (Over a car that isn't held, it's an open hand: see .np-car-hit and .car-grab.)
+  const holdCursor = (on) => document.documentElement.classList.toggle("holding-car", on);
+
   let scrubStart = null;
   els.carHit.addEventListener("pointerdown", (e) => {
     if (!currentTrack()) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     scrubStart = { x: e.clientX, moved: false };
+    holdCursor(true);
     try { els.carHit.setPointerCapture(e.pointerId); } catch (_) { /* gone */ }
   });
   els.carHit.addEventListener("pointermove", (e) => {
@@ -1116,6 +1125,7 @@
     scrub = { f: Math.max(0, Math.min(1, f)) };
   });
   const endScrub = () => {
+    holdCursor(false);
     if (!scrubStart) return;
     const moved = scrubStart.moved;
     scrubStart = null;
@@ -1129,7 +1139,8 @@
   };
   let suppressCarClick = false;
   els.carHit.addEventListener("pointerup", endScrub);
-  els.carHit.addEventListener("pointercancel", () => { scrubStart = null; scrub = null; });
+  els.carHit.addEventListener("pointercancel", () => { holdCursor(false); scrubStart = null; scrub = null; });
+  els.carHit.addEventListener("lostpointercapture", () => { if (!scrubStart) holdCursor(false); });
   els.carHit.addEventListener("click", () => {
     if (suppressCarClick) { suppressCarClick = false; return; }
     if (carPoint) setFollow(true);
@@ -1767,6 +1778,7 @@
     if (!ed) return;
     const [mx, my] = toMap(e.clientX, e.clientY);
     // held where it was grabbed, not by its middle
+    holdCursor(true);
     carDrag = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, ed, s: car.s,
                 dx: car.point.x - mx, dy: car.point.y - my, fx: car.point.x, fy: car.point.y,
                 angle: headingAt(car.leg.path, car.leg.path.getTotalLength(), car.s, car.way),
@@ -1832,6 +1844,7 @@
     const d = carDrag;
     if (!d || e.pointerId !== d.pid) return;
     carDrag = null;
+    holdCursor(false);
     els.map.classList.remove("car-dragging");
     view.car.g.classList.remove("lifted");
     setFocus(null);

@@ -175,6 +175,8 @@ body.side-open .side { transform: none; }
   pointer-events: all; cursor: -webkit-grab; cursor: grab; touch-action: none;
 }
 .car-dragging, .car-dragging .car-grab, .car-dragging .line-hit { cursor: -webkit-grabbing; cursor: grabbing; }
+/* a car held (on the map or the progress bar): a closed hand wherever the pointer goes */
+html.holding-car, html.holding-car * { cursor: -webkit-grabbing !important; cursor: grabbing !important; }
 /* picked up: the car darkens a little */
 .car .car-body { transition: fill-opacity 0.25s ease; }
 .car.lifted .car-body { fill-opacity: 0.28; }
@@ -354,7 +356,7 @@ body.side-open .side { transform: none; }
   position: absolute; top: calc(-4px * var(--bs)); left: calc(-4px * var(--bs)); width: calc(59px * var(--bs)); height: calc(26px * var(--bs));
   padding: 0; border: 0; background: transparent; cursor: grab; z-index: 1; touch-action: none;
 }
-.np-car-hit:active { cursor: grabbing; }
+.np-car-hit:active { cursor: -webkit-grabbing; cursor: grabbing; }
 .np-car-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* One padding (--pad) all round the song and its line: from the rule down to
    the title's capitals, from the card's edge to the title and the circle,
