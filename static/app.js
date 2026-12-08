@@ -774,8 +774,10 @@
       if (ln.start) pts.push(ln.start);
       if (ln.end) pts.push(ln.end);
     }
+    // the view Fit map would show (worked out here, never applied here except
+    // on the very first map: the camera itself is left alone)
     if (!pts.length) {
-      camTarget = [0, 0, layout.width, layout.height];
+      fitBox = [0, 0, layout.width, layout.height];
     } else {
       const xs = pts.map((p) => p[0]);
       const ys = pts.map((p) => p[1]);
@@ -784,16 +786,13 @@
       const m = 110;
       const w = Math.max(x1 - x0 + 2 * m, 900);
       const h = Math.max(y1 - y0 + 2 * m, 500);
-      camTarget = [(x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h];
+      fitBox = [(x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h];
     }
-    fitBox = camTarget.slice();
     fitTarget = fitView(fitBox);
     // only the first map places the camera; after that a redrawn map leaves
-    // the view where it is (Fit map, a double-click or Follow move it)
-    if (cam) {
-      camTarget = following ? camTarget : cam.slice();
-      return;
-    }
+    // the view where it is and how far it's zoomed (Fit map, a double-click or
+    // Follow move it; following carries on at its zoom)
+    if (cam) return;
     camTarget = fitTarget.slice();
     if (!cam) {
       cam = camTarget.slice();

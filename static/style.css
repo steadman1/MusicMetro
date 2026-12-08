@@ -147,7 +147,11 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 
 /* ---------- song card (hovering an edge) ---------- */
 .line.song:hover { filter: brightness(1.08) saturate(1.1); }
-.tip { position: fixed; z-index: 10; pointer-events: none; width: max-content; max-width: min(640px, calc(100vw - 24px)); }
+.tip {
+  position: fixed; z-index: 10; pointer-events: none; width: max-content; max-width: min(640px, calc(100vw - 24px));
+  /* the card and its buttons, the same gap whether it follows the pointer or is pinned */
+  display: flex; flex-direction: column; gap: calc(8px * var(--card-scale, 1));
+}
 .hc-card { background: #000; padding: 0 2px 2px; }   /* the Now Playing card's 2px rules */
 /* hover and pinned cards are drawn at the Now Playing card's scale */
 .tip .hc-card, .tip .hc-actions { zoom: var(--card-scale, 1); }
@@ -175,13 +179,12 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   border: 2px solid currentColor; font-size: 0.85em; letter-spacing: 0; line-height: 1;
 }
 /* following the pointer, the card is a picture: its buttons show, but can't be clicked */
-.tip:not(.pinned):not(.sheet) .hc-actions { margin-top: 8px; }
 .tip:not(.pinned):not(.sheet) .hc-btn { height: 40px; font-size: 13px; padding: 0 10px; }
 .hc-btn:active { background: #000; color: #fff; }
 .tip-backdrop { position: fixed; inset: 0; z-index: 29; background: rgba(255, 255, 255, 0.55); }
 .tip-backdrop.clear { background: transparent; }
 /* with a mouse, a clicked card stays where it is, its buttons as wide as it */
-.tip.pinned { pointer-events: auto; z-index: 30; display: flex; flex-direction: column; gap: 8px; }
+.tip.pinned { pointer-events: auto; z-index: 30; }
 .tip.pinned .hc-btn { height: 40px; font-size: 13px; padding: 0 10px; }
 /* the hover card: Now Playing's Next Up row, under a status bar */
 .hc-bar { height: 28px; display: flex; align-items: center; padding: 0 6px; color: var(--accent); font: 700 17px/1 var(--font); white-space: nowrap; }
