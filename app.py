@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
 from musicmetro.listening import Listening
-from musicmetro.spotify import SpotifyClient, SpotifyError, make_pkce_pair
+from musicmetro.spotify import PlaybackError, SpotifyClient, SpotifyError, make_pkce_pair
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -99,6 +99,26 @@ def callback():
 @app.post("/logout")
 def logout():
     client.logout()
+    return jsonify(ok=True)
+
+
+@app.post("/api/play")
+def api_play():
+    """Play a song now (it was clicked on the map or card). JSON only, so
+    another site can't trigger it from your browser without a CORS preflight."""
+    if not request.is_json:
+        return jsonify(ok=False, error="Send JSON."), 415
+    body = request.get_json(silent=True) or {}
+    uri, track_id = body.get("uri") or "", body.get("id") or ""
+    demo = bool(body.get("demo"))
+    if not demo and not (uri.startswith("spotify:track:") or uri.startswith("spotify:episode:")):
+        return jsonify(ok=False, error="That song can't be played from here."), 400
+    try:
+        listening.play(uri, track_id, demo)
+    except PlaybackError as exc:
+        return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
+    except SpotifyError as exc:
+        return jsonify(ok=False, reason="failed", error=str(exc)), 502
     return jsonify(ok=True)
 
 

@@ -107,6 +107,19 @@ class DemoSession:
                 return i
             i += 1
 
+    def play(self, track_id: str) -> bool:
+        """Jump the session to the next time this song comes up in the invented
+        playlist, as if you'd skipped to it. False if it never does."""
+        elapsed = (time.time() - self.started) * 1000
+        i = self._index_at(elapsed)
+        for j in range(i + 1, i + 3000):
+            if _sequence_item(j)["id"] == track_id:
+                while len(self._starts) <= j:                  # positions up to song j
+                    self._starts.append(self._starts[-1] + _sequence_item(len(self._starts) - 1)["duration_ms"])
+                self.started = time.time() - self._starts[j] / 1000.0
+                return True
+        return False
+
     def state(self) -> dict:
         now = time.time()
         elapsed = (now - self.started) * 1000

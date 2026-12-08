@@ -28,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import random
+import secrets
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -160,6 +161,7 @@ class Planner:
         self.jumped: set = set()     # songs that had to start afresh, away from the song before
         self.past: dict = {}         # bare edge key -> track id of an older song shown on it
         self.generated = False
+        self.network = secrets.token_hex(4)   # changes when the map is made afresh
         self.middle = (GRID_W / 2, GRID_H / 2)   # centre of the network once it's made
         self._signature = None
         self._layout = None
@@ -710,7 +712,8 @@ class Planner:
 
         stations = [{k: st[k] for k in ("key", "tag", "attrs", "center")} for st in geometry["stations"]]
         return {
-            "version": hashlib.sha1(repr(self._signature).encode()).hexdigest()[:12],
+            "version": hashlib.sha1((self.network + repr(self._signature)).encode()).hexdigest()[:12],
+            "network": self.network,
             "grid": [GRID_W, GRID_H],
             "width": geometry["width"],
             "height": geometry["height"],

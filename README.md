@@ -28,7 +28,7 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 
 - **Hover** any edge for its song card, which stays in the map's clear area (never off screen or over the Now Playing card): when you played it ("Departed 3h ago", with an arrow back) or where it is in your queue ("#1 in Queue", Next up or Up soon, and a live "Dep" countdown to when it starts; the song playing now shows "Arr" and the time left). The rest of the map greys out.
 - **Hover** a line (or a song's colour circle on the card) to pick out its colour: that line in full, the rest of its colour dimmed, everything else grey. Hover a station to grey out everything but it and its lines.
-- **Click** an edge to open its song in Spotify.
+- **Click** a song (an edge, or a colour circle in the card's queue) to play it now. The map then starts afresh: a new MetroKit network, built from the new song's station out, with your recent plays and the new queue run through it. Playing needs Spotify Premium and Spotify open on some device; in the demo, clicking jumps the invented session to that song.
 - **Zoom** with the scroll wheel, a trackpad pinch or two fingers on a touch screen. The view follows the train: the last few songs, the current one and the queue.
 - **Move around** by dragging the map (hold the mouse button, or one finger).
 - **Follow** (top right), or a click on the car in the progress bar, keeps the camera on the train car as it moves. You can still zoom in and out; dragging the map stops following.
@@ -90,6 +90,7 @@ Until you connect, the page runs a **demo**: an endless invented playlist with s
 - **Port 5000 is in use (macOS):** the AirPlay Receiver listens on port 5000. Turn it off in System Settings → General → AirDrop & Handoff, or run on another port (`PORT=5001 python app.py`) and register `http://127.0.0.1:5001/callback` as the Redirect URI and in `.env`.
 - **Sign-in fails with `INVALID_CLIENT` or a redirect error:** the Redirect URI in your Spotify app must match the callback in `SPOTIFY_REDIRECT_URIS` character for character.
 - **403 errors after signing in:** in development mode, an account that doesn't own the app must be listed under the app's User Management.
+- **Clicking a song doesn't play it:** Spotify only lets apps start playback on Premium accounts, and needs Spotify open on a phone, computer or speaker (Music Metro picks the first one if nothing is playing). The page says which it is.
 
 ## Spotify scopes
 
@@ -99,8 +100,9 @@ Until you connect, the page runs a **demo**: an endless invented playlist with s
 | `user-read-playback-state` | Your queue (Next Up) |
 | `user-read-recently-played` | Your last 50 plays: your trail, and older songs for the rest of the map |
 | `user-top-read` | Your long- and medium-term top tracks, for the rest of the map |
+| `user-modify-playback-state` | Playing a song when you click it |
 
-If you signed in before `user-top-read` was added, press **Disconnect** and connect again to grant it; until then the bare track only gets songs from your last 50 plays.
+If you signed in before `user-top-read` or `user-modify-playback-state` were added, press **Disconnect** and connect again to grant them; until then the bare track only gets songs from your last 50 plays, and clicking a song says to reconnect.
 
 Your access token is stored on your machine in `.spotify_token.json` (ignored by git) so you stay signed in across restarts. **Disconnect** deletes it.
 

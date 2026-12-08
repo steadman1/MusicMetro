@@ -7,7 +7,7 @@ from datetime import datetime
 
 from .demo import DemoSession
 from .layout import Planner
-from .spotify import SpotifyClient, SpotifyError, normalize_item
+from .spotify import PlaybackError, SpotifyClient, SpotifyError, normalize_item
 
 HISTORY_STATIONS = 22   # recently played songs kept on the map before they fade out
 QUEUE_STATIONS = 5      # upcoming songs shown as stations under construction
@@ -31,6 +31,11 @@ class SpotifySource:
         self._queue = ([], 0.0)
         self._top = ([], 0.0)
         self._last_id = None
+
+    def forget(self) -> None:
+        """Fetch the queue and recent plays afresh next time (playback changed)."""
+        self._recent = (self._recent[0], 0.0)
+        self._queue = (self._queue[0], 0.0)
 
     def _top_tracks(self, now: float) -> list:
         """Your long- and medium-term top tracks: songs from a while ago. Needs
@@ -96,6 +101,22 @@ class Listening:
         self.demo = DemoSession()
         self.planners = {"spotify": Planner(), "demo": Planner()}
         self._lock = threading.Lock()
+        self._regen: dict = {}   # mode -> (track id, deadline): a new map once that song is playing
+
+    def play(self, uri: str, track_id: str, demo: bool) -> None:
+        """Play a song now, then rebuild the map around the new queue once
+        Spotify (or the demo) reports it playing. Raises PlaybackError."""
+        mode = "spotify" if self.client.authed and not demo else "demo"
+        if mode == "demo":
+            with self._lock:
+                if not self.demo.play(track_id):
+                    raise PlaybackError("demo", "That song isn't in the demo's playlist.")
+        else:
+            self.client.play(uri)
+            with self._lock:
+                self.spotify.forget()
+        with self._lock:
+            self._regen[mode] = (track_id, time.time() + 8)
 
     def snapshot(self, force_demo: bool = False) -> dict:
         mode = "spotify" if self.client.authed and not force_demo else "demo"
@@ -114,6 +135,12 @@ class Listening:
                                "history": [], "queue": [], "older": []}
             else:
                 raw = self.demo.state()
+            # a song was picked: once it's playing, start a fresh map around it
+            regen = self._regen.get(mode)
+            current = raw.get("current")
+            if regen and ((current and current["id"] == regen[0]) or time.time() > regen[1]):
+                del self._regen[mode]
+                self.planners[mode] = Planner()
             return self._build(mode, raw, error)
 
     def _build(self, mode: str, raw: dict, error: str | None) -> dict:
@@ -158,7 +185,7 @@ class Listening:
         for t in window:
             tracks[t["id"]] = {k: t.get(k) for k in
                                ("id", "name", "artists", "artist", "album", "image",
-                                "duration_ms", "url", "kind")}
+                                "duration_ms", "url", "uri", "kind")}
             tracks[t["id"]]["status"] = "played"
         for age, t in enumerate(history):
             tracks[t["id"]]["age"] = age  # 0 = most recent
@@ -173,7 +200,7 @@ class Listening:
             if t["id"] in shown:
                 tracks[t["id"]] = {k: t.get(k) for k in
                                    ("id", "name", "artists", "artist", "album", "image",
-                                    "duration_ms", "url", "kind", "played_at", "source")}
+                                    "duration_ms", "url", "uri", "kind", "played_at", "source")}
                 tracks[t["id"]]["status"] = "past"
 
         return {

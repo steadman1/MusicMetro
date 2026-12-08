@@ -26,6 +26,7 @@ SCOPES = " ".join([
     "user-read-playback-state",
     "user-read-recently-played",
     "user-top-read",     # older favourites, shown on the map's bare track
+    "user-modify-playback-state",   # clicking a song plays it
 ])
 
 
@@ -146,6 +147,43 @@ class SpotifyClient:
 
     # ---------- API ----------
 
+    def play(self, uri: str) -> None:
+        """Start playing a track or episode now. With no active device, use
+        the first one Spotify knows about (an open app, say) and try again."""
+        body = {"uris": [uri]}
+        resp = self._send("PUT", "/me/player/play", body)
+        if resp.status_code == 404:
+            devices = (self.get("/me/player/devices") or {}).get("devices") or []
+            usable = [d for d in devices if not d.get("is_restricted") and d.get("id")]
+            if not usable:
+                raise PlaybackError("no_device", "Open Spotify on a phone or computer, then try again.")
+            resp = self._send("PUT", "/me/player/play", body, {"device_id": usable[0]["id"]})
+        if resp.status_code in (200, 202, 204):
+            return
+        reason = ""
+        try:
+            reason = (resp.json().get("error") or {}).get("reason") or (resp.json().get("error") or {}).get("message", "")
+        except ValueError:
+            pass
+        if resp.status_code == 403 and "PREMIUM" in reason.upper():
+            raise PlaybackError("premium", "Playing songs from here needs Spotify Premium.")
+        if resp.status_code in (401, 403) and "scope" in reason.lower():
+            raise PlaybackError("scope", "Disconnect and connect Spotify again to let Music Metro play songs.")
+        if resp.status_code == 404:
+            raise PlaybackError("no_device", "Open Spotify on a phone or computer, then try again.")
+        raise PlaybackError("failed", f"Spotify wouldn't play that ({resp.status_code}).")
+
+    def _send(self, method: str, path: str, body: dict | None = None, params: dict | None = None):
+        for attempt in range(2):
+            resp = self.http.request(method, API + path, json=body, params=params, timeout=15,
+                                     headers={"Authorization": f"Bearer {self._access_token()}"})
+            if resp.status_code == 401 and attempt == 0 and "scope" not in resp.text.lower():
+                with self._lock:
+                    self._refresh()
+                continue
+            return resp
+        return resp
+
     def get(self, path: str, params: dict | None = None):
         """GET an API path. Returns parsed JSON, or None for 204 / rate limiting."""
         if time.time() < self._blocked_until:
@@ -166,6 +204,14 @@ class SpotifyClient:
         if resp.status_code >= 400:
             raise SpotifyError(f"GET {path} failed ({resp.status_code}): {resp.text[:200]}")
         return resp.json()
+
+
+class PlaybackError(SpotifyError):
+    """Spotify wouldn't start playback; `reason` says why, for the page to explain."""
+
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 def normalize_item(item: dict | None) -> dict | None:

@@ -158,6 +158,7 @@
     // the train reached the next station: "Arrived" for 10 seconds
     if (nowId && prevId && nowId !== prevId) arrivedUntil = received + 10000;
     if (!data.layout.unchanged) {
+      if (layout && data.layout.network !== layout.network) startOver();
       layout = data.layout;
       byTrack = layout.songs || {};
       renderMap();
@@ -175,6 +176,46 @@
     if (!rush) return real;
     const k = Math.min(1, (performance.now() - rush.t0) / RUSH_MS);
     return rush.from + (1 - rush.from) * easeInOut(k);
+  }
+
+  // ---------- playing a song ----------
+  // Clicking a song on the map (or its colour circle on the card) plays it;
+  // the server then builds a fresh map around it and the new queue.
+
+  async function playSong(tid) {
+    const t = snap && snap.tracks[tid];
+    if (!t || t.status === "now") return;
+    hideTip();
+    try {
+      const res = await fetch("/api/play", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: tid, uri: t.uri, demo: snap.mode === "demo" }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) { toast(out.error || "Couldn't play that song."); return; }
+      setTimeout(pollNow, 600);
+      setTimeout(pollNow, 2000);
+    } catch (err) {
+      toast("Couldn't reach Music Metro to play that song.");
+    }
+  }
+
+  // A new network from the server (a song was picked): clear the old map so
+  // the new one builds from the train's station, like the first one.
+  function startOver() {
+    if (!scene) return;
+    const old = scene.root;
+    old.style.transition = "opacity 0.4s ease";
+    old.style.opacity = "0";
+    old.style.pointerEvents = "none";
+    setTimeout(() => old.remove(), 450);
+    scene = null;
+    view = null;
+    tweens.clear();
+    setFocus(null);
+    firstRender = true;
+    if (!following) resetView();
   }
 
   async function poll() {
@@ -390,6 +431,10 @@
     else setFocus(null);
   }
   els.np.addEventListener("mouseover", (e) => focusBadge(e.target.closest(".badge")));
+  els.np.addEventListener("click", (e) => {
+    const b = e.target.closest(".badge");
+    if (b && b.dataset.tid) playSong(b.dataset.tid);
+  });
   els.np.addEventListener("mouseleave", () => focusBadge(null));
 
   // ---------- lines springing from the train's station ----------
@@ -524,8 +569,7 @@
     hit.addEventListener("mouseleave", () => { hideTip(); setFocus(null); });
     hit.addEventListener("click", () => {
       if (dragged || !ed.ln.track) return;
-      const t = snap && snap.tracks[ed.ln.track];
-      if (t && t.url) window.open(t.url, "_blank", "noopener");
+      playSong(ed.ln.track);
     });
     return ed;
   }
@@ -1131,14 +1175,12 @@
     els.np.classList.toggle("idle", !t);
     if (t) {
       setMarquee(els.title, t.name, t.id);
-      if (t.url) els.title.href = t.url; else els.title.removeAttribute("href");
       badge(els.badge, t.id);
       setMarquee(els.artist, byArtist(t) + (t.album ? `—${t.album}` : ""));
       const st = byTrack[t.id];
       els.bar.style.setProperty("--c", st ? lineColor(st.slot) : COLORS[0]);
     } else {
       setMarquee(els.title, "No train in service");
-      els.title.removeAttribute("href");
       els.badge.textContent = "—";
       els.badge.dataset.tid = "";
       els.badge.style.setProperty("--c", "#d0d0d0");
