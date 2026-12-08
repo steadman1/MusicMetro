@@ -737,7 +737,7 @@
     hit.addEventListener("mouseleave", () => { if (sheetOpen) return; hideTip(); setFocus(null); });
     hit.addEventListener("click", () => {
       if (dragged || !ed.ln.track) return;
-      openSheet(ed.ln.track, ed.ln.key, touchy() ? null : lastClick);   // the card, with buttons
+      openSheet(ed.ln.track, ed.ln.key, lastClick);   // the card, with buttons, where it was clicked or tapped
     });
     return ed;
   }
@@ -2289,13 +2289,8 @@
     if (!sheetOpen) { hideTip(); setFocus(null); }
   }
 
-  // ---------- the touch card ----------
-  // On touch screens there's no hover: tapping a line opens its card in the
-  // middle of the screen, with "Play now" and "Go to Spotify" under it.
+  // ---------- a song's card, opened ----------
   let sheetOpen = false;
-  let lastPointer = "mouse";
-  els.map.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; }, true);
-  const touchy = () => lastPointer === "touch" || lastPointer === "pen" || noHover();
 
   // The card's buttons, always there: Play now (P), Queue (Q), Spotify (S).
   // A card following the pointer can't be clicked, but the keys work on it;
@@ -2343,30 +2338,27 @@
     songAction(a, tipTrack);
   });
 
-  // Clicking a song opens its card with buttons. On touch screens it opens in
-  // the middle of the screen; with a mouse it stays where it is (near the
-  // pointer), pinned, with the buttons under it.
+  // Clicking or tapping a song opens its card where it was clicked, pinned,
+  // with the buttons under it (kept inside the map's clear area); a click or
+  // tap anywhere else closes it.
   function openSheet(tid, key, at) {
     const t = snap && snap.tracks[tid];
     if (!t) return;
+    const spot = at || { x: innerWidth / 2, y: innerHeight / 3 };
     sheetOpen = false;
-    showTip(tid, at ? { clientX: at.x, clientY: at.y } : null);
+    showTip(tid, { clientX: spot.x, clientY: spot.y });
     sheetOpen = true;
-    const centred = touchy() || !at;
-    els.tip.classList.toggle("sheet", centred);
-    els.tip.classList.toggle("pinned", !centred);
-    els.tipBackdrop.classList.toggle("clear", !centred);
-    if (centred) els.tip.style.left = els.tip.style.top = "";
+    els.tip.classList.add("pinned");
     els.tipBackdrop.hidden = false;
     if (key) focusEdge(key);
     for (const box of els.tip.querySelectorAll(".hc-title, .hc-artist")) fitMarquee(box);
-    if (!centred) placeTip();   // it grew (the buttons): keep it in the clear area
+    placeTip();   // it grew (the buttons): keep it in the clear area
   }
 
   function closeSheet() {
     if (!sheetOpen) return;
     sheetOpen = false;
-    els.tip.classList.remove("sheet", "pinned");
+    els.tip.classList.remove("pinned");
     els.tipBackdrop.hidden = true;
     hideTip();
     setFocus(null);

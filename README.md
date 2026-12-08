@@ -28,7 +28,7 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 
 ### Things to try
 
-- **Tap** a line on a phone or tablet to open its song card in the middle of the screen, with **Play now**, **Queue** (adds it to your Spotify queue) and **Spotify** under it; tap outside to close it.
+- **Tap** a line on a phone or tablet to open its song card where you tapped, the same card a click opens, with **Play now**, **Queue** (adds it to your Spotify queue) and **Spotify** under it; tap anywhere else to close it.
 - **Hover** any edge for its song card, which stays in the map's clear area (never off screen or over the Now Playing card): when you played it ("Departed 3h ago", with an arrow back) or where it is in your queue ("#1 in Queue", Next up or Up soon, and a live "Dep" countdown to when it starts; the song playing now shows "Arr" and the time left). The rest of the map greys out.
 - **Hover** a line (or a song's colour circle on the card) to pick out its colour: that line in full, the rest of its colour dimmed, everything else grey. Hover a station to grey out everything but it and its lines.
 - **Drag** the car on the progress bar to move to another point in the song (a click on it follows the train). **Click** a song, artist or album name on the card (the song playing, Next Up, or a row of the queue sheet) to open it in Spotify; hovered, a name is drawn slightly toward the pointer.
