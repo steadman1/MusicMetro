@@ -453,6 +453,20 @@
     }
   }
 
+  // Lines are easier to hover than they look: their hover area reaches past
+  // each side by at least HIT_PAD screen px (or HIT_PAD map px, zoomed in).
+  const HIT_PAD = 8;
+  let hitWidth = 0;
+  function updateHitWidth() {
+    if (!layout || !cam) return;
+    const r = els.map.getBoundingClientRect();
+    const mapPerPx = r.width ? cam[2] / r.width : 1;
+    const w = layout.stroke + 2 * HIT_PAD * Math.max(1, mapPerPx);
+    if (Math.abs(w - hitWidth) < 0.5) return;
+    hitWidth = w;
+    els.map.style.setProperty("--hit", `${w.toFixed(1)}px`);
+  }
+
   let scene = null;
   function ensureScene() {
     if (scene) return scene;
@@ -460,6 +474,7 @@
     scene = {
       root,
       gLines: el("g", {}, root),
+      gHits: el("g", {}, root),     // wider, invisible copies of the lines, for hovering
       gCar: el("g", { class: "car" }, root),
       gStations: el("g", {}, root),
       gSignal: el("g", {}, root),   // the light in the next station, above the stations
@@ -479,15 +494,17 @@
 
   function edgeEl(ln) {
     const path = el("path", { class: "line", d: ln.draw, "stroke-width": layout.stroke }, scene.gLines);
-    const ed = { path, ln };
-    path.addEventListener("mouseenter", (e) => {
+    // the hover target: the same line, wider and invisible (see updateHitWidth)
+    const hit = el("path", { class: "line-hit", d: ln.draw }, scene.gHits);
+    const ed = { path, hit, ln };
+    hit.addEventListener("mouseenter", (e) => {
       if (pointers.size) return;
       if (ed.ln.track) showTip(ed.ln.track, e);
       focusEdge(ed.ln.key);
     });
-    path.addEventListener("mousemove", moveTip);
-    path.addEventListener("mouseleave", () => { hideTip(); setFocus(null); });
-    path.addEventListener("click", () => {
+    hit.addEventListener("mousemove", moveTip);
+    hit.addEventListener("mouseleave", () => { hideTip(); setFocus(null); });
+    hit.addEventListener("click", () => {
       if (dragged || !ed.ln.track) return;
       const t = snap && snap.tracks[ed.ln.track];
       if (t && t.url) window.open(t.url, "_blank", "noopener");
@@ -531,6 +548,9 @@
         }
       }
       ed.prevDraw = ln.draw;
+      ed.hit.setAttribute("d", ln.draw);
+      ed.hit.classList.toggle("song", !!ln.track);
+      ed.hit.classList.remove("gone");
       ed.ln = ln;
       ed.path.setAttribute("stroke", c);
       ed.path.classList.toggle("song", !!ln.track);
@@ -549,7 +569,8 @@
     });
     for (const [key, ed] of scene.edges) {
       if (seen.has(key) || ed.path.classList.contains("gone")) continue;
-      fadeOut(ed.path, () => { ed.path.remove(); if (scene.edges.get(key) === ed) scene.edges.delete(key); });
+      ed.hit.classList.add("gone");
+      fadeOut(ed.path, () => { ed.path.remove(); ed.hit.remove(); if (scene.edges.get(key) === ed) scene.edges.delete(key); });
     }
 
     const seenSt = new Set();
@@ -589,6 +610,7 @@
 
     scene.legs = legs;
     view = scene;
+    updateHitWidth();
     spring(fresh, firstRender);
     applyFocus();
     frameContent(trail);
@@ -1271,6 +1293,7 @@
       if (moving || !els.map.dataset.cam) {
         els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
         els.map.dataset.cam = "1";
+        updateHitWidth();
       }
     }
     stepTweens(now);

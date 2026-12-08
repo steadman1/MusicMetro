@@ -96,7 +96,11 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .line.ghost { pointer-events: none; }
 .grid-dot { fill: var(--dot); }
 
-.line { fill: none; stroke-linecap: butt; stroke-linejoin: round; }
+.line { fill: none; stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; }
+/* each line's hover area: an invisible, wider copy (width set in app.js) */
+.line-hit { fill: none; stroke: transparent; stroke-width: var(--hit, 44px); stroke-linejoin: round; pointer-events: stroke; }
+.line-hit.song { cursor: pointer; }
+.line-hit.gone { pointer-events: none; }
 .line.draw { animation: draw 1.8s cubic-bezier(.6,.1,.2,1) both; }
 @keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
 .leg-label { font: 700 19px var(--font); pointer-events: none; }
@@ -127,7 +131,6 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 @keyframes signal { 50% { fill-opacity: 0.12; stroke-opacity: 0.12; } }
 
 /* ---------- song card (hovering an edge) ---------- */
-.line.song { cursor: pointer; }
 .line.song:hover { filter: brightness(1.08) saturate(1.1); }
 .tip {
   position: fixed; z-index: 10; pointer-events: none; width: max-content; max-width: min(640px, calc(100vw - 24px));
