@@ -63,6 +63,7 @@ SAME_COLOUR_COST = 1.5  # at an interchange, lean toward a different line from t
 OTHER_LINE_COST = 0.4   # ... and toward the song's artist's own line
 MAX_DEGREE = 4          # most edges meeting at one station
 MAX_DEGREE_STUCK = 6    # ... when the trail can't go on otherwise
+VIEW_MARGIN_PX = 400    # how far past the network the camera may go (ZOOM_MARGIN in app.js)
 MAX_DETOUR = 3          # bare edges the trail may ride to reach room for the next song
 MAX_ORDERED_BUNDLE = 5  # lane-order search is factorial; bigger bundles keep their first order
 
@@ -335,10 +336,10 @@ class Planner:
     # ---------- the ground under it ----------
 
     def _make_terrain(self) -> list:
-        """Water and parks behind the map, in the same geometry as the lines:
-        horizontal, vertical and 45 degree edges (the page rounds the corners).
-        A river runs right across; a lake or two and some parks sit where
-        they don't overlap it or each other. Returned as SVG path data."""
+        """Rivers and parks behind the map, in the same geometry as the lines:
+        horizontal, vertical and 45 degree edges, with rounded corners. One or
+        two rivers run right across; large parks sit on the edges of the area
+        the camera can show and reach into it. Returned as SVG path data."""
         rng = self.rng
         half = CELL_SIZE / 2
         to_px = lambda p: (10 + p[0] * half, 10 + p[1] * half)
@@ -377,25 +378,35 @@ class Planner:
             return all(x1 + pad <= a0 or a1 + pad <= x0 or y1 + pad <= b0 or b1 + pad <= y0
                        for a0, b0, a1, b1 in taken)
 
-        out = []
-        # the river: long straight reaches and 45 degree bends, off both edges
-        width = rng.uniform(1.4, 2.0)
-        x, y = -10.0, float(rng.randint(round(GRID_H * 0.3), round(GRID_H * 0.7)))
-        pts = [(x, y)]
-        while x < GRID_W + 10:
-            x += rng.randint(6, 14)
-            pts.append((x, y))
-            if x >= GRID_W + 10:
-                break
-            dy = rng.choice((-1, 1)) * rng.randint(3, 6)
-            if not 5 <= y + dy <= GRID_H - 5:
-                dy = -dy
-            x, y = x + abs(dy), y + dy
-            pts.append((x, y))
-        out.append({"kind": "river", "d": path(pts, False, 1.5), "width": round(width * half, 1)})
-        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-            r = width / 2 + 0.5
-            taken.append((min(ax, bx) - r, min(ay, by) - r, max(ax, bx) + r, max(ay, by) + r))
+        # the area the camera can show: the network and a margin (as on the page)
+        xs = [n[0] for n in self.nodes] or [0, GRID_W]
+        ys = [n[1] for n in self.nodes] or [0, GRID_H]
+        margin = VIEW_MARGIN_PX / half
+        bx0, bx1 = min(xs) - margin, max(xs) + margin
+        by0, by1 = min(ys) - margin, max(ys) + margin
+
+        # rivers: long straight reaches and 45 degree bends, right across and off both edges
+        rivers = []
+        for axis in rng.sample(("h", "v"), rng.choice((1, 1, 2))):
+            width = rng.uniform(1.4, 2.0)
+            a0, a1, c0, c1 = (bx0, bx1, by0, by1) if axis == "h" else (by0, by1, bx0, bx1)
+            along, across = a0 - 10, float(rng.randint(round(c0 + (c1 - c0) * 0.3), round(c0 + (c1 - c0) * 0.7)))
+            line = [(along, across)]
+            while along < a1 + 10:
+                along += rng.randint(6, 14)
+                line.append((along, across))
+                if along >= a1 + 10:
+                    break
+                step = rng.choice((-1, 1)) * rng.randint(3, 6)
+                if not c0 + 4 <= across + step <= c1 - 4:
+                    step = -step
+                along, across = along + abs(step), across + step
+                line.append((along, across))
+            pts = line if axis == "h" else [(y, x) for x, y in line]
+            rivers.append({"kind": "river", "d": path(pts, False, 1.5), "width": round(width * half, 1)})
+            for (ax, ay), (qx, qy) in zip(pts, pts[1:]):
+                r = width / 2 + 0.5
+                taken.append((min(ax, qx) - r, min(ay, qy) - r, max(ax, qx) + r, max(ay, qy) + r))
 
         def octagon(x0, y0, x1, y1, cuts):
             a, b, c, d = cuts   # 45 degree corner cuts: top-left, top-right, bottom-right, bottom-left
@@ -403,30 +414,31 @@ class Planner:
                    (x1 - c, y1), (x0 + d, y1), (x0, y1 - d), (x0, y0 + a)]
             return [p for i, p in enumerate(pts) if p != pts[i - 1]]
 
-        # lakes: rounder, more cut
-        for _ in range(rng.randint(1, 2)):
-            for _ in range(60):
-                r = rng.randint(2, 4)
-                cx, cy = rng.randint(2, GRID_W - 3), rng.randint(2, GRID_H - 3)
-                box = (cx - r, cy - r * 0.8, cx + r, cy + r * 0.8)
-                if free(box):
-                    taken.append(box)
-                    cut = max(1.0, round(r * 0.6))
-                    out.append({"kind": "water", "d": path(octagon(*box, (cut,) * 4), True, 0.8)})
-                    break
-        # parks: blocks with a corner or two cut
-        for _ in range(rng.randint(6, 10)):
+        # parks: large, on the edges of that area, reaching in from beyond it;
+        # only their inner corners are cut
+        parks = []
+        for _ in range(rng.randint(3, 6)):
             for _ in range(80):
-                w, h = rng.randint(4, 10), rng.randint(3, 7)
-                x0, y0 = rng.randint(-3, GRID_W - w + 3), rng.randint(-3, GRID_H - h + 3)
-                box = (x0, y0, x0 + w, y0 + h)
+                side = rng.choice(("top", "bottom", "left", "right"))
+                length, depth = rng.randint(10, 22), rng.randint(5, 10)
+                cut = rng.choice((2, 3, 3, 4))
+                if side in ("top", "bottom"):
+                    x0 = rng.uniform(bx0 - 4, bx1 - length + 4)
+                    if side == "top":
+                        box, cuts = (x0, by0 - 8, x0 + length, by0 + depth), (0, 0, cut, cut)
+                    else:
+                        box, cuts = (x0, by1 - depth, x0 + length, by1 + 8), (cut, cut, 0, 0)
+                else:
+                    y0 = rng.uniform(by0 - 4, by1 - length + 4)
+                    if side == "left":
+                        box, cuts = (bx0 - 8, y0, bx0 + depth, y0 + length), (0, cut, cut, 0)
+                    else:
+                        box, cuts = (bx1 - depth, y0, bx1 + 8, y0 + length), (cut, 0, 0, cut)
                 if free(box):
                     taken.append(box)
-                    m = min(w, h) // 2
-                    cuts = tuple(rng.choice((0, 0, 1, 2)) if m >= 2 else 0 for _ in range(4))
-                    out.append({"kind": "park", "d": path(octagon(*box, cuts), True, 0.5)})
+                    parks.append({"kind": "park", "d": path(octagon(*box, cuts), True, 0.5)})
                     break
-        return out
+        return parks + rivers   # rivers drawn over parks
 
     def _interchange(self, m: MetroMap) -> None:
         """Have each line also stop at a few nearby stations of other lines, so
