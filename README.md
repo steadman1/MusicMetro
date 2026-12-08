@@ -28,10 +28,12 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 
 ### Things to try
 
+- **Tap** a line on a phone or tablet to open its song card in the middle of the screen, with **Play now**, **Queue** (adds it to the end of your Spotify queue) and **Go to Spotify** under it; tap outside to close it.
 - **Hover** any edge for its song card, which stays in the map's clear area (never off screen or over the Now Playing card): when you played it ("Departed 3h ago", with an arrow back) or where it is in your queue ("#1 in Queue", Next up or Up soon, and a live "Dep" countdown to when it starts; the song playing now shows "Arr" and the time left). The rest of the map greys out.
 - **Hover** a line (or a song's colour circle on the card) to pick out its colour: that line in full, the rest of its colour dimmed, everything else grey. Hover a station to grey out everything but it and its lines.
 - **Click** a song (an edge, or a colour circle in the card's queue) to play it now. The map then starts afresh: a new MetroKit network, built from the new song's station out, with your recent plays and the new queue run through it. The song you clicked stays exactly where it was (same line, same lane, same stations), no new line runs along it, and your recent plays lead straight into it. Playing needs Spotify Premium and Spotify open on some device; in the demo, clicking jumps the invented session to that song.
-- **Zoom** with the scroll wheel, a trackpad pinch or two fingers on a touch screen (out as far as the network and a margin, at most 4000 map px across). The view follows the train: the last few songs, the current one and the queue.
+- **Zoom** with a trackpad pinch, Ctrl/Cmd + scroll, or two fingers on a touch screen (out as far as the network and a margin, at most 4000 map px across).
+- **Scroll** (or drag) to move around the map; it stops at the map's edges. The view follows the train: the last few songs, the current one and the queue.
 - **Move around** by dragging the map (hold the mouse button, or one finger).
 - **Follow** (top right), or a click on the car in the progress bar, keeps the camera on the train car as it moves. You can still zoom in and out; dragging the map stops following.
 - **Fit map** (top right, once you've moved) or a double-click brings the view back to the train.
@@ -102,7 +104,7 @@ Until you connect, the page runs a **demo**: an endless invented playlist with s
 | `user-read-playback-state` | Your queue (Next Up) |
 | `user-read-recently-played` | Your last 50 plays: your trail, and older songs for the rest of the map |
 | `user-top-read` | Your long- and medium-term top tracks, for the rest of the map |
-| `user-modify-playback-state` | Playing a song when you click it |
+| `user-modify-playback-state` | Playing a song when you click it, and adding songs to your queue |
 
 If you signed in before `user-top-read` or `user-modify-playback-state` were added, press **Disconnect** and connect again to grant them; until then the bare track only gets songs from your last 50 plays, and clicking a song says to reconnect.
 

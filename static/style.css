@@ -147,10 +147,25 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 
 /* ---------- song card (hovering an edge) ---------- */
 .line.song:hover { filter: brightness(1.08) saturate(1.1); }
-.tip {
-  position: fixed; z-index: 10; pointer-events: none; width: max-content; max-width: min(640px, calc(100vw - 24px));
-  background: #000; padding: 0 2px 2px;   /* the Now Playing card's 2px rules */
+.tip { position: fixed; z-index: 10; pointer-events: none; width: max-content; max-width: min(640px, calc(100vw - 24px)); }
+.hc-card { background: #000; padding: 0 2px 2px; }   /* the Now Playing card's 2px rules */
+
+/* on touch screens, a tapped line's card opens in the middle of the screen,
+   12px from the sides, with its buttons spanning the width below it */
+.tip.sheet {
+  left: 12px !important; right: 12px; top: 50% !important; transform: translateY(-50%);
+  width: auto; max-width: none; pointer-events: auto; z-index: 30;
+  display: flex; flex-direction: column; gap: 10px;
 }
+.hc-actions { display: flex; gap: 10px; }
+.hc-btn {
+  flex: 1 1 0; height: 52px; cursor: pointer;
+  font: 700 15px/1 var(--font); letter-spacing: 0.1em; text-transform: uppercase;
+  background: #fff; color: #000; border: 2px solid #000;
+}
+.hc-btn.primary { background: var(--accent); }
+.hc-btn:active { background: #000; color: #fff; }
+.tip-backdrop { position: fixed; inset: 0; z-index: 29; background: rgba(255, 255, 255, 0.55); }
 /* the hover card: Now Playing's Next Up row, under a status bar */
 .hc-bar { height: 28px; display: flex; align-items: center; padding: 0 6px; color: var(--accent); font: 700 17px/1 var(--font); white-space: nowrap; }
 .hc-row { display: flex; gap: 2px; height: 82px; }
@@ -201,31 +216,36 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   50%, 68% { transform: translateX(var(--mq-shift, 0)); }
   100% { transform: translateX(0); }
 }
+/* --bs: the progress bar's own scale. On narrow screens the whole card is
+   shrunk to fit (app.js), and the bar is grown back up by up to 1.8x so the
+   time and the car stay easy to see and tap. */
 .np-bar {
-  --c: #fbea55;
-  display: flex; align-items: center; background: #000; height: 22px; padding-left: 3px;
+  --c: #fbea55; --bs: 1;
+  display: flex; align-items: center; background: #000; height: calc(22px * var(--bs)); padding-left: calc(3px * var(--bs));
 }
-.np-time { font: 700 13px/1 var(--font); }
-.np-elapsed { color: var(--c); width: 30px; flex: none; position: relative; top: -2.5px; margin-right: 8px; }
+.np-time { font: 700 calc(13px * var(--bs))/1 var(--font); }
+.np-elapsed { color: var(--c); width: calc(30px * var(--bs)); flex: none; position: relative; top: calc(-2.5px * var(--bs)); margin-right: calc(8px * var(--bs)); }
 .np-track { position: relative; flex: 1; align-self: stretch; }
 .np-hatch {
   position: absolute; top: 0; bottom: 0; right: 0; left: 0;
   background: #fff;
-  clip-path: inset(0 0 0 31px);
+  clip-path: inset(0 0 0 calc(33px * var(--bs)));
 }
 /* the car: 14px tall, with a 2px black outline and 2px clear above and below
    it in the 22px bar (outline width = padding) */
 .np-car-edge {
-  position: absolute; top: 2px; left: 0; width: 42px; height: 18px; background: #000; will-change: transform;
-  clip-path: polygon(0 0, 32px 0, 42px 50%, 32px 100%, 0 100%);
+  position: absolute; top: calc(2px * var(--bs)); left: 0; width: calc(42px * var(--bs)); height: calc(18px * var(--bs));
+  background: #000; will-change: transform;
+  clip-path: polygon(0 0, calc(32px * var(--bs)) 0, 100% 50%, calc(32px * var(--bs)) 100%, 0 100%);
 }
 .np-car {
-  position: absolute; top: 4px; left: 0; width: 38px; height: 14px; background: var(--c); will-change: transform;
-  clip-path: polygon(0 0, 30px 0, 38px 50%, 30px 100%, 0 100%);
+  position: absolute; top: calc(4px * var(--bs)); left: 0; width: calc(38px * var(--bs)); height: calc(14px * var(--bs));
+  background: var(--c); will-change: transform;
+  clip-path: polygon(0 0, calc(30px * var(--bs)) 0, 100% 50%, calc(30px * var(--bs)) 100%, 0 100%);
 }
 .np-car-hit {
-  position: absolute; top: -2px; left: -4px; width: 50px; height: 26px; padding: 0; border: 0; background: transparent;
-  cursor: pointer; z-index: 1;
+  position: absolute; top: calc(-2px * var(--bs)); left: calc(-4px * var(--bs)); width: calc(50px * var(--bs)); height: calc(26px * var(--bs));
+  padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 1;
 }
 .np-car-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .np-main { height: 142px; padding: 5px 18px 0; min-width: 0; border-top: 2px solid #000; }   /* the rule under the bar */
@@ -278,6 +298,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 20;
   background: #E5443A; color: #fff; font-weight: 700; padding: 10px 16px; border: 2px solid #000;
 }
+.toast.ok { background: var(--accent); color: #000; }
 
 /* ---------- small screens ---------- */
 /* the card keeps the mockup's layout and is scaled down to fit (see app.js) */

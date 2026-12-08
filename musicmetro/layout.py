@@ -44,19 +44,19 @@ from metrokit import Edge as TrackEdge
 _rmod = importlib.import_module("metrokit.Renderer")
 EPS, _cross = _rmod.EPS, _rmod._cross
 
-GRID_W, GRID_H = 72, 44
+GRID_W, GRID_H = 84, 52
 CELL_SIZE = 192         # MetroKit draws one grid cell as CELL_SIZE / 2 px
 MAGNETISM = 1.0         # how strongly MetroKit's lines share track
 MAX_ARTIST_SLOTS = 8    # colours (one per artist)
 NETWORK_LINES = 12      # lines MetroKit designs; colours repeat past eight
 CLUSTER_STATIONS = (8, 11)  # stations per line's group, at random in this range
-CLUSTER_SPREAD = 6      # how far a group's stations scatter from its centre (cells)
-MIN_GAP = 3             # Chebyshev distance between any two stations
+CLUSTER_SPREAD = 8      # how far a group's stations scatter from its centre (cells)
+MIN_GAP = 4             # Chebyshev distance between any two stations
 EDGE_MIN, EDGE_PREF, EDGE_MAX = 3, 4, 5   # lengths of track the trail lays itself (cells)
 EXPRESS_MAX = 12        # longest such track, when heading for a far-off line
-CLUSTER_GAP = 10        # preferred distance between group centres
+CLUSTER_GAP = 12        # preferred distance between group centres
 SHARED_STOPS = 4        # stops each line adds at other lines' stations, making interchanges
-SHARE_REACH = 9         # how far (cells) a line reaches for those stations
+SHARE_REACH = 11        # how far (cells) a line reaches for those stations
 CENTRE_PULL = 3.5       # x (cells from the middle / 10)^2: keeps the train (and the queue) central
 CENTRE_SPREAD = 0.15    # how widely line groups scatter about the middle (fraction of the grid)
 SAME_COLOUR_COST = 1.5  # at an interchange, lean toward a different line from the last song's
@@ -392,7 +392,7 @@ class Planner:
                 dy = -dy
             x, y = x + abs(dy), y + dy
             pts.append((x, y))
-        out.append({"kind": "river", "d": path(pts, False, 3.0), "width": round(width * half, 1)})
+        out.append({"kind": "river", "d": path(pts, False, 1.5), "width": round(width * half, 1)})
         for (ax, ay), (bx, by) in zip(pts, pts[1:]):
             r = width / 2 + 0.5
             taken.append((min(ax, bx) - r, min(ay, by) - r, max(ax, bx) + r, max(ay, by) + r))
@@ -412,7 +412,7 @@ class Planner:
                 if free(box):
                     taken.append(box)
                     cut = max(1.0, round(r * 0.6))
-                    out.append({"kind": "water", "d": path(octagon(*box, (cut,) * 4), True, 1.4)})
+                    out.append({"kind": "water", "d": path(octagon(*box, (cut,) * 4), True, 0.8)})
                     break
         # parks: blocks with a corner or two cut
         for _ in range(rng.randint(6, 10)):
@@ -424,7 +424,7 @@ class Planner:
                     taken.append(box)
                     m = min(w, h) // 2
                     cuts = tuple(rng.choice((0, 0, 1, 2)) if m >= 2 else 0 for _ in range(4))
-                    out.append({"kind": "park", "d": path(octagon(*box, cuts), True, 1.0)})
+                    out.append({"kind": "park", "d": path(octagon(*box, cuts), True, 0.5)})
                     break
         return out
 

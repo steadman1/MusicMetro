@@ -103,6 +103,14 @@ class Listening:
         self._lock = threading.Lock()
         self._regen: dict = {}   # mode -> (track id, deadline): a new map once that song is playing
 
+    def enqueue(self, uri: str, demo: bool) -> None:
+        """Add a song to the end of your queue. Raises PlaybackError."""
+        if demo or not self.client.authed:
+            raise PlaybackError("demo", "The demo's queue can't be changed. Connect Spotify to queue songs.")
+        self.client.add_to_queue(uri)
+        with self._lock:
+            self.spotify.forget()   # fetch the new queue on the next update
+
     def play(self, uri: str, track_id: str, demo: bool) -> None:
         """Play a song now, then rebuild the map around the new queue once
         Spotify (or the demo) reports it playing. Raises PlaybackError."""

@@ -148,30 +148,38 @@ class SpotifyClient:
     # ---------- API ----------
 
     def play(self, uri: str) -> None:
-        """Start playing a track or episode now. With no active device, use
-        the first one Spotify knows about (an open app, say) and try again."""
-        body = {"uris": [uri]}
-        resp = self._send("PUT", "/me/player/play", body)
+        """Start playing a track or episode now."""
+        self._control("PUT", "/me/player/play", body={"uris": [uri]})
+
+    def add_to_queue(self, uri: str) -> None:
+        """Put a track or episode at the end of your queue."""
+        self._control("POST", "/me/player/queue", params={"uri": uri})
+
+    def _control(self, method: str, path: str, body: dict | None = None, params: dict | None = None) -> None:
+        """A playback command. With no active device, use the first one Spotify
+        knows about (an open app, say) and try again. Raises PlaybackError."""
+        resp = self._send(method, path, body, params)
         if resp.status_code == 404:
             devices = (self.get("/me/player/devices") or {}).get("devices") or []
             usable = [d for d in devices if not d.get("is_restricted") and d.get("id")]
             if not usable:
                 raise PlaybackError("no_device", "Open Spotify on a phone or computer, then try again.")
-            resp = self._send("PUT", "/me/player/play", body, {"device_id": usable[0]["id"]})
+            resp = self._send(method, path, body, dict(params or {}, device_id=usable[0]["id"]))
         if resp.status_code in (200, 202, 204):
             return
         reason = ""
         try:
-            reason = (resp.json().get("error") or {}).get("reason") or (resp.json().get("error") or {}).get("message", "")
+            err = resp.json().get("error") or {}
+            reason = err.get("reason") or err.get("message", "")
         except ValueError:
             pass
         if resp.status_code == 403 and "PREMIUM" in reason.upper():
-            raise PlaybackError("premium", "Playing songs from here needs Spotify Premium.")
+            raise PlaybackError("premium", "Controlling playback from here needs Spotify Premium.")
         if resp.status_code in (401, 403) and "scope" in reason.lower():
-            raise PlaybackError("scope", "Disconnect and connect Spotify again to let Music Metro play songs.")
+            raise PlaybackError("scope", "Disconnect and connect Spotify again to let Music Metro control playback.")
         if resp.status_code == 404:
             raise PlaybackError("no_device", "Open Spotify on a phone or computer, then try again.")
-        raise PlaybackError("failed", f"Spotify wouldn't play that ({resp.status_code}).")
+        raise PlaybackError("failed", f"Spotify said no ({resp.status_code}).")
 
     def _send(self, method: str, path: str, body: dict | None = None, params: dict | None = None):
         for attempt in range(2):

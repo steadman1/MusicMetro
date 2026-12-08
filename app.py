@@ -131,6 +131,24 @@ def api_play():
     return jsonify(ok=True)
 
 
+@app.post("/api/queue")
+def api_queue():
+    """Add a song to the end of your Spotify queue (JSON only, as /api/play)."""
+    if not request.is_json:
+        return jsonify(ok=False, error="Send JSON."), 415
+    body = request.get_json(silent=True) or {}
+    uri, demo = body.get("uri") or "", bool(body.get("demo"))
+    if not demo and not (uri.startswith("spotify:track:") or uri.startswith("spotify:episode:")):
+        return jsonify(ok=False, error="That song can't be queued from here."), 400
+    try:
+        listening.enqueue(uri, demo)
+    except PlaybackError as exc:
+        return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
+    except SpotifyError as exc:
+        return jsonify(ok=False, reason="failed", error=str(exc)), 502
+    return jsonify(ok=True)
+
+
 @app.get("/api/state")
 def api_state():
     snap = listening.snapshot(force_demo=request.args.get("demo") == "1")

@@ -15,6 +15,25 @@
   const ZOOM_MAX_W = 4000;  // widest view, in map px (most zoomed out), at most
   const ZOOM_MARGIN = 400;  // ... or the whole network and this much around it, if that's less
 
+  // The part of the map the camera may show: the network and a margin. The
+  // view never goes past its edges (when it's wider than that, it centres on it).
+  function mapBounds() {
+    if (!layout || !layout.stations.length) return null;
+    const xs = layout.stations.map((s) => s.center[0]);
+    const ys = layout.stations.map((s) => s.center[1]);
+    const x0 = Math.min(...xs) - ZOOM_MARGIN, y0 = Math.min(...ys) - ZOOM_MARGIN;
+    return { x: x0, y: y0, w: Math.max(...xs) + ZOOM_MARGIN - x0, h: Math.max(...ys) + ZOOM_MARGIN - y0 };
+  }
+
+  function clampView(box) {
+    const b = mapBounds();
+    if (!b || !box) return box;
+    let [x, y, w, h] = box;
+    x = w >= b.w ? b.x + (b.w - w) / 2 : Math.min(Math.max(x, b.x), b.x + b.w - w);
+    y = h >= b.h ? b.y + (b.h - h) / 2 : Math.min(Math.max(y, b.y), b.y + b.h - h);
+    return [x, y, w, h];
+  }
+
   // How far out the view may go: the network and a margin, or ZOOM_MAX_W.
   function maxViewWidth() {
     if (!layout || !layout.stations.length) return ZOOM_MAX_W;
@@ -33,7 +52,7 @@
     pill: $("mode-pill"), auth: $("auth-btn"), logout: $("logout-btn"), toast: $("toast"),
     np: $("np"), bar: $("np-bar"), elapsed: $("np-elapsed"), track: $("np-track"),
     hatch: $("np-hatch"), carEdge: $("np-car-edge"), car: $("np-car"), title: $("np-title"), badge: $("np-badge"), fit: $("fit-btn"),
-    follow: $("follow-btn"), carHit: $("np-car-hit"),
+    follow: $("follow-btn"), carHit: $("np-car-hit"), tipBackdrop: $("tip-backdrop"),
     artist: $("np-artist"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
     nextArtist: $("next-artist"), arr: $("np-arr"), later: $("np-later"),
   };
@@ -101,8 +120,9 @@
 
   const byArtist = (t) => `& ${t.artists.join(", ")}`;
 
-  function toast(msg) {
+  function toast(msg, kind) {
     els.toast.textContent = msg;
+    els.toast.classList.toggle("ok", kind === "ok");
     els.toast.hidden = false;
     setTimeout(() => { els.toast.hidden = true; }, 6000);
   }
@@ -211,6 +231,24 @@
       setTimeout(pollNow, 2000);
     } catch (err) {
       toast("Couldn't reach Music Metro to play that song.");
+    }
+  }
+
+  async function queueSong(tid) {
+    const t = snap && snap.tracks[tid];
+    if (!t) return;
+    try {
+      const res = await fetch("/api/queue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uri: t.uri, demo: snap.mode === "demo" }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) { toast(out.error || "Couldn't queue that song."); return; }
+      toast(`Queued: ${t.name}`, "ok");
+      setTimeout(pollNow, 600);
+    } catch (err) {
+      toast("Couldn't reach Music Metro to queue that song.");
     }
   }
 
@@ -571,10 +609,11 @@
       focusEdge(ed.ln.key);
     });
     hit.addEventListener("mousemove", moveTip);
-    hit.addEventListener("mouseleave", () => { hideTip(); setFocus(null); });
+    hit.addEventListener("mouseleave", () => { if (sheetOpen) return; hideTip(); setFocus(null); });
     hit.addEventListener("click", () => {
       if (dragged || !ed.ln.track) return;
-      playSong(ed.ln.track);
+      if (touchy()) openSheet(ed.ln.track, ed.ln.key);   // no hover on touch: show the card, with buttons
+      else playSong(ed.ln.track);
     });
     return ed;
   }
@@ -780,6 +819,7 @@
   }
 
   function setView(box) {
+    box = clampView(box);
     cam = box.slice();
     camTarget = box.slice();
     els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
@@ -848,15 +888,19 @@
     if (fitBox) camTarget = fitTarget = fitView(fitBox);
   }
 
-  // Scroll wheel or trackpad: scrolling and pinching (which browsers send as a
-  // ctrl + wheel) both zoom.
+  // Scroll wheel or trackpad: scrolling moves the map (it counts as moving
+  // it, so it stops following the train); pinching (which browsers send as a
+  // ctrl + wheel), or Ctrl/Cmd + scroll, zooms.
   els.map.addEventListener("wheel", (e) => {
     e.preventDefault();
-    let dy = e.deltaY;
-    if (e.deltaMode === 1) dy *= 16;
-    else if (e.deltaMode === 2) dy *= 400;
-    const speed = e.ctrlKey ? 0.012 : 0.0022;
-    zoomAt(e.clientX, e.clientY, Math.exp(-dy * speed));
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    let dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (e.ctrlKey || e.metaKey) {
+      zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey && !e.metaKey ? 0.012 : 0.0022)));
+      return;
+    }
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }   // shift + wheel scrolls sideways
+    panBy(-dx, -dy);
   }, { passive: false });
 
   // Safari's trackpad pinch
@@ -925,6 +969,7 @@
   });
 
   function setViewQuiet(box) {
+    box = clampView(box);
     cam = box.slice();
     if (userView) camTarget = box.slice();
     els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
@@ -933,6 +978,7 @@
   // The card spans the window, 18px in from each side. Below the mockup's
   // 686px it keeps that layout and is scaled down instead.
   const CARD_MIN = 686;
+  let barScale = 1;
   function scaleCard() {
     // body width, not innerWidth: on phones the unscaled card can widen the
     // layout viewport and make innerWidth report more than the screen
@@ -940,6 +986,9 @@
     els.np.style.width = `${Math.max(CARD_MIN, avail)}px`;
     const k = Math.min(1, avail / CARD_MIN);
     els.np.style.zoom = k < 1 ? String(k) : "";
+    // grow the progress bar back up (by up to 1.8x) so it stays readable
+    barScale = k < 1 ? Math.min(1.8, 1 / k) : 1;
+    els.bar.style.setProperty("--bs", String(barScale));
     marqueeBoxes().forEach(fitMarquee);
   }
 
@@ -1248,13 +1297,13 @@
     const p = t ? Math.max(0, Math.min(1, progressNow())) : 0;
     els.elapsed.textContent = fmt(e);
     // sub-pixel moves on the compositor, so the car glides instead of stepping
-    const x = (els.track.clientWidth - 38) * p;   // the car is 38px long
+    const x = (els.track.clientWidth - 38 * barScale) * p;   // the car is 38px long (at bar scale 1)
     const tf = `translate3d(${x.toFixed(2)}px, 0, 0)`;
     els.car.style.transform = tf;
     els.carEdge.style.transform = tf;
     els.carHit.style.transform = tf;
     // the stripes stay put; only the part the car has passed is cut away
-    els.hatch.style.clipPath = `inset(0 0 0 ${(x + 33).toFixed(2)}px)`;
+    els.hatch.style.clipPath = `inset(0 0 0 ${(x + 33 * barScale).toFixed(2)}px)`;
 
     const left = dur - e;
     const queued = !!(snap && snap.queue && snap.queue.length);
@@ -1298,12 +1347,13 @@
     if (!t || !st) return;
     tipTrack = tid;
     els.tip.replaceChildren();
+    const card = html("div", "hc-card", null, els.tip);
     let status, label = null, arrow = "back";
     if (t.status === "now") { status = "Now Playing"; arrow = "up"; }
     else if (t.status === "queued") { status = `#${t.queue_pos + 1} in Queue`; label = t.queue_pos === 0 ? "Next up" : "Up soon"; arrow = "next"; }
     else status = t.played_at ? `Departed ${ago(t.played_at)}` : "Departed a while ago";
-    html("div", "hc-bar", status, els.tip);
-    const row = html("div", "hc-row", null, els.tip);
+    html("div", "hc-bar", status, card);
+    const row = html("div", "hc-row", null, card);
     if (label) html("div", "hc-vert hc-label", label, row);
     const a = html("div", `hc-arrow ${arrow}`, null, row);
     a.innerHTML = ARROW_SVG;
@@ -1348,6 +1398,7 @@
   }
 
   function moveTip(e) {
+    if (sheetOpen) return;   // the touch card sits in the middle of the screen
     if (e) tipAt = { x: e.clientX, y: e.clientY };
     if (!tipAt || els.tip.hidden) return;
     const r = els.tip.getBoundingClientRect();
@@ -1363,7 +1414,57 @@
     els.tip.style.top = `${Math.round(y)}px`;
   }
 
-  function hideTip() { els.tip.hidden = true; tipTrack = null; }
+  function hideTip() {
+    if (sheetOpen) return;   // only closed on purpose
+    els.tip.hidden = true;
+    tipTrack = null;
+  }
+
+  // ---------- the touch card ----------
+  // On touch screens there's no hover: tapping a line opens its card in the
+  // middle of the screen, with "Play now" and "Go to Spotify" under it.
+  let sheetOpen = false;
+  let lastPointer = "mouse";
+  els.map.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; }, true);
+  const touchy = () => lastPointer === "touch" || lastPointer === "pen" || matchMedia("(hover: none)").matches;
+
+  function openSheet(tid, key) {
+    const t = snap && snap.tracks[tid];
+    if (!t) return;
+    sheetOpen = false;
+    showTip(tid, null);
+    sheetOpen = true;
+    els.tip.classList.add("sheet");
+    els.tip.style.left = els.tip.style.top = "";
+    const actions = html("div", "hc-actions", null, els.tip);
+    const play = html("button", "hc-btn primary", t.status === "now" ? "Playing" : "Play now", actions);
+    play.type = "button";
+    play.disabled = t.status === "now";
+    play.addEventListener("click", () => { closeSheet(); playSong(tid); });
+    const queue = html("button", "hc-btn", t.status === "queued" ? "Queued" : "Queue", actions);
+    queue.type = "button";
+    queue.disabled = t.status === "now" || t.status === "queued";
+    queue.addEventListener("click", () => { closeSheet(); queueSong(tid); });
+    const open = html("button", "hc-btn", "Go to Spotify", actions);
+    open.type = "button";
+    open.disabled = !t.url;
+    open.addEventListener("click", () => { closeSheet(); if (t.url) window.open(t.url, "_blank", "noopener"); });
+    els.tipBackdrop.hidden = false;
+    focusEdge(key);
+    for (const box of els.tip.querySelectorAll(".hc-title, .hc-artist")) fitMarquee(box);
+  }
+
+  function closeSheet() {
+    if (!sheetOpen) return;
+    sheetOpen = false;
+    els.tip.classList.remove("sheet");
+    els.tipBackdrop.hidden = true;
+    hideTip();
+    setFocus(null);
+  }
+
+  document.getElementById("tip-backdrop").addEventListener("click", closeSheet);
+  addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
 
   // ---------- frame loop ----------
 
@@ -1371,6 +1472,7 @@
     const dt = Math.min(100, now - (lastFrame || now));
     lastFrame = now;
     if (cam && camTarget) {
+      camTarget = clampView(camTarget);   // fitting and following stay inside the map too
       // following trails the car a little more softly than other camera moves
       const k = 1 - Math.exp(-dt / (following ? 650 : 450));
       let moving = false;
