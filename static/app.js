@@ -37,6 +37,7 @@
   let lastFrame = 0;
   let userView = false;     // the user has zoomed or moved the map: stop auto-fitting
   let dragged = false;      // the last pointer press moved the map (so it isn't a click)
+  let arrivedUntil = 0;     // performance.now() until which the card says "Arrived"
 
   // ---------- helpers ----------
 
@@ -106,8 +107,18 @@
       const res = await fetch("/api/state?" + q.toString(), { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      const prevId = snap && snap.now ? snap.now.track : null;
+      const shown = prevId ? elapsedMs() : 0;
       snap = data;
       received = performance.now();
+      const nowId = data.now ? data.now.track : null;
+      drift = 0;
+      if (nowId && nowId === prevId) {
+        const d = shown - rawElapsed();
+        if (Math.abs(d) < 2500) { drift = d; driftAt = received; }
+      }
+      // the train reached the next station: "Arrived" for 10 seconds
+      if (nowId && prevId && nowId !== prevId) arrivedUntil = received + 10000;
       if (!data.layout.unchanged) {
         layout = data.layout;
         byTrack = Object.fromEntries(layout.stations.map((s) => [s.track, s]));
@@ -540,12 +551,22 @@
     return snap && snap.now ? snap.tracks[snap.now.track] : null;
   }
 
+  // Playback position as the latest poll reports it, run forward on the local clock.
+  function rawElapsed() {
+    let e = snap.now.progress_ms;
+    if (snap.now.is_playing) e += performance.now() - received;
+    return e;
+  }
+
+  // Each poll's position is a little off from the local clock (network delay),
+  // so instead of jumping, the difference is eased out over about a second.
+  let drift = 0;
+  let driftAt = 0;
   function elapsedMs() {
     const t = currentTrack();
     if (!t) return 0;
-    let e = snap.now.progress_ms;
-    if (snap.now.is_playing) e += performance.now() - received;
-    return Math.min(e, t.duration_ms || e);
+    const e = rawElapsed() + drift * Math.exp(-(performance.now() - driftAt) / 400);
+    return Math.max(0, Math.min(e, t.duration_ms || e));
   }
 
   function updateCard() {
@@ -597,11 +618,19 @@
     const e = elapsedMs();
     const p = t ? Math.max(0, Math.min(1, e / dur)) : 0;
     els.elapsed.textContent = fmt(e);
-    const x = Math.round((els.track.clientWidth - 35) * p);
-    els.car.style.left = `${x}px`;
-    els.carEdge.style.left = `${x}px`;
-    els.hatch.style.left = `${x + 31}px`;
-    els.arr.textContent = t ? `Arr ${fmt(dur - e)}` : "Arr —";
+    // sub-pixel moves on the compositor, so the car glides instead of stepping
+    const x = (els.track.clientWidth - 35) * p;
+    const tf = `translate3d(${x.toFixed(2)}px, 0, 0)`;
+    els.car.style.transform = tf;
+    els.carEdge.style.transform = tf;
+    // the stripes stay put; only the part the car has passed is cut away
+    els.hatch.style.clipPath = `inset(0 0 0 ${(x + 31).toFixed(2)}px)`;
+
+    const left = dur - e;
+    const arrived = performance.now() < arrivedUntil;
+    const text = arrived ? "Arrived" : t ? `Arr ${fmt(left)}` : "Arr —";
+    if (els.arr.textContent !== text) els.arr.textContent = text;
+    els.arr.classList.toggle("blink", arrived || (!!t && left <= 5000));
   }
 
   // ---------- tooltip ----------
