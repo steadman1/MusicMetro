@@ -169,22 +169,27 @@ body.side-open .side { transform: none; }
 @keyframes fadeIn { from { opacity: 0; } }
 .car { pointer-events: none; transition: opacity 0.4s; }
 /* your picture beside your train while you're not following it: a pointer
-   in the playing song's line colour (index.html), your picture in its round end and its tip pointing
-   at the train (turned by app.js), kept on screen. The element is the round
-   end, 48px across; the pointer reaches out from it. */
+   (index.html) with your picture in its round end and its tip pointing at
+   the train (turned by app.js), a small triangle by the tip in the playing
+   song's line colour; kept on screen. The element is the round end, 38.4px
+   across (the design at 1.2x); the pointer reaches out from it. */
 .me-tag {
-  position: fixed; left: 0; top: 0; width: 48px; height: 48px; margin: -24px 0 0 -24px; z-index: 1;
+  position: fixed; left: 0; top: 0; width: 38.4px; height: 38.4px; margin: -19.2px 0 0 -19.2px; z-index: 1;
   padding: 0; border: 0; background: none; cursor: pointer; will-change: transform;
   transition: opacity 0.3s ease;
 }
 .me-tag.off { opacity: 0; pointer-events: none; }
 .me-tag-shape {
-  position: absolute; left: 0; top: 0; width: 63px; height: 48px; overflow: visible;
-  transform-origin: 24px 24px;   /* the middle of the round end */
+  position: absolute; left: 0; top: 0; width: 50.4px; height: 38.4px; overflow: visible;
+  transform-origin: 19.2px 19.2px;   /* the middle of the round end */
 }
-.me-tag-fill { fill: var(--c, #fccc0a); transition: fill 0.4s ease; }
+.me-tag-fill { fill: var(--bg); }
+.me-tag-mark {
+  fill: var(--c, #fccc0a); stroke: var(--c, #fccc0a); stroke-width: 2; stroke-linejoin: round;
+  transition: fill 0.4s ease, stroke 0.4s ease;
+}
 .me-tag-pic {
-  position: absolute; left: 6px; top: 6px; width: 36px; height: 36px; border-radius: 50%;
+  position: absolute; left: 5.2px; top: 5.2px; width: 28px; height: 28px; border-radius: 50%;
   object-fit: cover; background: #e6e6e6; pointer-events: none;
 }
 /* grabbing the car: its outline, wider, over everything on the map */
