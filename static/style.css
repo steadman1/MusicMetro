@@ -149,6 +149,9 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .line.song:hover { filter: brightness(1.08) saturate(1.1); }
 .tip { position: fixed; z-index: 10; pointer-events: none; width: max-content; max-width: min(640px, calc(100vw - 24px)); }
 .hc-card { background: #000; padding: 0 2px 2px; }   /* the Now Playing card's 2px rules */
+/* hover and pinned cards are drawn at the Now Playing card's scale */
+.tip .hc-card, .tip .hc-actions { zoom: var(--card-scale, 1); }
+.tip.sheet .hc-card, .tip.sheet .hc-actions { zoom: 1; }   /* the touch card spans the screen at full size */
 
 /* on touch screens, a tapped line's card opens in the middle of the screen,
    12px from the sides, with its buttons spanning the width below it */
@@ -190,8 +193,8 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 /* ---------- now playing card ----------
    Sizes in px: 242 tall, 2px black rules, a 28px top
    bar, a 132px title block and a 76px next-up row. It spans the window, 18px
-   in from each side, up to 760px wide (app.js sets the width; below 686px it
-   scales down). */
+   in from each side, up to 760px wide, and is drawn at 70% (app.js sets the
+   width and scale; on narrow screens it scales down further). */
 .np {
   position: fixed; left: 0; right: 0; bottom: 18px; z-index: 3;
   width: 686px; margin: 0 auto; background: #fff; color: #000;

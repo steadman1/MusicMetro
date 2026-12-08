@@ -1010,15 +1010,21 @@
   const CARD_MIN = 686;
   const CARD_MAX = 760;
   let barScale = 1;
+  // The card is laid out at the mockup's sizes and drawn at CARD_SCALE of
+  // them, every part in proportion. Where even that is too wide (phones), it's
+  // scaled down further to fit.
+  const CARD_SCALE = 0.7;
   function scaleCard() {
     // body width, not innerWidth: on phones the unscaled card can widen the
     // layout viewport and make innerWidth report more than the screen
     const avail = document.body.clientWidth - 36;
-    els.np.style.width = `${Math.min(CARD_MAX, Math.max(CARD_MIN, avail))}px`;
-    const k = Math.min(1, avail / CARD_MIN);
-    els.np.style.zoom = k < 1 ? String(k) : "";
-    // grow the progress bar back up (by up to 1.8x) so it stays readable
-    barScale = k < 1 ? Math.min(1.8, 1 / k) : 1;
+    els.np.style.width = `${Math.min(CARD_MAX, Math.max(CARD_MIN, avail / CARD_SCALE))}px`;
+    const k = Math.min(CARD_SCALE, avail / CARD_MIN);
+    els.np.style.zoom = String(k);
+    document.documentElement.style.setProperty("--card-scale", String(CARD_SCALE));
+    // squeezed below the usual scale (phones): grow the progress bar back up
+    // (by up to 1.8x) so it stays readable
+    barScale = k < CARD_SCALE ? Math.min(1.8, CARD_SCALE / k) : 1;
     els.bar.style.setProperty("--bs", String(barScale));
     marqueeBoxes().forEach(fitMarquee);
   }
@@ -1070,8 +1076,11 @@
     const colour = lineColor(ln.slot);
     if (view.signal && view.signal.isConnected) {
       view.signal.classList.remove("gone");
-      tweenAttr(view.signal, "cx", cx);
-      tweenAttr(view.signal, "cy", cy);
+      // straight to the new station: no gliding across the map
+      tweens.delete(`cx@${view.signal.dataset.tw}`);
+      tweens.delete(`cy@${view.signal.dataset.tw}`);
+      view.signal.setAttribute("cx", cx);
+      view.signal.setAttribute("cy", cy);
       view.signal.style.setProperty("--c", colour);
       return;
     }
