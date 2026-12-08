@@ -142,11 +142,10 @@ class _Edge:
     a: tuple
     b: tuple
     slot: int
-    base: bool                 # part of MetroKit's network (kept) or laid for a song (taken up after)
+    base: bool                 # part of MetroKit's network, or laid for a song (both stay)
     pts: list = field(default_factory=list)   # the track, as grid points from a to b (ends and corners)
     cells: dict = field(default_factory=dict) # grid point the track passes -> its heading (None at a corner)
     song: str | None = None    # track id riding this edge in the current window
-    played: bool = False       # a song has played on it: laid track that stays, like the network's
 
 
 class Planner:
@@ -697,7 +696,7 @@ class Planner:
         start without having been queued.
         Returns the map layout (rebuilt only when something on it changed)."""
         window_ids = {t["id"] for t in window}
-        self.strained = 0   # songs this update couldn't lay where they belong (jumped, or left off)
+        self.strained = 0   # queued songs this update couldn't lay anywhere at all
         self._release(window_ids, {t["artist"] for t in window})
         self._passing_songs(now_id)
 
@@ -834,10 +833,9 @@ class Planner:
             if found is None:
                 found = self._route_song(s, None, None, visited)   # start afresh
                 if found is not None and v is not None:
-                    self.jumped.add(tid)
-                    self.strained += i > now_at   # only the queue counts
+                    self.jumped.add(tid)   # the train flies there: that's fine
             if found is None:
-                self.strained += i > now_at
+                self.strained += i > now_at   # nowhere at all for it (only the queue counts)
                 continue
             a, b, key = found
             if key is None:
@@ -848,17 +846,8 @@ class Planner:
             v, heading = b, _dir(a, b)
             last_line = self.edges[key].slot
 
-        # track laid for a song that has played stays on the map (an older song
-        # rides it once that song has left); track laid for songs that never
-        # played (taken off the queue, or laid afresh elsewhere) is taken up
-        for tid in ids[:now_at + 1]:
-            r = self.route.get(tid)
-            e = self.edges.get(_key(*r)) if r else None
-            if e is not None:
-                e.played = True
-        for key in [k for k, e in self.edges.items()
-                    if not e.base and not e.played and e.song is None and k not in bridges]:
-            self._remove_edge(key)
+        # track once laid is never taken up: when its song has gone (played,
+        # skipped, or taken off the queue) an older song rides it instead
         self._queued_before = set(queue_ids)
         self.flown = {t: ft for t, ft in self.flown.items() if t in self.route}
         self._last_now = now_id

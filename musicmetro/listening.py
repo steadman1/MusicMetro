@@ -192,13 +192,14 @@ class Listening:
                 if keep and playing and current["id"] != keep["track"]:
                     keep = dict(keep, track=current["id"])   # Spotify played its own version of it
                 # keep the map: the song stays on its edge and the new queue is
-                # laid on from it. Only if that goes badly (see _build) is the
-                # map made afresh around the song.
+                # laid on from it. Only if a queued song can't be laid anywhere
+                # (see _build) is the map made afresh around the song. A song
+                # that isn't on the map gets a line of its own, like any other
+                # that starts without being queued; one that hasn't started in
+                # time changes nothing.
                 planner = self.planners[mode]
                 if playing and planner.pin(current["id"] if keep is None else keep["track"]):
                     self._fallback[mode] = keep
-                else:
-                    self.planners[mode] = Planner(keep=keep)
             return self._build(mode, raw, error)
 
     def _build(self, mode: str, raw: dict, error: str | None) -> dict:
