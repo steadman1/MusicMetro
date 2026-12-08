@@ -308,8 +308,16 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   font: 700 28px/26px var(--font); white-space: nowrap; overflow: hidden;
 }
 .np-later { display: flex; align-items: center; padding: 0 10px; }
-/* overlapping, the leftmost (soonest) on top, each with a slight shadow */
-.np-later .badge { position: relative; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28); }
+/* overlapping, the leftmost (soonest) on top. Each circle under another
+   shows the faint shadow that one casts (and only there: none on the card):
+   a shadow-casting copy of the circle on top's round end, clipped to the
+   circle underneath. */
+.np-later .badge { position: relative; overflow: hidden; isolation: isolate; }
+.np-later .badge + .badge::before {
+  content: ""; position: absolute; z-index: -1; top: 0; bottom: 0;
+  left: calc(12px - 56px); width: 56px; border-radius: 999px;
+  box-shadow: 1px 0 3px rgba(0, 0, 0, 0.18);
+}
 .np-later .badge + .badge { margin-left: -12px; }
 .np-later .badge:nth-child(1) { z-index: 3; }
 .np-later .badge:nth-child(2) { z-index: 2; }
