@@ -191,7 +191,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .hc-title, .hc-artist { font: 700 30px/28px var(--font); white-space: nowrap; overflow: hidden; }
 
 /* ---------- now playing card ----------
-   Sizes in px: 242 tall, 2px black rules, a 28px top
+   Sizes in px: 236 tall, 2px black rules, a 22px top
    bar, a 132px title block and a 76px next-up row. It spans the window, 18px
    in from each side, up to 760px wide, and is drawn at 70% (app.js sets the
    width and scale; on narrow screens it scales down further). */
@@ -229,30 +229,30 @@ button, input, select, textarea, svg text { font-family: var(--font); }
    time and the car stay easy to see and tap. */
 .np-bar {
   --c: #fbea55; --bs: 1;
-  display: flex; align-items: center; background: #000; height: calc(28px * var(--bs)); padding-left: calc(3px * var(--bs));
+  display: flex; align-items: center; background: #000; height: calc(22px * var(--bs)); padding-left: calc(3px * var(--bs));
 }
-.np-time { font: 700 calc(15px * var(--bs))/1 var(--font); }
-.np-elapsed { color: var(--c); width: calc(36px * var(--bs)); flex: none; position: relative; margin-right: calc(8px * var(--bs)); }
+.np-time { font: 700 calc(13px * var(--bs))/1 var(--font); }
+.np-elapsed { color: var(--c); width: calc(30px * var(--bs)); flex: none; position: relative; margin-right: calc(8px * var(--bs)); }
 .np-track { position: relative; flex: 1; align-self: stretch; }
 .np-hatch {
   position: absolute; top: 0; bottom: 0; right: 0; left: 0;
   background: #fff;
-  clip-path: inset(0 0 0 calc(46px * var(--bs)));
+  clip-path: inset(0 0 0 calc(33px * var(--bs)));
 }
-/* the car: 20px tall, with a 2px black outline and 2px clear above and below
-   it in the 28px bar (outline width = padding) */
+/* the car: 14px tall, with a 2px black outline and 2px clear above and below
+   it in the 22px bar (outline width = padding) */
 .np-car-edge {
-  position: absolute; top: calc(2px * var(--bs)); left: 0; width: calc(58px * var(--bs)); height: calc(24px * var(--bs));
+  position: absolute; top: calc(2px * var(--bs)); left: 0; width: calc(42px * var(--bs)); height: calc(18px * var(--bs));
   background: #000; will-change: transform;
-  clip-path: polygon(0 0, calc(45px * var(--bs)) 0, 100% 50%, calc(45px * var(--bs)) 100%, 0 100%);
+  clip-path: polygon(0 0, calc(32px * var(--bs)) 0, 100% 50%, calc(32px * var(--bs)) 100%, 0 100%);
 }
 .np-car {
-  position: absolute; top: calc(4px * var(--bs)); left: 0; width: calc(54px * var(--bs)); height: calc(20px * var(--bs));
+  position: absolute; top: calc(4px * var(--bs)); left: 0; width: calc(38px * var(--bs)); height: calc(14px * var(--bs));
   background: var(--c); will-change: transform;
-  clip-path: polygon(0 0, calc(43px * var(--bs)) 0, 100% 50%, calc(43px * var(--bs)) 100%, 0 100%);
+  clip-path: polygon(0 0, calc(30px * var(--bs)) 0, 100% 50%, calc(30px * var(--bs)) 100%, 0 100%);
 }
 .np-car-hit {
-  position: absolute; top: calc(-2px * var(--bs)); left: calc(-4px * var(--bs)); width: calc(66px * var(--bs)); height: calc(32px * var(--bs));
+  position: absolute; top: calc(-2px * var(--bs)); left: calc(-4px * var(--bs)); width: calc(50px * var(--bs)); height: calc(26px * var(--bs));
   padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 1;
 }
 .np-car-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -38,7 +38,7 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 - **Follow** (top right), or a click on the car in the progress bar, keeps the camera on the train car as it moves. You can still zoom in and out; dragging the map stops following.
 - **Fit map** (top right, once you've moved) or a double-click brings the view back to the train.
 
-Edges, stations, the car and the Now Playing card follow the Figma mockup's measurements at 100% zoom: 28px lines, stations 57px across with a 9px ring, and a card 242px tall (scaled down below 686px wide; its progress bar 28px, with a 20px car), its title 44px and its other text 28px. The car is 19px tall, 4.5px in from each edge of its line, drawn twice in black: at 10%, and at 50% with an overlay blend.
+Edges, stations, the car and the Now Playing card follow the Figma mockup's measurements at 100% zoom: 28px lines, stations 57px across with a 9px ring, and a card 242px tall (scaled down below 686px wide; its progress bar 22px, with a 14px car), its title 44px and its other text 28px. The car is 19px tall, 4.5px in from each edge of its line, drawn twice in black: at 10%, and at 50% with an overlay blend.
 
 ## Setup
 
