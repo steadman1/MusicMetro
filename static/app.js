@@ -5,11 +5,11 @@
   const SVGNS = "http://www.w3.org/2000/svg";
   // The mockup's yellow, red and blue first, then five more in the same key.
   // the New York subway's colours (MTA): N Q R W yellow, 1 2 3 red, A C E blue,
-  // 4 5 6 green, 7 purple, B D F M orange, J Z brown, G lime (not the two
-  // greys: grey is how the map dims what isn't in focus)
-  const COLORS = ["#fccc0a", "#ee352e", "#0039a6", "#00933c", "#b933ad", "#ff6319", "#996633", "#6cbe45"];
-  // and, as on the subway's signs, black text on yellow and white on the rest
-  const TEXT_ON = { "#fccc0a": "#000" };
+  // 4 5 6 green, 7 purple, B D F M orange, J Z brown, G lime (a little
+  // lighter) and L silver
+  const COLORS = ["#fccc0a", "#ee352e", "#0039a6", "#00933c", "#b933ad", "#ff6319", "#996633", "#7dcb55", "#a7a9ac"];
+  // as on the subway's signs, white text, but black on the yellow and the lime
+  const TEXT_ON = { "#fccc0a": "#000", "#7dcb55": "#000" };
   const POLL_MS = 3000;
   // The car on the map: the design's tag (an 8-unit-tall outline, corners of
   // radius 1 at the back and 3 at the front shoulders), 4.5px in from each
