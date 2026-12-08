@@ -75,7 +75,7 @@
     pill: $("mode-pill"), auth: $("auth-btn"), logout: $("logout-btn"), toast: $("toast"),
     np: $("np"), bar: $("np-bar"), elapsed: $("np-elapsed"), track: $("np-track"),
     hatch: $("np-hatch"), carEdge: $("np-car-edge"), car: $("np-car"), title: $("np-title"), badge: $("np-badge"),
-    play: $("play-btn"), paused: $("np-paused"),
+    play: $("play-btn"), paused: $("np-paused"), length: $("np-length"),
     sideBtn: $("side-btn"), side: $("side"), sideBackdrop: $("side-backdrop"), sideNote: $("side-note"),
     follow: $("follow-btn"), carHit: $("np-car-hit"), tipBackdrop: $("tip-backdrop"),
     artist: $("np-artist"), album: $("np-album"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
@@ -1684,8 +1684,10 @@
       setMarquee(els.album, t.album ? `& ${t.album}` : "", "", t.album ? t.album_url : "");
       const st = byTrack[t.id];
       els.bar.style.setProperty("--c", st ? lineColor(st.slot) : COLORS[0]);
+      els.length.textContent = t.duration_ms ? fmt(t.duration_ms) : "";
     } else {
       setMarquee(els.title, "No train in service");
+      els.length.textContent = "";
       els.badge.textContent = "—";
       els.badge.dataset.tid = "";
       els.badge.style.setProperty("--c", "#d0d0d0");
