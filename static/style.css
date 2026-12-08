@@ -107,7 +107,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .car-body { fill: #000; fill-opacity: 0.1; }
 .car-tint { fill: #000; fill-opacity: 0.5; mix-blend-mode: overlay; }
 
-.station { cursor: pointer; transition: opacity 0.6s; }
+.station { cursor: pointer; transition: opacity 0.6s; transform-box: fill-box; transform-origin: center; }
 .station .shape { fill: #fff; stroke: #000; stroke-width: var(--station-stroke, 4.5); }
 .station.pop { animation: pop 0.7s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
@@ -162,7 +162,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 /* Text too long for its box slides across and back instead of being cut off.
    Each box reaches out to the card's edge (or the rule beside it): --fl and
    --fr are how far, so text at rest sits where it always did, and while it
-   slides it fades and blurs away at the edges. */
+   slides it blurs away at the edges. */
 .np-title, .np-artist, .np-next-title, .np-next-artist, .hc-title, .hc-artist {
   position: relative;
   margin-left: calc(-1 * var(--fl)); margin-right: calc(-1 * var(--fr));
@@ -172,10 +172,6 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .np-artist { --fl: 9px; --fr: 18px; }
 .np-next-title, .np-next-artist { --fl: 9px; --fr: 0px; padding-right: 12px; }
 .hc-title, .hc-artist { --fl: 9px; --fr: 14px; padding-top: 0.12em; padding-bottom: 0.26em; margin-top: -0.12em; margin-bottom: -0.26em; }
-.sliding {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - max(var(--fr), 12px)), transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - max(var(--fr), 12px)), transparent 100%);
-}
 .sliding::before, .sliding::after {
   content: ""; position: absolute; top: 0; bottom: 0; z-index: 1; pointer-events: none;
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);

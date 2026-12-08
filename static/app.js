@@ -61,6 +61,7 @@
   }
 
   const lineColor = (slot) => COLORS[slot % COLORS.length];
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
   function textOn(hex) {
     const n = parseInt(hex.slice(1), 16);
@@ -115,6 +116,67 @@
     poll();
   }
 
+  // A new state from the server. If the song changed while the car was still
+  // mid-way along its line (a skip), the car first speeds to the station, and
+  // the new map and card follow once it's there.
+  const RUSH_MS = 800;
+  let rush = null;      // {t0, from}: the car racing to the end of its line
+  let pending = null;   // the state to show once it gets there
+
+  function receive(data) {
+    if (rush) { pending = data; return; }
+    const prevId = snap && snap.now ? snap.now.track : null;
+    const nowId = data.now ? data.now.track : null;
+    if (prevId && nowId !== prevId && view && view.car && view.car.leg) {
+      const p = progressNow();
+      if (p < 0.985) {
+        rush = { t0: performance.now(), from: p };
+        pending = data;
+        setTimeout(() => {
+          const d = pending;
+          pending = null;
+          rush = null;
+          apply(d);
+        }, RUSH_MS);
+        return;
+      }
+    }
+    apply(data);
+  }
+
+  function apply(data) {
+    const prevId = snap && snap.now ? snap.now.track : null;
+    const shown = prevId ? elapsedMs() : 0;
+    snap = data;
+    received = performance.now();
+    const nowId = data.now ? data.now.track : null;
+    drift = 0;
+    if (nowId && nowId === prevId) {
+      const d = shown - rawElapsed();
+      if (Math.abs(d) < 2500) { drift = d; driftAt = received; }
+    }
+    // the train reached the next station: "Arrived" for 10 seconds
+    if (nowId && prevId && nowId !== prevId) arrivedUntil = received + 10000;
+    if (!data.layout.unchanged) {
+      layout = data.layout;
+      byTrack = layout.songs || {};
+      renderMap();
+    }
+    updateHeader();
+    updatePulse();
+    updateCard();
+  }
+
+  // How far through the current song the train is (0..1); while rushing to
+  // the station, it races there instead.
+  function progressNow() {
+    const t = currentTrack();
+    const real = t ? Math.min(1, elapsedMs() / (t.duration_ms || 1)) : 0;
+    if (!rush) return real;
+    const k = Math.min(1, (performance.now() - rush.t0) / RUSH_MS);
+    return rush.from + (1 - rush.from) * easeInOut(k);
+  }
+
   async function poll() {
     polling = true;
     try {
@@ -123,27 +185,7 @@
       if (forceDemo) q.set("demo", "1");
       const res = await fetch("/api/state?" + q.toString(), { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const prevId = snap && snap.now ? snap.now.track : null;
-      const shown = prevId ? elapsedMs() : 0;
-      snap = data;
-      received = performance.now();
-      const nowId = data.now ? data.now.track : null;
-      drift = 0;
-      if (nowId && nowId === prevId) {
-        const d = shown - rawElapsed();
-        if (Math.abs(d) < 2500) { drift = d; driftAt = received; }
-      }
-      // the train reached the next station: "Arrived" for 10 seconds
-      if (nowId && prevId && nowId !== prevId) arrivedUntil = received + 10000;
-      if (!data.layout.unchanged) {
-        layout = data.layout;
-        byTrack = layout.songs || {};
-        renderMap();
-      }
-      updateHeader();
-      updatePulse();
-      updateCard();
+      receive(await res.json());
     } catch (err) {
       els.pill.className = "pill warn";
       els.pill.textContent = "Offline";
@@ -332,6 +374,85 @@
   els.np.addEventListener("mouseover", (e) => focusBadge(e.target.closest(".badge")));
   els.np.addEventListener("mouseleave", () => focusBadge(null));
 
+  // ---------- lines springing from the train's station ----------
+  // New lines draw on outward from the station the train is at (on the first
+  // map, the station it just left): a flood along the network, every line out
+  // of a station starting together as the flood reaches it. New stations pop
+  // up as it arrives.
+
+  const INTRO = { pxPerMs: 1.4, maxMs: 4500 };
+  const UPDATE = { pxPerMs: 2.2, maxMs: 2200 };
+
+  function trainStation() {
+    const song = snap && snap.now && byTrack[snap.now.track];
+    const ln = song && layout.lines[song.line];
+    if (!ln || !ln.from) return null;
+    const [a, b] = ends(ln.key);
+    const ca = stationCentre(a), cb = stationCentre(b);
+    if (!ca || !cb) return a;
+    return Math.hypot(ca[0] - ln.from[0], ca[1] - ln.from[1]) <= Math.hypot(cb[0] - ln.from[0], cb[1] - ln.from[1]) ? a : b;
+  }
+
+  let centres = {};
+  const stationCentre = (key) => centres[key];
+
+  function spring(fresh, intro) {
+    if (!fresh.edges.length && !fresh.stations.length) return;
+    centres = Object.fromEntries(layout.stations.map((st) => [st.key.join(","), st.center]));
+    // shortest flood distance (px along the track) from the train's station
+    const adj = {};
+    for (const [key, ed] of scene.edges) {
+      if (ed.path.classList.contains("gone")) continue;
+      const len = ed.path.getTotalLength();
+      ed.len = len;
+      for (const [x, y] of [ends(key), ends(key).reverse()]) (adj[x] = adj[x] || []).push([y, len]);
+    }
+    const start = trainStation() || Object.keys(adj)[0];
+    const dist = {};
+    if (start) {
+      dist[start] = 0;
+      const open = new Set([start]);
+      while (open.size) {
+        let u = null;
+        for (const k of open) if (u === null || dist[k] < dist[u]) u = k;
+        open.delete(u);
+        for (const [v, len] of adj[u] || []) {
+          if (dist[v] === undefined || dist[u] + len < dist[v]) { dist[v] = dist[u] + len; open.add(v); }
+        }
+      }
+    }
+    const reach = Object.values(dist);
+    const far = reach.length ? Math.max(...reach) : 0;
+    const pace = intro ? INTRO : UPDATE;
+    const msPerPx = Math.min(1 / pace.pxPerMs, far ? pace.maxMs / far : 1);
+    const late = far * 0.6;   // anything the flood can't reach comes in part-way through
+
+    for (const key of fresh.edges) {
+      const ed = scene.edges.get(key);
+      if (!ed) continue;
+      const [a, b] = ends(key);
+      const da = dist[a] ?? late, db = dist[b] ?? late;
+      const near = da <= db ? a : b;
+      const len = ed.len || ed.path.getTotalLength();
+      const p0 = ed.path.getPointAtLength(0), c = stationCentre(near);
+      const fromStart = !c || Math.hypot(p0.x - c[0], p0.y - c[1]) < len / 2;
+      const anim = ed.path.animate(
+        [{ strokeDasharray: `${len} ${len}`, strokeDashoffset: fromStart ? len : -len },
+         { strokeDasharray: `${len} ${len}`, strokeDashoffset: 0 }],
+        { duration: Math.max(180, len * msPerPx), delay: Math.min(da, db) * msPerPx,
+          easing: intro ? "linear" : "cubic-bezier(.3, 0, .2, 1)", fill: "backwards" });
+      anim.onfinish = () => anim.cancel();
+    }
+    for (const key of fresh.stations) {
+      const st = scene.stations.get(key);
+      if (!st) continue;
+      const at = (dist[key] ?? late) * msPerPx;
+      st.g.animate(
+        [{ transform: "scale(0)" }, { transform: "scale(1.15)", offset: 0.7 }, { transform: "scale(1)" }],
+        { duration: 450, delay: Math.max(0, at - 120), easing: "ease-out", fill: "backwards" });
+    }
+  }
+
   let scene = null;
   function ensureScene() {
     if (scene) return scene;
@@ -382,6 +503,7 @@
     ensureScene();
 
     const legs = {};
+    const fresh = { edges: [], stations: [] };   // new on this map
     const trail = [];   // edges around the train, for framing the camera
     // the camera follows the train: the last few songs, this one and the queue
     const nearTrain = new Set(snap ? [...snap.history.slice(0, FRAME_HISTORY), ...(snap.now ? [snap.now.track] : []), ...snap.queue] : []);
@@ -394,16 +516,7 @@
       if (!ed) {
         ed = edgeEl(ln);
         scene.edges.set(ln.key, ed);
-        if (firstRender) {
-          const len = ed.path.getTotalLength();
-          ed.path.style.setProperty("--len", len);
-          ed.path.style.strokeDasharray = `${len} ${len}`;
-          ed.path.style.animationDelay = `${Math.min(i * 0.025, 1.5)}s`;
-          ed.path.classList.add("draw");
-          ed.path.addEventListener("animationend", () => { ed.path.style.strokeDasharray = ""; ed.path.classList.remove("draw"); }, { once: true });
-        } else {
-          fadeIn(ed.path);
-        }
+        fresh.edges.push(ln.key);   // drawn on below, spreading from the train's station
       } else {
         ed.path.classList.remove("gone");
         if (!tweenAttr(ed.path, "d", ln.draw)) {
@@ -451,9 +564,7 @@
         scene.stations.set(key, s);
         g.addEventListener("mouseenter", () => { if (!pointers.size) focusStation(key); });
         g.addEventListener("mouseleave", () => setFocus(null));
-        g.classList.add("pop");
-        g.style.animationDelay = firstRender ? `${0.4 + Math.min(i * 0.012, 1.2)}s` : "0.35s";
-        g.addEventListener("animationend", () => g.classList.remove("pop"), { once: true });
+        fresh.stations.push(key);
         return;
       }
       s.g.classList.remove("gone");
@@ -478,6 +589,7 @@
 
     scene.legs = legs;
     view = scene;
+    spring(fresh, firstRender);
     applyFocus();
     frameContent(trail);
     firstRender = false;
@@ -789,8 +901,7 @@
     const song = nowId && byTrack[nowId];
     const leg = song && view && view.legs[song.line];
     if (!leg) return null;
-    const t = currentTrack();
-    return { leg, p: t ? Math.min(1, elapsedMs() / (t.duration_ms || 1)) : 0 };
+    return { leg, p: progressNow() };
   }
 
   // The design's outline, sampled once, in units of the car's height: x runs
@@ -853,7 +964,6 @@
   }
 
   const CAR_SWITCH_MS = 900;   // how long the car takes to turn onto the next song's line
-  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const ptsAttr = (pts) => pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
 
 
@@ -1025,7 +1135,7 @@
     const t = currentTrack();
     const dur = t ? t.duration_ms || 1 : 1;
     const e = elapsedMs();
-    const p = t ? Math.max(0, Math.min(1, e / dur)) : 0;
+    const p = t ? Math.max(0, Math.min(1, progressNow())) : 0;
     els.elapsed.textContent = fmt(e);
     // sub-pixel moves on the compositor, so the car glides instead of stepping
     const x = (els.track.clientWidth - 35) * p;
