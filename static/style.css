@@ -172,11 +172,23 @@ body.side-open .side { transform: none; }
 /* (the open hand over it; a closed one while it's held) */
 .car-grab {
   fill: transparent; stroke: transparent; stroke-width: var(--grab, 16px); stroke-linejoin: round;
-  pointer-events: all; cursor: -webkit-grab; cursor: grab; touch-action: none;
+  pointer-events: all; touch-action: none;
 }
-.car-dragging, .car-dragging .car-grab, .car-dragging .line-hit { cursor: -webkit-grabbing; cursor: grabbing; }
-/* a car held (on the map or the progress bar): a closed hand wherever the pointer goes */
-html.holding-car, html.holding-car * { cursor: -webkit-grabbing !important; cursor: grabbing !important; }
+/* The train cars' hand cursors, on the map and the progress bar: an open hand
+   over a car, and a closed one while it's held, wherever the pointer goes then.
+   Drawn images (static/cursors), as the browser's own hands don't show in every
+   browser; where an image can't be used, the browser's own. */
+.car-grab, .np-car-hit {
+  cursor: url("/static/cursors/hand-open.png") 16 16, grab;
+  cursor: -webkit-image-set(url("/static/cursors/hand-open.png") 1x, url("/static/cursors/hand-open@2x.png") 2x) 16 16, grab;
+  cursor: image-set(url("/static/cursors/hand-open.png") 1x, url("/static/cursors/hand-open@2x.png") 2x) 16 16, grab;
+}
+.np-car-hit:active, .car-dragging, .car-dragging .car-grab, .car-dragging .line-hit,
+html.holding-car, html.holding-car * {
+  cursor: url("/static/cursors/hand-closed.png") 16 16, grabbing !important;
+  cursor: -webkit-image-set(url("/static/cursors/hand-closed.png") 1x, url("/static/cursors/hand-closed@2x.png") 2x) 16 16, grabbing !important;
+  cursor: image-set(url("/static/cursors/hand-closed.png") 1x, url("/static/cursors/hand-closed@2x.png") 2x) 16 16, grabbing !important;
+}
 /* picked up: the car darkens a little */
 .car .car-body { transition: fill-opacity 0.25s ease; }
 .car.lifted .car-body { fill-opacity: 0.28; }
@@ -354,9 +366,8 @@ html.holding-car, html.holding-car * { cursor: -webkit-grabbing !important; curs
 }
 .np-car-hit {
   position: absolute; top: calc(-4px * var(--bs)); left: calc(-4px * var(--bs)); width: calc(59px * var(--bs)); height: calc(26px * var(--bs));
-  padding: 0; border: 0; background: transparent; cursor: grab; z-index: 1; touch-action: none;
+  padding: 0; border: 0; background: transparent; z-index: 1; touch-action: none;
 }
-.np-car-hit:active { cursor: -webkit-grabbing; cursor: grabbing; }
 .np-car-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* One padding (--pad) all round the song and its line: from the rule down to
    the title's capitals, from the card's edge to the title and the circle,
