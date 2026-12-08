@@ -4,7 +4,12 @@
 
   const SVGNS = "http://www.w3.org/2000/svg";
   // The mockup's yellow, red and blue first, then five more in the same key.
-  const COLORS = ["#ffe51f", "#f52a1f", "#1e8cff", "#00bf56", "#8b3dff", "#ff7a00", "#ff3d9e", "#00c8d2"];   // the icon's yellow, blue and orange, and five more as bright
+  // the New York subway's colours (MTA): N Q R W yellow, 1 2 3 red, A C E blue,
+  // 4 5 6 green, 7 purple, B D F M orange, J Z brown, G lime (not the two
+  // greys: grey is how the map dims what isn't in focus)
+  const COLORS = ["#fccc0a", "#ee352e", "#0039a6", "#00933c", "#b933ad", "#ff6319", "#996633", "#6cbe45"];
+  // and, as on the subway's signs, black text on yellow and white on the rest
+  const TEXT_ON = { "#fccc0a": "#000" };
   const POLL_MS = 3000;
   // The car on the map: the design's tag (an 8-unit-tall outline, corners of
   // radius 1 at the back and 3 at the front shoulders), 4.5px in from each
@@ -119,6 +124,7 @@
   const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
   function textOn(hex) {
+    if (COLORS.includes(hex)) return TEXT_ON[hex] || "#fff";
     const n = parseInt(hex.slice(1), 16);
     const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
       v /= 255;
@@ -1121,19 +1127,15 @@
     if (fitBox) camTarget = fitTarget = fitView(fitBox);
   }
 
-  // Scroll wheel or trackpad: scrolling moves the map (it counts as moving
-  // it, so it stops following the train); pinching (which browsers send as a
-  // ctrl + wheel), or Ctrl/Cmd + scroll, zooms.
+  // Scroll wheel or trackpad: scrolling zooms, around the pointer (while
+  // following, around the train). A trackpad pinch (which browsers send as a
+  // ctrl + wheel) zooms a little faster, to keep up with the fingers.
   els.map.addEventListener("wheel", (e) => {
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
-    let dx = e.deltaX * unit, dy = e.deltaY * unit;
-    if (e.ctrlKey || e.metaKey) {
-      zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey && !e.metaKey ? 0.012 : 0.0022)));
-      return;
-    }
-    if (e.shiftKey && !dx) { dx = dy; dy = 0; }   // shift + wheel scrolls sideways
-    panBy(-dx, -dy);
+    const dy = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * unit;
+    const pinching = e.ctrlKey && !e.metaKey;
+    zoomAt(e.clientX, e.clientY, Math.exp(-dy * (pinching ? 0.012 : 0.0022)));
   }, { passive: false });
 
   // Safari's trackpad pinch
@@ -1145,11 +1147,14 @@
     gestureScale = e.scale;
   });
 
-  // Drag (mouse or one finger) moves the map; two fingers pinch-zoom it.
+  // Drag (left or middle mouse button, or one finger) moves the map; two
+  // fingers pinch-zoom it.
   const pointers = new Map();
   let pinch = null;
+  // the middle button would otherwise start the browser's autoscroll
+  els.map.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
   els.map.addEventListener("pointerdown", (e) => {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) dragged = false;
     if (pointers.size === 2) {
