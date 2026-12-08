@@ -1061,6 +1061,8 @@
     return { leg, p: progressNow() };
   }
 
+  const carHalfLength = () => (carUnits().length * (layout.stroke - 2 * CAR_INSET)) / 2;
+
   // The design's outline, sampled once, in units of the car's height: x runs
   // 0..length from tail to tip, y -0.5..0.5 across.
   let carShapeUnits = null;
@@ -1148,8 +1150,14 @@
       leg.path.parentNode.insertBefore(car.g, leg.path.nextSibling);
     }
     const len = leg.path.getTotalLength();
-    const s = len * (leg.fA + (leg.fB - leg.fA) * p);
-    let pts = carOutline(leg.path, len, s, leg.fB < leg.fA ? -1 : 1);
+    // the car runs from clear of the station it left (tail just past it) to its
+    // nose meeting the next one, never half under a station
+    const way = leg.fB < leg.fA ? -1 : 1;
+    const clear = layout.stationRadius + layout.stationStroke / 2 + carHalfLength() + 3;
+    let s0 = len * leg.fA + way * clear, s1 = len * leg.fB - way * clear;
+    if ((s1 - s0) * way < 0) s0 = s1 = (len * (leg.fA + leg.fB)) / 2;   // a short stretch: sit in the middle
+    const s = s0 + (s1 - s0) * p;
+    let pts = carOutline(leg.path, len, s, way);
     const at = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
     let point = { x: at.x, y: at.y };
     if (car.blend) {

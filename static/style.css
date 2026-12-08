@@ -288,9 +288,10 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .np-next-song { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 11px; padding-left: 10px; }
 .np-next-text { flex: 1 1 auto; min-width: 0; }
 .np-next-title, .np-next-artist {
-  font: 700 28px/26px var(--font); white-space: nowrap; overflow: hidden;
+  font: 700 38px/36px var(--font); white-space: nowrap; overflow: hidden;   /* the artist line's size */
 }
-.np-later { display: flex; align-items: center; gap: 1px; padding: 0 10px; }
+.np-later { display: flex; align-items: center; padding: 0 10px; }
+.np-later .badge + .badge { margin-left: -12px; }   /* overlapping, each on top of the one before */
 .np.idle .np-title { color: #999; }
 
 /* ---------- toast ---------- */
