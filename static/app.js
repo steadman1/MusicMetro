@@ -574,9 +574,26 @@
     return ed;
   }
 
+  // Water and parks behind everything, made with the network (the server
+  // sends them with each map; they only change when the network does).
+  function drawTerrain() {
+    const current = els.map.querySelector(".terrain:not(.gone)");
+    if (current && current.dataset.network === layout.network) return;
+    const g = el("g", { class: "terrain" });
+    g.dataset.network = layout.network;
+    for (const t of layout.terrain || []) {
+      if (t.kind === "river") el("path", { class: "terrain-river", d: t.d, "stroke-width": t.width }, g);
+      else el("path", { class: `terrain-${t.kind}`, d: t.d }, g);
+    }
+    els.map.insertBefore(g, els.map.firstChild);   // under the grid, the lines and all
+    fadeIn(g);
+    if (current) fadeOut(current, () => current.remove());
+  }
+
   function renderMap() {
     if (!cam) els.map.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
     els.map.style.setProperty("--station-stroke", layout.stationStroke);
+    drawTerrain();
     drawGrid();
     els.empty.hidden = layout.lines.length > 0;
     ensureScene();

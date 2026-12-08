@@ -162,6 +162,7 @@ class Planner:
         self.past: dict = {}         # bare edge key -> track id of an older song shown on it
         self.generated = False
         self.network = secrets.token_hex(4)   # changes when the map is made afresh
+        self.terrain: list = []                # water and parks behind the map
         self.middle = (GRID_W / 2, GRID_H / 2)   # centre of the network once it's made
         self._signature = None
         self._layout = None
@@ -320,6 +321,75 @@ class Planner:
                     want -= 1
         return stations
 
+    # ---------- the ground under it ----------
+
+    def _make_terrain(self) -> list:
+        """Water and parks behind the map, in the same geometry as the lines:
+        horizontal, vertical and 45 degree edges (the page rounds the corners).
+        A river runs right across; a lake or two and some parks sit where
+        they don't overlap it or each other. Returned as SVG path data."""
+        rng = self.rng
+        half = CELL_SIZE / 2
+        to_px = lambda x, y: f"{10 + x * half:.1f},{10 + y * half:.1f}"
+        path = lambda pts, close: "M " + " L ".join(to_px(*p) for p in pts) + (" Z" if close else "")
+        taken: list = []   # boxes in cells, kept clear of each other
+
+        def free(box, pad=1.5):
+            x0, y0, x1, y1 = box
+            return all(x1 + pad <= a0 or a1 + pad <= x0 or y1 + pad <= b0 or b1 + pad <= y0
+                       for a0, b0, a1, b1 in taken)
+
+        out = []
+        # the river: long straight reaches and 45 degree bends, off both edges
+        width = rng.uniform(1.4, 2.0)
+        x, y = -10.0, float(rng.randint(round(GRID_H * 0.3), round(GRID_H * 0.7)))
+        pts = [(x, y)]
+        while x < GRID_W + 10:
+            x += rng.randint(6, 14)
+            pts.append((x, y))
+            if x >= GRID_W + 10:
+                break
+            dy = rng.choice((-1, 1)) * rng.randint(3, 6)
+            if not 5 <= y + dy <= GRID_H - 5:
+                dy = -dy
+            x, y = x + abs(dy), y + dy
+            pts.append((x, y))
+        out.append({"kind": "river", "d": path(pts, False), "width": round(width * half, 1)})
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            r = width / 2 + 0.5
+            taken.append((min(ax, bx) - r, min(ay, by) - r, max(ax, bx) + r, max(ay, by) + r))
+
+        def octagon(x0, y0, x1, y1, cuts):
+            a, b, c, d = cuts   # 45 degree corner cuts: top-left, top-right, bottom-right, bottom-left
+            pts = [(x0 + a, y0), (x1 - b, y0), (x1, y0 + b), (x1, y1 - c),
+                   (x1 - c, y1), (x0 + d, y1), (x0, y1 - d), (x0, y0 + a)]
+            return [p for i, p in enumerate(pts) if p != pts[i - 1]]
+
+        # lakes: rounder, more cut
+        for _ in range(rng.randint(1, 2)):
+            for _ in range(60):
+                r = rng.randint(2, 4)
+                cx, cy = rng.randint(2, GRID_W - 3), rng.randint(2, GRID_H - 3)
+                box = (cx - r, cy - r * 0.8, cx + r, cy + r * 0.8)
+                if free(box):
+                    taken.append(box)
+                    cut = max(1.0, round(r * 0.6))
+                    out.append({"kind": "water", "d": path(octagon(*box, (cut,) * 4), True)})
+                    break
+        # parks: blocks with a corner or two cut
+        for _ in range(rng.randint(6, 10)):
+            for _ in range(80):
+                w, h = rng.randint(4, 10), rng.randint(3, 7)
+                x0, y0 = rng.randint(-3, GRID_W - w + 3), rng.randint(-3, GRID_H - h + 3)
+                box = (x0, y0, x0 + w, y0 + h)
+                if free(box):
+                    taken.append(box)
+                    m = min(w, h) // 2
+                    cuts = tuple(rng.choice((0, 0, 1, 2)) if m >= 2 else 0 for _ in range(4))
+                    out.append({"kind": "park", "d": path(octagon(*box, cuts), True)})
+                    break
+        return out
+
     def _interchange(self, m: MetroMap) -> None:
         """Have each line also stop at a few nearby stations of other lines, so
         lines meet and cross more (more places to change line, so more colour
@@ -406,6 +476,7 @@ class Planner:
             xs = [n[0] for n in self.nodes]
             ys = [n[1] for n in self.nodes]
             self.middle = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+        self.terrain = self._make_terrain()
 
     # ---------- running the songs through it ----------
 
@@ -725,6 +796,7 @@ class Planner:
             "artists": {i: s.artists for i, s in enumerate(self.slots) if s is not None},
             "lines": out_lines,
             "stations": stations,
+            "terrain": self.terrain,
             "songs": songs,
             "buildMs": round((time.perf_counter() - started) * 1000),
         }
