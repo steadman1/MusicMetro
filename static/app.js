@@ -1130,10 +1130,23 @@
     fitMarquee(box);
   }
 
+  // Hovered, a linked name is drawn a little toward the pointer: up to
+  // MAGNET_MAX px, more the further the pointer is from its middle.
+  const MAGNET_MAX = 4, MAGNET_PULL = 0.12;
   for (const box of [els.title, els.artist, els.album]) {
     box.addEventListener("click", () => {
       if (box.dataset.href) window.open(box.dataset.href, "_blank", "noopener");
     });
+    box.addEventListener("mousemove", (e) => {
+      if (!box.dataset.href) return;
+      const text = box.querySelector(".mq").getBoundingClientRect();
+      const k = (parseFloat(els.np.style.zoom) || 1);
+      const clamp = (v) => Math.max(-MAGNET_MAX, Math.min(MAGNET_MAX, v));
+      const dx = clamp(((e.clientX - (text.left + text.width / 2)) * MAGNET_PULL) / k);
+      const dy = clamp(((e.clientY - (text.top + text.height / 2)) * MAGNET_PULL) / k);
+      box.style.translate = `${dx.toFixed(2)}px ${dy.toFixed(2)}px`;
+    });
+    box.addEventListener("mouseleave", () => { box.style.translate = ""; });
   }
 
   // Text wider than its box slides across to its end and back, pausing at each

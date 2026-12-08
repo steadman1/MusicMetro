@@ -249,7 +249,8 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .linked { cursor: pointer; }
 .go { display: inline-block; width: 0.52em; height: 0.52em; margin-left: 0.28em; vertical-align: 0.02em; }
 .go svg { width: 100%; height: 100%; display: block; fill: currentColor; transform: rotate(-90deg); }
-.linked:hover .mq { text-decoration: underline; text-decoration-thickness: 0.08em; text-underline-offset: 0.08em; }
+/* hovered, the name leans a little toward the pointer (app.js sets translate) */
+.linked { transition: translate 0.25s cubic-bezier(.2, .8, .2, 1); }
 .mq.slide { animation: mqSlide var(--mq-dur, 8s) ease-in-out infinite; }
 @keyframes mqSlide {
   0%, 18% { transform: translateX(0); }
