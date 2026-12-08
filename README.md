@@ -34,9 +34,9 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 - **Drag** the car on the progress bar to move to another point in the song (a click on it follows the train). **Click** a circle in the card's queue to play that song now, and the song, artist or album name (each with a little arrow, and drawn slightly toward the pointer as you hover) to open it in Spotify.
 - **Song cards** always carry **Play now**, **Queue** and **Spotify** buttons, with the shortcut keys **P**, **Q** and **S**: press one while a song's card is showing. Click a song (an edge, or a colour circle in the card's queue) to pin its card so the buttons can be clicked; click outside to close it. The map stays as it is: the song stays on its own line, now playing, and the new queue springs up from the end of it. The map itself is never remade. The camera doesn't move either way. It plays inside something Spotify can carry on from, so a queue follows: the playlist or album you last played it from, else its album (and then Spotify's autoplay), else the song followed by your current queue. Playing needs Spotify Premium and Spotify open on some device; in the demo, clicking jumps the invented session to that song.
 - **Zoom** with a trackpad pinch, Ctrl/Cmd + scroll, or two fingers on a touch screen (out as far as the whole network and a margin).
-- **Scroll** (or drag) to move around the map; it stops at the map's edges, with room to bring any station out from under the Now Playing card. The view follows the train: the last few songs, the current one and the queue.
+- **Scroll** (or drag) to move around the map; it stops at the map's edges, with room to bring any station out from under the Now Playing card. The view frames the train: the song playing and the track joined to it without a break, back through your last few plays and on through the queue (a flight ends it, so the view never zooms out to the whole map).
 - **Move around** by dragging the map (hold the mouse button, or one finger).
-- **Follow** (just above the Now Playing card), or a click on the car in the progress bar, keeps the camera on the train car as it moves. The button tucks away under the card while you're following and slides back up when you stop. You can still zoom in and out; dragging the map stops following.
+- **Follow** (just above the Now Playing card; until you connect, **Connect Spotify** sits beside it), or a click on the car in the progress bar, keeps the camera on the train car as it moves. The button tucks away under the card while you're following and slides back up when you stop. You can still zoom in and out; dragging the map stops following.
 - **Double-click** the map to bring the view back to the train.
 - **Click the logo** (top left) to open the side bar (the name Music Metro appears beside the logo), with **Disconnect Spotify** in it; click the logo again, outside the bar or press Esc to close it.
 
@@ -75,7 +75,7 @@ You need Python 3.10+ and a Spotify account.
    python app.py
    ```
 
-   Open <http://127.0.0.1:5000> and press **Connect Spotify**. Use `127.0.0.1`, not `localhost`: Spotify only accepts the redirect on the exact address you registered.
+   Open <http://127.0.0.1:5000> and press **Connect Spotify** (above the Now Playing card, beside Follow). Use `127.0.0.1`, not `localhost`: Spotify only accepts the redirect on the exact address you registered.
 
 ### Reaching it from another address
 

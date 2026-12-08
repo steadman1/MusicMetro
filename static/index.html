@@ -15,8 +15,7 @@
       <span class="brand-name" aria-hidden="true">Music Metro</span>
     </button>
     <div class="status">
-      <span class="pill" id="mode-pill">Connecting…</span>
-      <a class="btn" id="auth-btn" href="/login" hidden>Connect Spotify</a>
+      <span class="pill" id="mode-pill" hidden></span>
     </div>
   </header>
 
@@ -47,6 +46,7 @@
   <!-- above the Now Playing card; it tucks away under the card while following -->
   <div class="follow-dock" id="follow-dock">
     <button class="map-btn follow-btn tucked" id="follow-btn" type="button" tabindex="-1" aria-hidden="true">Follow</button>
+    <a class="map-btn connect-btn" id="auth-btn" href="/login" hidden>Connect Spotify</a>
   </div>
 
   <section class="np" id="np" aria-label="Now playing and queue">

@@ -326,6 +326,7 @@
     } catch (err) {
       els.pill.className = "pill warn";
       els.pill.textContent = "Offline";
+      els.pill.hidden = false;
     } finally {
       polling = false;
       pollTimer = setTimeout(poll, document.hidden ? 10000 : POLL_MS);
@@ -336,13 +337,16 @@
 
   function updateHeader() {
     if (snap.mode === "spotify") {
-      els.pill.className = snap.error ? "pill warn" : "pill live";
-      els.pill.textContent = snap.error ? "Spotify error" : "Live";
-      els.pill.title = snap.error || "Live from your Spotify account";
+      // live: no chip, unless something's wrong
+      els.pill.className = "pill warn";
+      els.pill.textContent = "Spotify error";
+      els.pill.title = snap.error || "";
+      els.pill.hidden = !snap.error;
     } else {
       els.pill.className = "pill demo";
       els.pill.textContent = "Demo";
       els.pill.title = "An invented listening session. Connect Spotify to see yours.";
+      els.pill.hidden = false;
     }
     els.auth.hidden = snap.authed;
     els.logout.hidden = !snap.authed;
@@ -733,7 +737,7 @@
     const fresh = { edges: [], stations: [] };   // new on this map
     const trail = [];   // edges around the train, for framing the camera
     // the camera follows the train: the last few songs, this one and the queue
-    const nearTrain = new Set(snap ? [...snap.history.slice(0, FRAME_HISTORY), ...(snap.now ? [snap.now.track] : []), ...snap.queue] : []);
+    const nearTrain = trainStretch();
     const seen = new Set();
     layout.lines.forEach((ln, i) => {
       if (!ln.draw) return;
@@ -831,6 +835,36 @@
   // Fit the camera to the stretch of trail around the train, so it fills the
   // screen; the rest of the map runs off around it.
   // frame() eases the viewBox toward it.
+  // The songs the camera frames: the one playing, and the track joined to it
+  // without a break: back through your recent plays (up to FRAME_HISTORY) and
+  // on through the queue, each only as far as the line runs on unbroken (a
+  // flight or a jump ends it), so a scattered trail never zooms the view out
+  // to the whole map.
+  function trainStretch() {
+    const out = new Set();
+    if (!snap || !snap.now || !layout) return out;
+    const lineOf = (t) => { const so = layout.songs && layout.songs[t]; return so && so.line != null ? layout.lines[so.line] : null; };
+    const same = (p, q) => p && q && Math.hypot(p[0] - q[0], p[1] - q[1]) < 1;
+    const now = lineOf(snap.now.track);
+    out.add(snap.now.track);
+    if (!now) return out;
+    let at = now;
+    for (const t of snap.history.slice(0, FRAME_HISTORY)) {
+      const ln = lineOf(t);
+      if (!ln || !same(ln.to, at.from)) break;
+      out.add(t);
+      at = ln;
+    }
+    at = now;
+    for (const t of snap.queue) {
+      const ln = lineOf(t);
+      if (!ln || !same(ln.from, at.to)) break;
+      out.add(t);
+      at = ln;
+    }
+    return out;
+  }
+
   function frameContent(trail) {
     const pts = [];
     for (const ln of trail) {

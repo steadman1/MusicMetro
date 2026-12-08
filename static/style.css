@@ -64,11 +64,7 @@ body.side-open .side { transform: none; }
   padding: 5px 10px; border: 2px solid #000; color: #000; background: #fff;
   display: inline-flex; align-items: center; gap: 7px;
 }
-.pill.live { border-color: #000; color: #000; }
-.pill.live::before {
-  content: ""; width: 8px; height: 8px; border-radius: 50%; background: #2DBE6C;
-  animation: blink 1.6s ease-in-out infinite;
-}
+.pill[hidden] { display: none; }
 .pill.demo { border-color: #000; color: #000; background: var(--accent); }
 .pill.warn { border-color: #e03d33; color: #e03d33; }
 @keyframes blink { 50% { opacity: 0.25; } }
@@ -102,9 +98,14 @@ body.side-open .side { transform: none; }
 /* centred just above the Now Playing card, and behind it: while following it
    slides down under the card, and back up when following stops */
 .follow-dock {
-  position: fixed; left: 0; right: 0; z-index: 2; display: flex; justify-content: center;
+  position: fixed; left: 0; right: 0; z-index: 2; display: flex; justify-content: center; gap: 8px;
   bottom: var(--card-top, 200px); padding-bottom: 10px; pointer-events: none;
 }
+/* not signed in: Connect Spotify sits to the right of Follow */
+.connect-btn { pointer-events: auto; text-decoration: none; background: var(--accent); color: #000; }
+.connect-btn:hover { background: #000; color: var(--accent); }
+.connect-btn[hidden] { display: none; }
+.connect-btn[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
 .follow-btn { pointer-events: auto; transition: transform 0.45s cubic-bezier(.2, .8, .2, 1); }
 .follow-btn.tucked { transform: translateY(calc(100% + 16px)); pointer-events: none; }
 
