@@ -3038,17 +3038,18 @@
   }
 
   // ---------- your picture beside your train ----------
-  // While you aren't following the train, a bubble with your Spotify picture
-  // (Music Metro's icon in the demo, or with no picture) sits beside it, its
-  // tail pointing at it: to its right, or its left where there's no room.
-  // When the train is off screen the bubble stays at the edge of the clear
-  // map area, its tail turned toward the train. Click it to follow.
-  const ME_R = 26;      // the bubble's radius, px
-  const ME_TAIL = 14;   // how far its tail reaches past the circle
-  const ME_GAP = 6;     // between the tail's tip and the train
-  const ME_EDGE = 10;   // kept this far inside the clear area
-  let meSide = 1;       // +1 to the right of the train, -1 to its left (eased between)
-  let meSideTo = 1;
+  // While you aren't following the train, a yellow pointer with your Spotify
+  // picture in its round end (Music Metro's icon in the demo, or with no
+  // picture) sits beside it, its tip pointing at it: to its left, or its
+  // right where there's no room. When the train is off screen the pointer
+  // stays at the edge of the clear map area, turned toward the train. Click
+  // it to follow.
+  const ME_R = 24;      // the round end's radius, px (where the picture sits)
+  const ME_TIP = 84;    // from the round end's middle to the tip
+  const ME_GAP = 6;     // between the tip and the train
+  const ME_EDGE = 10;   // the round end is kept this far inside the clear area
+  let meSide = -1;      // -1 to the left of the train, +1 to its right (eased between)
+  let meSideTo = -1;
 
   function tickMeTag(dt) {
     const tag = els.meTag;
@@ -3073,17 +3074,17 @@
       for (const [x, y] of view.car.pts) half = Math.max(half, Math.abs(scr(x, y)[0] - px));
     }
     const b = tipBounds();
-    const reach = half + ME_GAP + ME_TAIL + ME_R;
-    // the right side unless it would run off the clear area there (and the left wouldn't)
-    if (px + reach + ME_R + ME_EDGE > b.right && px - reach - ME_R - ME_EDGE >= b.left) meSideTo = -1;
-    else if (px + reach + ME_R + ME_EDGE <= b.right) meSideTo = 1;
+    const reach = half + ME_GAP + ME_TIP;
+    const fitsLeft = px - reach - ME_R - ME_EDGE >= b.left, fitsRight = px + reach + ME_R + ME_EDGE <= b.right;
+    if (fitsLeft) meSideTo = -1;
+    else if (fitsRight) meSideTo = 1;
     meSide += (meSideTo - meSide) * (1 - Math.exp(-(dt || 16) / 120));
-    // kept inside the clear area, between the header and the Now Playing card
+    // the round end, kept inside the clear area between the header and the Now Playing card
     const cx = Math.max(b.left + ME_R + ME_EDGE, Math.min(b.right - ME_R - ME_EDGE, px + meSide * reach));
     const cy = Math.max(b.top + ME_R + ME_EDGE, Math.min(b.bottom - ME_R - ME_EDGE, py));
     tag.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px)`;
-    // the tail (drawn pointing left) turned toward the train
-    const angle = (Math.atan2(py - cy, px - cx) * 180) / Math.PI - 180;
+    // the pointer (drawn pointing right) turned toward the train; the picture stays upright
+    const angle = (Math.atan2(py - cy, px - cx) * 180) / Math.PI;
     tag.firstElementChild.style.transform = `rotate(${angle.toFixed(1)}deg)`;
   }
 
