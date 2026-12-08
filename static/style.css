@@ -100,9 +100,9 @@ body.side-open .side { transform: none; }
 /* ---------- stage: the map fills the window, everything else floats on it ---------- */
 .stage { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
 .map-wrap { position: absolute; inset: 0; }
-#map { width: 100%; height: 100%; display: block; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
-#map.dragging { cursor: grabbing; }
-#map.dragging .station { cursor: grabbing; }
+#map { width: 100%; height: 100%; display: block; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* the map has the ordinary pointer (it still drags); a closed hand while it's being dragged */
+#map.dragging, #map.dragging .station, #map.dragging .line-hit { cursor: grabbing; }
 .map-btn {
   font: 700 11px/1 var(--font); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer;
   padding: 7px 10px; background: #fff; color: #000; border: 2px solid #000;
