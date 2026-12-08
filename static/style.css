@@ -337,10 +337,11 @@ html.holding-car, html.holding-car * {
 }
 .np-time { font: 700 calc(12px * var(--bs))/1 var(--font); }
 .np-elapsed { color: var(--c); width: calc(30px * var(--bs)); flex: none; position: relative; margin-right: calc(8px * var(--bs)); }
-/* the song's length, at the bar's right end, black on white */
+/* the song's length, black at the right end of the track, on its white: the
+   car runs over it at the end of the song (it's drawn under the car) */
 .np-length {
-  color: #000; background: #fff; flex: none; align-self: stretch; display: flex; align-items: center;
-  padding: 0 calc(5px * var(--bs)) 0 calc(8px * var(--bs));
+  position: absolute; top: 0; bottom: 0; right: 0; display: flex; align-items: center;
+  color: #000; padding: 0 calc(5px * var(--bs)) 0 calc(8px * var(--bs)); pointer-events: none;
 }
 .np-length:empty { display: none; }
 /* next to the time while Spotify is paused */
