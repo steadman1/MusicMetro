@@ -13,6 +13,8 @@ HISTORY_STATIONS = 22   # recently played songs kept on the map before they fade
 QUEUE_STATIONS = 5      # upcoming songs shown as stations under construction
 RECENT_TTL = 25         # seconds between recently-played fetches (unless the song changes)
 QUEUE_TTL = 8           # seconds between queue fetches (unless the song changes)
+TOP_TTL = 3600          # seconds between top-track fetches
+ARCHIVE_MAX = 150       # older songs kept for the map's bare track
 
 
 def _played_at(value: str) -> float:
@@ -27,7 +29,27 @@ class SpotifySource:
         self.client = client
         self._recent = ([], 0.0)
         self._queue = ([], 0.0)
+        self._top = ([], 0.0)
         self._last_id = None
+
+    def _top_tracks(self, now: float) -> list:
+        """Your long- and medium-term top tracks: songs from a while ago. Needs
+        the user-top-read scope; sign-ins from before it was added go without."""
+        if now - self._top[1] < TOP_TTL:
+            return self._top[0]
+        items = []
+        for span in ("long_term", "medium_term"):
+            try:
+                data = self.client.get("/me/top/tracks", {"time_range": span, "limit": 50})
+            except SpotifyError:
+                data = None
+            for item in (data or {}).get("items", []):
+                t = normalize_item(item)
+                if t:
+                    t["source"] = "top"
+                    items.append(t)
+        self._top = (items, now)
+        return items
 
     def state(self) -> dict:
         now = time.time()
@@ -63,6 +85,7 @@ class SpotifySource:
             "is_playing": bool(playing.get("is_playing")),
             "history": self._recent[0],
             "queue": self._queue[0],
+            "older": self._top_tracks(now),
         }
 
 
@@ -88,7 +111,7 @@ class Listening:
                         raw = self.demo.state()
                     else:
                         raw = {"current": None, "progress_ms": 0, "is_playing": False,
-                               "history": [], "queue": []}
+                               "history": [], "queue": [], "older": []}
             else:
                 raw = self.demo.state()
             return self._build(mode, raw, error)
@@ -121,7 +144,15 @@ class Listening:
                 wseen.add(t["id"])
                 window.append(t)
 
-        layout = self.planners[mode].update(window)
+        # older songs for the bare track: plays from before the window, then
+        # long-standing favourites
+        archive, aseen = [], set(wseen)
+        for t in list(raw["history"]) + list(raw.get("older", [])):
+            if t["id"] not in aseen and len(archive) < ARCHIVE_MAX:
+                aseen.add(t["id"])
+                archive.append(t)
+
+        layout = self.planners[mode].update(window, archive)
 
         tracks = {}
         for t in window:
@@ -137,6 +168,13 @@ class Listening:
             tracks[t["id"]]["queue_pos"] = pos
         if current:
             tracks[cur_id]["status"] = "now"
+        shown = {ln["track"] for ln in layout["lines"] if ln.get("past")}
+        for t in archive:
+            if t["id"] in shown:
+                tracks[t["id"]] = {k: t.get(k) for k in
+                                   ("id", "name", "artists", "artist", "album", "image",
+                                    "duration_ms", "url", "kind", "played_at", "source")}
+                tracks[t["id"]]["status"] = "past"
 
         return {
             "mode": mode,

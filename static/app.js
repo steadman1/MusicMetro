@@ -9,8 +9,8 @@
   // The car is the mockup's tag: 24px tall inside a 28px line, a 41px body
   // and a 12px point, so 53px long.
   const CAR = { body: 41, point: 12, inset: 2 };
-  const LABEL_PAD = 7;      // space between a line's start and its song name
   const ZOOM_MIN_W = 240;   // narrowest view, in map px (most zoomed in)
+  const FRAME_HISTORY = 6;  // recent songs kept in view along with the current one and the queue
 
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -28,7 +28,7 @@
   let snap = null;          // latest /api/state
   let received = 0;         // performance.now() when snap arrived
   let layout = null;        // current map layout
-  let byTrack = {};         // track id -> layout station
+  let byTrack = {};         // track id -> {code, slot, line}
   let view = null;          // the drawn layer
   let layerCount = 0;       // keeps element ids unique while layers cross-fade
   let firstRender = true;
@@ -91,7 +91,7 @@
 
   function badge(node, tid) {
     const st = byTrack[tid];
-    const c = st ? lineColor(st.line) : "#d0d0d0";
+    const c = st ? lineColor(st.slot) : "#d0d0d0";
     node.textContent = st ? st.code : "—";
     node.style.setProperty("--c", c);
     node.style.setProperty("--t", textOn(c));
@@ -99,7 +99,19 @@
 
   // ---------- polling ----------
 
+  let pollTimer = 0;
+  let polling = false;
+  let lastEndPoll = null;   // the song whose end already triggered an early poll
+
+  // Ask now rather than at the next tick (the song just ended).
+  function pollNow() {
+    if (polling) return;
+    clearTimeout(pollTimer);
+    poll();
+  }
+
   async function poll() {
+    polling = true;
     try {
       const q = new URLSearchParams();
       if (layout) q.set("have", layout.version);
@@ -121,17 +133,18 @@
       if (nowId && prevId && nowId !== prevId) arrivedUntil = received + 10000;
       if (!data.layout.unchanged) {
         layout = data.layout;
-        byTrack = Object.fromEntries(layout.stations.map((s) => [s.track, s]));
+        byTrack = layout.songs || {};
         renderMap();
       }
       updateHeader();
-      updateStations();
+      updatePulse();
       updateCard();
     } catch (err) {
       els.pill.className = "pill warn";
       els.pill.textContent = "Offline";
     } finally {
-      setTimeout(poll, document.hidden ? 10000 : POLL_MS);
+      polling = false;
+      pollTimer = setTimeout(poll, document.hidden ? 10000 : POLL_MS);
     }
   }
 
@@ -183,36 +196,26 @@
     return best ? best[0] : 0;
   }
 
-  // Shorten a label with an ellipsis until it fits `avail` px of its line.
-  function fitLabel(text, tp, avail) {
-    const full = tp.textContent;
-    if (avail < 24) { tp.textContent = ""; return; }
-    let n = full.length;
-    while (n > 1 && text.getComputedTextLength() > avail) {
-      n -= 1;
-      tp.textContent = full.slice(0, n).trimEnd() + "…";
-    }
-  }
-
   function renderMap() {
     const uid = ++layerCount;
     if (!cam) els.map.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
     els.map.style.setProperty("--station-stroke", layout.stationStroke);
     drawGrid();
-    els.empty.hidden = layout.stations.length > 0;
+    els.empty.hidden = layout.lines.length > 0;
 
-    const before = view ? new Set(Object.keys(view.stations)) : new Set();
+    const before = view ? view.keys : new Set();
     const old = view && view.root;
     const root = el("g", { class: "layer entering" }, els.map);
     const defs = el("defs", {}, root);
     const gLines = el("g", {}, root);
-    const gLabels = el("g", {}, root);
     const gCar = el("g", { class: "car" }, root);
     const gPulse = el("g", {}, root);
     const gStations = el("g", {}, root);
 
-    const R = layout.stationRadius;
     const legs = {};
+    const trail = [];   // edges around the train, for framing the camera
+    // the camera follows the train: the last few songs, this one and the queue
+    const nearTrain = new Set(snap ? [...snap.history.slice(0, FRAME_HISTORY), ...(snap.now ? [snap.now.track] : []), ...snap.queue] : []);
     layout.lines.forEach((ln, i) => {
       if (!ln.d) return;
       const c = lineColor(ln.slot);
@@ -221,78 +224,53 @@
       if (firstRender) {
         path.style.setProperty("--len", len);
         path.style.strokeDasharray = `${len} ${len}`;
-        path.style.animationDelay = `${i * 0.06}s`;
+        path.style.animationDelay = `${Math.min(i * 0.025, 1.5)}s`;
         path.classList.add("draw");
       }
-
-      // the song's name along its line, always reading left to right
-      const dx = ln.end[0] - ln.start[0];
-      const dy = ln.end[1] - ln.start[1];
-      const flip = dx < -1 || (Math.abs(dx) <= 1 && dy < 0);
-      const pid = `mm-lp-${uid}-${ln.id}`;
-      el("path", { id: pid, d: flip ? ln.d_rev : ln.d }, defs);
-      const text = el("text", { class: "leg-label", fill: textOn(c), dy: "0.357em" }, gLabels);
-      const stationEdge = R + layout.stationStroke / 2;
-      // the name starts beside the song's own station, as in the mockup, so the
-      // car sweeps through it as the song plays
-      const from = stationEdge + LABEL_PAD;
-      const tp = el("textPath", flip
-        ? { href: `#${pid}`, startOffset: len - from, "text-anchor": "end" }
-        : { href: `#${pid}`, startOffset: from }, text);
-      const t = snap.tracks[ln.track];
-      tp.textContent = t ? t.name : "";
-      fitLabel(text, tp, len - 2 * (stationEdge + LABEL_PAD));
-      if (firstRender) {
-        text.classList.add("label-in");
-        text.style.animationDelay = `${1.2 + i * 0.06}s`;
+      if (ln.track) {
+        path.classList.add("song");
+        path.addEventListener("mouseenter", (e) => showTip(ln.track, e));
+        path.addEventListener("mousemove", moveTip);
+        path.addEventListener("mouseleave", hideTip);
+        path.addEventListener("click", () => {
+          if (dragged) return;
+          const t = snap && snap.tracks[ln.track];
+          if (t && t.url) window.open(t.url, "_blank", "noopener");
+        });
+        if (nearTrain.has(ln.track)) trail.push(ln);
       }
-
-      const samples = [];
-      for (let s = 0; s <= len; s += 2) samples.push([s, path.getPointAtLength(s)]);
-      const a = byTrack[ln.track];
-      const b = byTrack[ln.to];
-      legs[ln.id] = {
-        ln, path, len, text, color: c,
-        sA: a ? nearestLength(samples, a.center[0], a.center[1]) : 0,
-        sB: b ? nearestLength(samples, b.center[0], b.center[1]) : len,
-      };
+      const leg = { ln, path, len, color: c, sA: 0, sB: len };
+      if (ln.track && snap && snap.now && ln.track === snap.now.track && ln.from && ln.to) {
+        const samples = [];
+        for (let s = 0; s <= len; s += 2) samples.push([s, path.getPointAtLength(s)]);
+        leg.sA = nearestLength(samples, ln.from[0], ln.from[1]);
+        leg.sB = nearestLength(samples, ln.to[0], ln.to[1]);
+      }
+      legs[ln.id] = leg;
     });
 
-    const stations = {};
+    const keys = new Set();
     layout.stations.forEach((st, i) => {
+      const key = st.key.join(",");
+      keys.add(key);
       const g = el("g", { class: "station" }, gStations);
       el(st.tag, Object.assign({ class: "shape" }, st.attrs), g);
-      el("circle", { class: "hit", cx: st.center[0], cy: st.center[1], r: R + 6 }, g);
       if (firstRender) {
         g.classList.add("pop");
-        g.style.animationDelay = `${0.5 + i * 0.03}s`;
-      } else if (!before.has(st.track)) {
+        g.style.animationDelay = `${0.4 + Math.min(i * 0.012, 1.2)}s`;
+      } else if (!before.has(key)) {
         g.classList.add("pop");
         g.style.animationDelay = "0.4s";
       }
-      g.style.setProperty("--hover", lineColor(st.line));
-      g.addEventListener("mouseenter", (e) => showTip(st.track, e));
-      g.addEventListener("mousemove", moveTip);
-      g.addEventListener("mouseleave", hideTip);
-      g.addEventListener("click", () => {
-        if (dragged) return;
-        const t = snap && snap.tracks[st.track];
-        if (t && t.url) window.open(t.url, "_blank", "noopener");
-      });
-      stations[st.track] = { g, st };
     });
 
-    // the car: an arrow tag riding a line, showing its name in reverse colours
-    const clipId = `mm-car-${uid}`;
-    const clip = el("clipPath", { id: clipId }, defs);
-    const shape = carShape();
-    const clipShape = el("polygon", { points: shape }, clip);
-    const carBody = el("polygon", { class: "car-body", points: shape }, gCar);
+    // the car: the mockup's pointed tag, riding the now-playing song's edge
+    const carBody = el("polygon", { class: "car-body", points: carShape() }, gCar);
     gCar.style.opacity = 0;
-    const car = { g: gCar, body: carBody, clipShape, clipId, inv: null, leg: null };
+    const car = { g: gCar, body: carBody, leg: null };
 
-    view = { root, legs, stations, gPulse, car };
-    frameContent(gLines, gStations);
+    view = { root, legs, keys, gPulse, car };
+    frameContent(trail);
 
     // a timer, not an animation frame: frames pause in background tabs
     setTimeout(() => root.classList.remove("entering"), 30);
@@ -310,18 +288,23 @@
     return [[-l, -h], [k, -h], [l, 0], [k, h], [-l, h]].map((p) => p.join(",")).join(" ");
   }
 
-  // Fit the camera to the stations in use, so the network fills the screen
-  // however small it is; frame() eases the viewBox toward it.
-  function frameContent(gLines, gStations) {
-    const boxes = [gLines, gStations].map((g) => g.getBBox()).filter((b) => b.width || b.height);
-    if (!boxes.length) {
+  // Fit the camera to the stretch of trail around the train, so it fills the
+  // screen; the rest of the map runs off around it.
+  // frame() eases the viewBox toward it.
+  function frameContent(trail) {
+    const pts = [];
+    for (const ln of trail) {
+      if (ln.start) pts.push(ln.start);
+      if (ln.end) pts.push(ln.end);
+    }
+    if (!pts.length) {
       camTarget = [0, 0, layout.width, layout.height];
     } else {
-      const x0 = Math.min(...boxes.map((b) => b.x));
-      const y0 = Math.min(...boxes.map((b) => b.y));
-      const x1 = Math.max(...boxes.map((b) => b.x + b.width));
-      const y1 = Math.max(...boxes.map((b) => b.y + b.height));
-      const m = 80;
+      const xs = pts.map((p) => p[0]);
+      const ys = pts.map((p) => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs);
+      const y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const m = 110;
       const w = Math.max(x1 - x0 + 2 * m, 900);
       const h = Math.max(y1 - y0 + 2 * m, 500);
       camTarget = [(x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h];
@@ -464,46 +447,69 @@
     els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
   }
 
-  // The card keeps the mockup's 686px layout; on narrow screens it is scaled down.
+  // The card spans the window, 18px in from each side. Below the mockup's
+  // 686px it keeps that layout and is scaled down instead.
+  const CARD_MIN = 686;
   function scaleCard() {
     // body width, not innerWidth: on phones the unscaled card can widen the
     // layout viewport and make innerWidth report more than the screen
-    const k = Math.min(1, (document.body.clientWidth - 24) / 690);
+    const avail = document.body.clientWidth - 36;
+    els.np.style.width = `${Math.max(CARD_MIN, avail)}px`;
+    const k = Math.min(1, avail / CARD_MIN);
     els.np.style.zoom = k < 1 ? String(k) : "";
+    marqueeBoxes().forEach(fitMarquee);
   }
 
-  function updateStations() {
+  // ---------- sliding text ----------
+
+  const marqueeBoxes = () => [els.title, els.artist, els.nextTitle, els.nextArtist];
+
+  function setMarquee(box, text) {
+    const span = box.querySelector(".mq");
+    if (span.textContent === text) return;
+    span.textContent = text;
+    fitMarquee(box);
+  }
+
+  // Text wider than its box slides across to its end and back, pausing at each
+  // end, at a reading pace.
+  function fitMarquee(box) {
+    const span = box.querySelector(".mq");
+    span.classList.remove("slide");
+    const over = span.offsetWidth - box.clientWidth;
+    if (over <= 1) return;
+    const travel = over / 60;                       // seconds, at 60px a second
+    const dur = Math.max(5, (2 * travel) / 0.64);   // the slides take 64% of a cycle
+    span.style.setProperty("--mq-shift", `${-over}px`);
+    span.style.setProperty("--mq-dur", `${dur.toFixed(2)}s`);
+    void span.offsetWidth;                          // restart from the beginning
+    span.classList.add("slide");
+  }
+
+  // Pulse rings on the station the now-playing song is heading for.
+  function updatePulse() {
     if (!view || !snap) return;
-    for (const [tid, s] of Object.entries(view.stations)) {
-      const t = snap.tracks[tid];
-      s.g.classList.toggle("now", !!t && t.status === "now");
-    }
-    // pulse rings on the now-playing station
     view.gPulse.replaceChildren();
-    const nowSt = snap.now && byTrack[snap.now.track];
-    if (nowSt) {
+    const nowSong = snap.now && byTrack[snap.now.track];
+    const ln = nowSong && layout.lines[nowSong.line];
+    if (ln && ln.to) {
       for (const cls of ["pulse", "pulse b"]) {
-        el("circle", { class: cls, cx: nowSt.center[0], cy: nowSt.center[1], r: layout.stationRadius + 1, stroke: lineColor(nowSt.line) }, view.gPulse);
+        el("circle", { class: cls, cx: ln.to[0], cy: ln.to[1], r: layout.stationRadius + 1, stroke: lineColor(ln.slot) }, view.gPulse);
       }
     }
   }
 
   // ---------- the car ----------
 
-  // Where the car is: on the now-playing song's own line (which runs to the
-  // next song's station) while it plays, or parked at the end of the line into
-  // the now-playing station when nothing is queued after it.
+  // The car rides the now-playing song's edge, from the station where the
+  // song before it ended to the next one, as the song plays.
   function carPosition() {
     const nowId = snap && snap.now && snap.now.track;
-    if (!nowId || !view) return null;
-    const legs = Object.values(view.legs);
-    const out = legs.find((l) => l.ln.track === nowId);
-    if (out) {
-      const t = currentTrack();
-      return { leg: out, p: t ? Math.min(1, elapsedMs() / (t.duration_ms || 1)) : 0 };
-    }
-    const into = legs.find((l) => l.ln.to === nowId);
-    return into ? { leg: into, p: 1 } : null;
+    const song = nowId && byTrack[nowId];
+    const leg = song && view && view.legs[song.line];
+    if (!leg) return null;
+    const t = currentTrack();
+    return { leg, p: t ? Math.min(1, elapsedMs() / (t.duration_ms || 1)) : 0 };
   }
 
   function placeAt(path, len, s, flip) {
@@ -526,22 +532,12 @@
     }
     const { leg, p } = pos;
     if (car.leg !== leg) {
-      // a new line: take on its colours and a reversed-colour copy of its name
       car.leg = leg;
       car.body.setAttribute("fill", textOn(leg.color));
-      if (car.inv) car.inv.remove();
-      car.inv = leg.text.cloneNode(true);
-      car.inv.removeAttribute("style");
-      car.inv.removeAttribute("class");
-      car.inv.setAttribute("class", "leg-label");
-      car.inv.setAttribute("fill", leg.color);
-      car.inv.setAttribute("clip-path", `url(#${car.clipId})`);
-      car.g.appendChild(car.inv);
     }
     const s = leg.sA + (leg.sB - leg.sA) * p;
     const tf = placeAt(leg.path, leg.len, s, leg.sB < leg.sA);
     car.body.setAttribute("transform", tf);
-    car.clipShape.setAttribute("transform", tf);
     car.g.style.opacity = 1;
   }
 
@@ -573,32 +569,32 @@
     const t = currentTrack();
     els.np.classList.toggle("idle", !t);
     if (t) {
-      els.title.textContent = t.name;
+      setMarquee(els.title, t.name);
       if (t.url) els.title.href = t.url; else els.title.removeAttribute("href");
       badge(els.badge, t.id);
-      els.artist.textContent = byArtist(t) + (t.album ? `—${t.album}` : "");
+      setMarquee(els.artist, byArtist(t) + (t.album ? `—${t.album}` : ""));
       const st = byTrack[t.id];
-      els.bar.style.setProperty("--c", st ? lineColor(st.line) : COLORS[0]);
+      els.bar.style.setProperty("--c", st ? lineColor(st.slot) : COLORS[0]);
     } else {
-      els.title.textContent = "No train in service";
+      setMarquee(els.title, "No train in service");
       els.title.removeAttribute("href");
       els.badge.textContent = "—";
       els.badge.style.setProperty("--c", "#d0d0d0");
       const last = snap && snap.history.length ? snap.tracks[snap.history[0]] : null;
-      els.artist.textContent = last ? `Last stop: ${last.name} ${byArtist(last)}` : "Start playing on Spotify";
+      setMarquee(els.artist, last ? `Last stop: ${last.name} ${byArtist(last)}` : "Start playing on Spotify");
     }
 
     const nextId = snap && snap.queue[0];
     const next = nextId && snap.tracks[nextId];
     if (next) {
       badge(els.nextBadge, nextId);
-      els.nextTitle.textContent = next.name;
-      els.nextArtist.textContent = byArtist(next);
+      setMarquee(els.nextTitle, next.name);
+      setMarquee(els.nextArtist, byArtist(next));
     } else {
       els.nextBadge.textContent = "—";
       els.nextBadge.style.setProperty("--c", "#d0d0d0");
-      els.nextTitle.textContent = "End of the line";
-      els.nextArtist.textContent = t ? "Nothing queued" : "";
+      setMarquee(els.nextTitle, "End of the line");
+      setMarquee(els.nextArtist, t ? "Nothing queued" : "");
     }
 
     els.later.replaceChildren();
@@ -627,6 +623,10 @@
     els.hatch.style.clipPath = `inset(0 0 0 ${(x + 31).toFixed(2)}px)`;
 
     const left = dur - e;
+    if (t && left <= 0 && snap.now.is_playing && lastEndPoll !== t.id) {
+      lastEndPoll = t.id;
+      setTimeout(pollNow, 400);
+    }
     const arrived = performance.now() < arrivedUntil;
     const text = arrived ? "Arrived" : t ? `Arr ${fmt(left)}` : "Arr —";
     if (els.arr.textContent !== text) els.arr.textContent = text;
@@ -635,24 +635,26 @@
 
   // ---------- tooltip ----------
 
+  // The song card that opens over an edge: the now-playing card in small.
   function showTip(tid, e) {
     const t = snap && snap.tracks[tid];
     const st = byTrack[tid];
     if (!t || !st) return;
-    const c = lineColor(st.line);
+    const c = lineColor(st.slot);
     els.tip.replaceChildren();
     els.tip.style.setProperty("--c", c);
     els.tip.style.setProperty("--t", textOn(c));
-    const top = html("div", "tip-top", null, els.tip);
-    const b = html("span", "badge tip-badge", null, top);
+    let status;
+    if (t.status === "now") status = `Now playing · ${fmt(elapsedMs())} of ${fmt(t.duration_ms)}`;
+    else if (t.status === "queued") status = `Arriving · #${t.queue_pos + 1} in queue`;
+    else if (t.status === "past") status = t.played_at ? `Departed ${ago(t.played_at)}` : "From a while ago";
+    else status = t.played_at ? `Departed ${ago(t.played_at)}` : "Departed";
+    html("div", "tip-bar", status, els.tip);
+    html("div", "tip-title", t.name, els.tip);
+    const sub = html("div", "tip-sub", null, els.tip);
+    const b = html("span", "badge tip-badge", null, sub);
     badge(b, tid);
-    html("div", "tip-title", t.name, top);
-    html("div", "tip-meta", byArtist(t) + (t.album ? `—${t.album}` : ""), els.tip);
-    let foot;
-    if (t.status === "now") foot = "Now playing";
-    else if (t.status === "queued") foot = `Arriving · #${t.queue_pos + 1} in queue`;
-    else foot = t.played_at ? `Departed ${ago(t.played_at)}` : "Departed";
-    html("div", "tip-foot", foot, els.tip);
+    html("span", "tip-artist", byArtist(t) + (t.album ? `—${t.album}` : ""), sub);
     els.tip.hidden = false;
     moveTip(e);
   }

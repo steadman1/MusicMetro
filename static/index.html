@@ -26,7 +26,7 @@
 
   <main class="stage">
     <div class="map-wrap" id="map-wrap">
-      <svg id="map" role="img" aria-label="Metro map of your recent listening. Scroll or pinch to zoom, drag to move." preserveAspectRatio="xMidYMid meet"></svg>
+      <svg id="map" role="img" aria-label="Metro map of your listening: each song is a stretch of track. Scroll or pinch to zoom, drag to move, hover a line for its song." preserveAspectRatio="xMidYMid meet"></svg>
       <button class="fit-btn" id="fit-btn" type="button" hidden>Fit map</button>
       <div class="empty" id="empty" hidden>
         <p class="empty-title">No service yet</p>
@@ -46,10 +46,10 @@
       </div>
     </div>
     <div class="np-main">
-      <a class="np-title" id="np-title" target="_blank" rel="noopener">No train in service</a>
+      <a class="np-title" id="np-title" target="_blank" rel="noopener"><span class="mq">No train in service</span></a>
       <div class="np-sub">
         <span class="badge" id="np-badge">—</span>
-        <span class="np-artist" id="np-artist">Start playing on Spotify</span>
+        <span class="np-artist" id="np-artist"><span class="mq">Start playing on Spotify</span></span>
       </div>
     </div>
     <div class="np-next">
@@ -60,8 +60,8 @@
       <div class="np-next-song">
         <span class="badge" id="next-badge">—</span>
         <div class="np-next-text">
-          <div class="np-next-title" id="next-title">End of the line</div>
-          <div class="np-next-artist" id="next-artist">Queue is empty</div>
+          <div class="np-next-title" id="next-title"><span class="mq">End of the line</span></div>
+          <div class="np-next-artist" id="next-artist"><span class="mq">Queue is empty</span></div>
         </div>
       </div>
       <div class="np-vert" id="np-arr">Arr —</div>

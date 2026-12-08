@@ -25,6 +25,26 @@ _CATALOG = {
     "Dot Matrix": ("Departure Board", ["Delayed", "On Time", "Cancelled", "Platform Change"]),
 }
 
+# older records: never in the demo's current rotation, they turn up on the
+# map's bare track as songs from a while ago
+_OLDER = {
+    "Velvet Junction": ("Early Morning Stock", ["Shunting Yard", "Coal Tender", "Branch Line",
+                                                "Request Stop", "Milk Train"]),
+    "Neon Tram": ("Overhead Wires", ["Catenary", "Trolley Pole", "Spark Gap", "Tram Shed"]),
+    "Mira Okafor": ("Season Ticket", ["Annual Pass", "Peak Fare", "Railcard", "Single Journey"]),
+    "The Switchbacks": ("Gradients", ["Ruling Grade", "Zig Zag", "Summit Tunnel"]),
+    "Lumen Park": ("Concourse", ["Clock Tower", "Lost Property", "Waiting Room"]),
+    "Casey Rowe": ("Slow Train", ["Halt", "Branch Closure", "Last Excursion", "Sleeper"]),
+    "Ana Lux": ("Ring Road", ["Beltway", "Ring Main", "Inner Circle"]),
+    "Brakeman": ("Heavy Haul", ["Ballast", "Sleepers", "Hump Yard"]),
+    "Arlo & The Signals": ("Semaphore", ["Home Signal", "Distant", "Token"]),
+    "Kiyo": ("Local", ["Kodama", "Hikari", "Commuter Rapid"]),
+    "Dot Matrix": ("Timetable", ["Connections", "Replacement Bus", "First Departure", "Last Call"]),
+    "Halden Rhee": ("Night Freight", ["Container", "Gantry", "Reefer"]),
+    "Ottoline": ("Funicular", ["Counterweight", "Passing Loop", "Upper Station"]),
+    "Pell Street": ("Monorail", ["Beam", "Straddle", "Futureland"]),
+}
+
 # favourites come up more often, so some lines get long
 _WEIGHTS = {"Velvet Junction": 6, "Mira Okafor": 5, "Neon Tram": 4, "Casey Rowe": 3,
             "Dot Matrix": 3, "The Switchbacks": 2, "Lumen Park": 2, "Ana Lux": 2,
@@ -43,6 +63,22 @@ for _artist, (_album, _songs) in _CATALOG.items():
             "duration_ms": 45_000 + (sum(map(ord, _song)) % 5) * 7_000,
             "uri": None,
             "kind": "track",
+        })
+
+OLDER_TRACKS = []
+for _artist, (_album, _songs) in _OLDER.items():
+    for _n, _song in enumerate(_songs):
+        OLDER_TRACKS.append({
+            "id": f"demo-old-{_artist}-{_n}".replace(" ", "_"),
+            "name": _song,
+            "artists": [_artist],
+            "artist": _artist,
+            "album": _album,
+            "image": None,
+            "duration_ms": 180_000 + (sum(map(ord, _song)) % 7) * 11_000,
+            "uri": None,
+            "kind": "track",
+            "source": "older",
         })
 
 
@@ -90,4 +126,5 @@ class DemoSession:
             "is_playing": True,
             "history": history,   # newest first
             "queue": queue,
+            "older": [dict(t) for t in OLDER_TRACKS],
         }

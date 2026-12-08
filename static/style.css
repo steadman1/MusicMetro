@@ -105,24 +105,38 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .pulse.b { animation-delay: 1s; }
 @keyframes pulse { from { transform: scale(1); opacity: 0.9; } to { transform: scale(3.2); opacity: 0; } }
 
-/* ---------- tooltip ---------- */
+/* ---------- song card (hovering an edge) ---------- */
+.line.song { cursor: pointer; }
+.line.song:hover { filter: brightness(1.08) saturate(1.1); }
 .tip {
-  position: fixed; z-index: 10; pointer-events: none; min-width: 200px; max-width: 320px;
-  background: #fff; color: #000; border: 3px solid #000; box-shadow: 4px 4px 0 #000;
+  position: fixed; z-index: 10; pointer-events: none; width: max-content; min-width: 240px; max-width: 380px;
+  background: #fff; color: #000; border: 2px solid #000; box-shadow: 4px 4px 0 #000;
 }
-.tip-top { display: flex; align-items: center; gap: 8px; padding: 7px 9px 5px; }
-.tip-badge { width: 34px; height: 34px; font-size: 13px; }
-.tip-title { font-weight: 700; font-size: 15px; line-height: 1.15; }
-.tip-meta { padding: 0 9px 8px; font-size: 12px; color: #333; }
-.tip-foot { border-top: 2px solid #000; padding: 4px 9px; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; background: var(--c, #FDE95B); color: var(--t, #000); }
+.tip-bar {
+  background: #000; color: var(--c, #fbea55); font: 700 12px/1 var(--font);
+  padding: 4px 8px 5px; white-space: nowrap;
+}
+.tip-title { font: 700 28px/30px var(--font); padding: 6px 10px 0; overflow-wrap: anywhere; }
+.tip-sub { display: flex; align-items: center; gap: 8px; padding: 6px 10px 10px; }
+.tip-badge { width: 36px; height: 36px; font-size: 17px; }
+.tip-artist { font: 700 17px/20px var(--font); }
 
 /* ---------- now playing card ----------
-   Sizes are the Figma mockup's, in px: 686 x 246 overall, 2px black rules,
-   a 22px top bar, a 142px title block and a 76px next-up row. */
+   Sizes are the Figma mockup's, in px: 246 tall, 2px black rules, a 22px top
+   bar, a 142px title block and a 76px next-up row. It spans the window, 18px
+   in from each side (app.js sets the width; below 686px it scales down). */
 .np {
   position: relative; z-index: 3; flex: none;
   width: 686px; margin: 6px auto 18px; background: #fff; color: #000;
   border: 2px solid #000; transform-origin: bottom center;
+}
+/* text too long for its box slides across and back instead of being cut off */
+.mq { display: inline-block; white-space: nowrap; }
+.mq.slide { animation: mqSlide var(--mq-dur, 8s) ease-in-out infinite; }
+@keyframes mqSlide {
+  0%, 18% { transform: translateX(0); }
+  50%, 68% { transform: translateX(var(--mq-shift, 0)); }
+  100% { transform: translateX(0); }
 }
 .np-bar {
   --c: #fbea55;
@@ -147,7 +161,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .np-main { height: 142px; padding: 7px 18px 0; min-width: 0; }
 .np-title {
   display: block; font: 700 57px/57px var(--font); letter-spacing: 0;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: inherit; text-decoration: none;
+  white-space: nowrap; overflow: hidden; color: inherit; text-decoration: none;
 }
 /* text that clips (overflow: hidden for the ellipsis) gets room above and
    below its tight line box for accents and descenders (g, j, p, q, y);
@@ -157,7 +171,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 }
 .np-title[href]:hover { text-decoration: underline; text-decoration-thickness: 4px; }
 .np-sub { display: flex; align-items: center; gap: 11px; margin: 3px 0 0 1px; height: 57px; min-width: 0; }
-.np-artist { font: 700 38px/1 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-artist { flex: 1 1 auto; min-width: 0; font: 700 38px/1 var(--font); white-space: nowrap; overflow: hidden; }
 .badge {
   --c: #fbea55; --t: #000;
   flex: none; display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 50%;
@@ -182,7 +196,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .np-next-song { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 11px; padding-left: 10px; }
 .np-next-text { min-width: 0; }
 .np-next-title, .np-next-artist {
-  font: 700 28px/26px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font: 700 28px/26px var(--font); white-space: nowrap; overflow: hidden;
 }
 .np-later { display: flex; align-items: center; gap: 1px; padding: 0 10px; }
 .np-later .badge { cursor: default; }

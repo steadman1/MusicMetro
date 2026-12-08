@@ -25,6 +25,7 @@ SCOPES = " ".join([
     "user-read-currently-playing",
     "user-read-playback-state",
     "user-read-recently-played",
+    "user-top-read",     # older favourites, shown on the map's bare track
 ])
 
 
