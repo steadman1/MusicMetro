@@ -736,8 +736,19 @@ class Planner:
                     e.song = tid
                     self.route[tid] = (e.a, e.b)
         self.links = []   # dashed links: (from station, to station, slot, song it leads to)
+        oriented = set()   # queued songs whose direction was chosen this update
         for i, t in enumerate(window):
             tid, s = t["id"], slot_of[t["id"]]
+            if i > now_at and tid in self.route and tid not in oriented and tid not in self.jumped:
+                # a run of queued songs that already have lines: run each line
+                # whichever way means the fewest flights between them
+                run = []
+                for u in ids[i:]:
+                    if u not in self.route or u in self.jumped or u in self.gone_by:
+                        break
+                    run.append(u)
+                self._orient_run(run, v)
+                oriented.update(run)
             if tid in self.gone_by:
                 # a song that played without being queued: its line is gone,
                 # but the trail carries on from where it ended
@@ -756,11 +767,11 @@ class Planner:
                     # started): its flight path stays while both songs are here
                     self.links.append((v, a, s, tid))
                 if not ok and i > now_at:
-                    # a queued song that already has a line keeps it. If the
-                    # line starts where the queue ends, it simply carries on (run
-                    # the other way if need be); otherwise a dashed link joins
-                    # the end of the queue to the nearer end of its line.
-                    if b == v or _cheb(b, v) < _cheb(a, v):
+                    # a queued song that already has a line keeps it, run the
+                    # way _orient_run chose. If it starts where the queue ends,
+                    # it simply carries on; otherwise a dashed link (a flight)
+                    # joins the end of the queue to the start of its line.
+                    if tid not in oriented and (b == v or _cheb(b, v) < _cheb(a, v)):
                         a, b = b, a
                         self.route[tid] = (a, b)
                     if a != v:
@@ -889,6 +900,32 @@ class Planner:
                 and now_id not in self._queued_before and now_id not in self.route
                 and now_id not in self.gone_by):
             self.passing.add(now_id)
+
+    def _orient_run(self, run: list, start) -> None:
+        """Directions for consecutive queued songs that already have lines (from
+        the station `start`, where the queue has got to): each line may be run
+        either way, and they're chosen together so that as few songs as
+        possible need a flight, then so as to turn as few as possible round,
+        then for the shortest flights."""
+        states = [((0, 0, 0), start, [])]   # (cost, end station, flips so far)
+        for tid in run:
+            a, b = self.route[tid]
+            nxt = []
+            for flip in (False, True):
+                s0, e = (b, a) if flip else (a, b)
+                best = None
+                for cost, end, flips in states:
+                    gap = end is not None and s0 != end
+                    c = (cost[0] + gap, cost[1] + flip, cost[2] + (_cheb(end, s0) if gap else 0))
+                    if best is None or c < best[0]:
+                        best = (c, e, flips + [flip])
+                nxt.append(best)
+            states = nxt
+        flips = min(states, key=lambda st: st[0])[2]
+        for tid, flip in zip(run, flips):
+            if flip:
+                a, b = self.route[tid]
+                self.route[tid] = (b, a)
 
     def pin(self, track_id: str) -> bool:
         """A song you picked is playing: it stays on the edge it's on (a recent,
