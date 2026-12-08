@@ -12,6 +12,19 @@
   const CAR_INSET = 4.5;
   const CAR_D = "M0 1C0 0.447715 0.447715 0 1 0H17.1509C17.7061 0 18.2503 0.154057 18.7232 0.445025L23.1161 3.14834C23.7506 3.53883 23.7506 4.46117 23.1161 4.85166L18.7232 7.55498C18.2503 7.84594 17.7061 8 17.1509 8H1C0.447716 8 0 7.55228 0 7V1Z";
   const ZOOM_MIN_W = 240;   // narrowest view, in map px (most zoomed in)
+  const ZOOM_MAX_W = 4000;  // widest view, in map px (most zoomed out), at most
+  const ZOOM_MARGIN = 400;  // ... or the whole network and this much around it, if that's less
+
+  // How far out the view may go: the network and a margin, or ZOOM_MAX_W.
+  function maxViewWidth() {
+    if (!layout || !layout.stations.length) return ZOOM_MAX_W;
+    const xs = layout.stations.map((s) => s.center[0]);
+    const ys = layout.stations.map((s) => s.center[1]);
+    const r = els.map.getBoundingClientRect();
+    const aspect = r.width && r.height ? r.width / r.height : 1.6;
+    const w = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * aspect) + 2 * ZOOM_MARGIN;
+    return Math.max(ZOOM_MIN_W * 4, Math.min(ZOOM_MAX_W, w));
+  }
   const FRAME_HISTORY = 6;  // recent songs kept in view along with the current one and the queue
 
   const $ = (id) => document.getElementById(id);
@@ -201,21 +214,13 @@
     }
   }
 
-  // A new network from the server (a song was picked): clear the old map so
-  // the new one builds from the train's station, like the first one.
+  // A new network from the server (a song was picked). The map isn't wiped:
+  // whatever is on both maps (the song you clicked, its stations) stays exactly
+  // where it is, the old network fades out around it, and the new one floods
+  // in from the train's station like the first map did.
   function startOver() {
-    if (!scene) return;
-    const old = scene.root;
-    old.style.transition = "opacity 0.4s ease";
-    old.style.opacity = "0";
-    old.style.pointerEvents = "none";
-    setTimeout(() => old.remove(), 450);
-    scene = null;
-    view = null;
-    tweens.clear();
     setFocus(null);
     firstRender = true;
-    if (!following) resetView();
   }
 
   async function poll() {
@@ -746,7 +751,8 @@
   function fitView(box) {
     const { r, h: clearH, fy } = clearArea();
     if (!r.width || !r.height) return box.slice();
-    const k = Math.max(box[2] / r.width, box[3] / clearH);   // map px per screen px
+    let k = Math.max(box[2] / r.width, box[3] / clearH);   // map px per screen px
+    k = Math.min(k, maxViewWidth() / r.width);              // never wider than the zoom-out limit
     const w = r.width * k, h = r.height * k;
     const cx = box[0] + box[2] / 2, cy = box[1] + box[3] / 2;
     return [cx - w / 2, cy - h * fy, w, h];
@@ -784,7 +790,7 @@
   // still, or, while following the train, keeping the train in the middle.
   function zoomAt(clientX, clientY, factor) {
     if (!cam) return;
-    const maxW = layout ? layout.width * 1.6 : 4000;
+    const maxW = maxViewWidth();
     if (following) {
       // zoom the view the camera is gliding to, around the train
       const base = camTarget || cam;

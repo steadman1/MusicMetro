@@ -107,6 +107,8 @@ class Listening:
         """Play a song now, then rebuild the map around the new queue once
         Spotify (or the demo) reports it playing. Raises PlaybackError."""
         mode = "spotify" if self.client.authed and not demo else "demo"
+        with self._lock:
+            keep = self.planners[mode].kept_edge(track_id)   # the clicked song stays put
         if mode == "demo":
             with self._lock:
                 if not self.demo.play(track_id):
@@ -116,7 +118,7 @@ class Listening:
             with self._lock:
                 self.spotify.forget()
         with self._lock:
-            self._regen[mode] = (track_id, time.time() + 8)
+            self._regen[mode] = (track_id, time.time() + 8, keep)
 
     def snapshot(self, force_demo: bool = False) -> dict:
         mode = "spotify" if self.client.authed and not force_demo else "demo"
@@ -140,7 +142,7 @@ class Listening:
             current = raw.get("current")
             if regen and ((current and current["id"] == regen[0]) or time.time() > regen[1]):
                 del self._regen[mode]
-                self.planners[mode] = Planner()
+                self.planners[mode] = Planner(keep=regen[2])
             return self._build(mode, raw, error)
 
     def _build(self, mode: str, raw: dict, error: str | None) -> dict:

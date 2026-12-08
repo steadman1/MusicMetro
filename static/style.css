@@ -98,14 +98,13 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .line.ghost { pointer-events: none; }
 .grid-dot { fill: var(--dot); }
 
-/* the ground: water and parks, the UI's blue and green softened toward white;
-   a stroke in the fill colour with round joins rounds every corner */
+/* the ground: water and parks, the UI's blue and green softened toward white
+   (the server rounds every corner) */
 .terrain { pointer-events: none; transition: opacity 0.6s ease, filter 0.25s ease; }
 .terrain.fresh, .terrain.gone { opacity: 0; }
-.terrain-water, .terrain-park { stroke-width: 26px; stroke-linejoin: round; }
-.terrain-water, .terrain-river { fill: var(--water); stroke: var(--water); }
-.terrain-river { fill: none; stroke-linejoin: round; stroke-linecap: round; }
-.terrain-park { fill: var(--park); stroke: var(--park); }
+.terrain-water { fill: var(--water); }
+.terrain-river { fill: none; stroke: var(--water); stroke-linejoin: round; stroke-linecap: round; }
+.terrain-park { fill: var(--park); }
 #map.focus .terrain { filter: grayscale(1); opacity: 0.55; }
 
 .line { fill: none; stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; }

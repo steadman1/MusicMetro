@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import math
 import random
 import secrets
 import time
@@ -148,8 +149,12 @@ class _Edge:
 class Planner:
     """The random map, and where each song in the window runs on it."""
 
-    def __init__(self, seed: int | None = None) -> None:
+    def __init__(self, seed: int | None = None, keep: dict | None = None) -> None:
+        """keep: a song's edge from the previous map (see kept_edge) to build the
+        new one around, so the song you clicked stays exactly where it was."""
         self.rng = random.Random(seed)
+        self.keep = keep
+        self.kept_look = keep   # drawn exactly as on the old map, for as long as it lasts
         self.slots: list = [None] * MAX_ARTIST_SLOTS
         self.artist_slot: dict = {}
         self.anchors: dict = {}      # slot -> cluster centre cell
@@ -307,7 +312,7 @@ class Planner:
                     continue
                 if all(_cheb(c, o) >= gap for o in centres):
                     centres.append(c)
-        stations = []
+        stations = [(n, None) for n in self.nodes]   # a kept song's stations, if any
         for group, c in enumerate(centres):
             self.anchors.setdefault(group % MAX_ARTIST_SLOTS, c)
             want = rng.randint(*CLUSTER_STATIONS)
@@ -316,7 +321,7 @@ class Planner:
                     break
                 p = (c[0] + rng.randint(-CLUSTER_SPREAD, CLUSTER_SPREAD),
                      c[1] + rng.randint(-CLUSTER_SPREAD, CLUSTER_SPREAD))
-                if self._inside(p) and all(_cheb(p, q) >= MIN_GAP for q, _ in stations):
+                if self._inside(p) and p not in self.through and all(_cheb(p, q) >= MIN_GAP for q, _ in stations):
                     stations.append((p, group))
                     want -= 1
         return stations
@@ -330,8 +335,35 @@ class Planner:
         they don't overlap it or each other. Returned as SVG path data."""
         rng = self.rng
         half = CELL_SIZE / 2
-        to_px = lambda x, y: f"{10 + x * half:.1f},{10 + y * half:.1f}"
-        path = lambda pts, close: "M " + " L ".join(to_px(*p) for p in pts) + (" Z" if close else "")
+        to_px = lambda p: (10 + p[0] * half, 10 + p[1] * half)
+        fmt = lambda p: f"{p[0]:.1f},{p[1]:.1f}"
+
+        def path(pts, close, radius):
+            """The outline through pts (cells), every corner rounded off with a
+            curve of about `radius` cells (less where the sides are short)."""
+            P = [to_px(p) for p in pts]
+            n = len(P)
+            corners = range(n) if close else range(1, n - 1)
+            cut = {}
+            for i in corners:
+                a, p, b = P[i - 1], P[i], P[(i + 1) % n]
+                la, lb = math.dist(a, p), math.dist(p, b)
+                t = min(radius * half, la / 2, lb / 2)
+                cut[i] = ((p[0] + (a[0] - p[0]) * t / la, p[1] + (a[1] - p[1]) * t / la),
+                          (p[0] + (b[0] - p[0]) * t / lb, p[1] + (b[1] - p[1]) * t / lb))
+            parts = []
+            start = cut[0][1] if close else P[0]
+            parts.append("M " + fmt(start))
+            for i in (range(1, n + 1) if close else range(1, n)):
+                j = i % n
+                if j in cut:
+                    into, out = cut[j]
+                    parts.append("L " + fmt(into))
+                    parts.append(f"Q {fmt(P[j])} {fmt(out)}")
+                else:
+                    parts.append("L " + fmt(P[j]))
+            return " ".join(parts) + (" Z" if close else "")
+
         taken: list = []   # boxes in cells, kept clear of each other
 
         def free(box, pad=1.5):
@@ -354,7 +386,7 @@ class Planner:
                 dy = -dy
             x, y = x + abs(dy), y + dy
             pts.append((x, y))
-        out.append({"kind": "river", "d": path(pts, False), "width": round(width * half, 1)})
+        out.append({"kind": "river", "d": path(pts, False, 3.0), "width": round(width * half, 1)})
         for (ax, ay), (bx, by) in zip(pts, pts[1:]):
             r = width / 2 + 0.5
             taken.append((min(ax, bx) - r, min(ay, by) - r, max(ax, bx) + r, max(ay, by) + r))
@@ -374,7 +406,7 @@ class Planner:
                 if free(box):
                     taken.append(box)
                     cut = max(1.0, round(r * 0.6))
-                    out.append({"kind": "water", "d": path(octagon(*box, (cut,) * 4), True)})
+                    out.append({"kind": "water", "d": path(octagon(*box, (cut,) * 4), True, 1.4)})
                     break
         # parks: blocks with a corner or two cut
         for _ in range(rng.randint(6, 10)):
@@ -386,7 +418,7 @@ class Planner:
                     taken.append(box)
                     m = min(w, h) // 2
                     cuts = tuple(rng.choice((0, 0, 1, 2)) if m >= 2 else 0 for _ in range(4))
-                    out.append({"kind": "park", "d": path(octagon(*box, cuts), True)})
+                    out.append({"kind": "park", "d": path(octagon(*box, cuts), True, 1.0)})
                     break
         return out
 
@@ -426,6 +458,9 @@ class Planner:
         """Have MetroKit design the lines through randomly scattered stations,
         and take its routed track as the map's edges."""
         self.generated = True
+        if self.keep:   # the clicked song's track goes down first, exactly as it was
+            k = self.keep
+            self._add_edge(tuple(k["a"]), tuple(k["b"]), k["slot"], base=True, pts=[tuple(p) for p in k["pts"]])
         stations = self._scatter()
         if len(stations) < 2:
             return
@@ -472,6 +507,8 @@ class Planner:
                 if a == b or _key(a, b) in self.edges:
                     continue   # a second line between the same two stations: one edge
                 self._add_edge(a, b, slot_of_line[li], base=True, pts=pts)
+        if self.keep:
+            self._clear_kept_track()
         if self.nodes:
             xs = [n[0] for n in self.nodes]
             ys = [n[1] for n in self.nodes]
@@ -621,6 +658,7 @@ class Planner:
 
         if not self.generated:
             self._generate_network()
+            self._seed_from_keep(window, slot_of)
 
         # keep each song's edge where it can stay
         for e in self.edges.values():
@@ -709,6 +747,94 @@ class Planner:
             self._layout = self._build_layout(order, slot_of)
         return self._layout
 
+    @staticmethod
+    def _steps(pts: list) -> set:
+        """The unit steps a track takes, each as a sorted pair of grid points."""
+        out = set()
+        for p, q in zip(pts, pts[1:]):
+            d, cur = _dir(p, q), p
+            for _ in range(_cheb(p, q)):
+                nxt = (cur[0] + d[0], cur[1] + d[1])
+                out.add((cur, nxt) if cur < nxt else (nxt, cur))
+                cur = nxt
+        return out
+
+    def _clear_kept_track(self) -> None:
+        """No new line may run along the kept song's track: sharing it would
+        push the kept line into a lane (and its stations into capsules), and it
+        should stay exactly where it was."""
+        kept = _key(tuple(self.keep["a"]), tuple(self.keep["b"]))
+        mine = self._steps(self.edges[kept].pts)
+        for key in [k for k in self.edges if k != kept and self._steps(self.edges[k].pts) & mine]:
+            self._remove_edge(key)
+
+    def kept_edge(self, track_id: str) -> dict | None:
+        """Where a song runs on this map, to hand to the next one (Planner(keep=...))."""
+        r = self.route.get(track_id)
+        e = r and self.edges.get(_key(*r))
+        if not e:
+            return None
+        # how it's drawn now (lane and all) and its stations, to draw them the same
+        key = f"{e.a[0]},{e.a[1]}-{e.b[0]},{e.b[1]}"
+        drawn = stations = None
+        if self._layout:
+            drawn = next(({k: ln[k] for k in ("d", "d_rev", "draw", "start", "end", "from", "to")}
+                          for ln in self._layout["lines"] if ln.get("key") == key), None)
+            ends = {tuple(e.a), tuple(e.b)}
+            stations = [st for st in self._layout["stations"] if tuple(st["key"]) in ends]
+        return {"track": track_id, "a": e.a, "b": e.b, "pts": list(e.pts), "slot": e.slot,
+                "from": r[0], "to": r[1], "drawn": drawn, "stations": stations}
+
+    def _seed_from_keep(self, window: list, slot_of: dict) -> None:
+        """On a map built around a kept song: put that song back on its edge,
+        then lay the songs before it backwards from its first station, so the
+        trail still leads straight into it. Songs after it follow as usual."""
+        k, self.keep = self.keep, None
+        ids = [t["id"] for t in window]
+        if not k or k["track"] not in ids:
+            return
+        a, b = tuple(k["from"]), tuple(k["to"])
+        if _key(a, b) not in self.edges:
+            return
+        self.route[k["track"]] = (a, b)
+        self.edges[_key(a, b)].song = k["track"]
+        v, heading, visited = a, _dir(b, a), {a, b}
+        for t in reversed(window[:ids.index(k["track"])]):
+            found = self._route_song(slot_of[t["id"]], v, heading, visited)
+            if found is None:
+                break
+            w0, w1, key = found
+            if key is None:
+                key = self._add_edge(w0, w1, slot_of[t["id"]], base=False)
+            self.edges[key].song = t["id"]
+            self.route[t["id"]] = (w1, w0)   # it runs into the station after it
+            visited.update((w0, w1))
+            v, heading = w1, _dir(w0, w1)
+
+    def _keep_look(self, lines: list, stations: list) -> None:
+        """The song you clicked to start this map is drawn exactly as it was on
+        the old one (same lane, same stations), so nothing you were looking at
+        moves."""
+        k = self.kept_look
+        if not k or not k.get("drawn"):
+            return
+        key = f"{k['a'][0]},{k['a'][1]}-{k['b'][0]},{k['b'][1]}"
+        line = next((ln for ln in lines if ln["key"] == key), None)
+        if line is None:
+            self.kept_look = None   # it's gone from the map: nothing left to hold still
+            return
+        drawn = dict(k["drawn"])
+        if line["from"] and drawn["from"] and line["from"] != drawn["from"]:
+            # running the other way now: swap ends
+            drawn["d"], drawn["d_rev"] = drawn["d_rev"], drawn["d"]
+            drawn["start"], drawn["end"] = drawn["end"], drawn["start"]
+            drawn["from"], drawn["to"] = drawn["to"], drawn["from"]
+        line.update(drawn)
+        old = {tuple(st["key"]): st for st in k.get("stations") or []}
+        for st in stations:
+            if tuple(st["key"]) in old:
+                st.update({f: old[tuple(st["key"])][f] for f in ("tag", "attrs", "center")})
+
     def _assign_past(self, archive) -> None:
         """Give each bare edge an older song, at random (the edge's own artist
         first when there is one), and keep it there while it can stay."""
@@ -782,6 +908,7 @@ class Planner:
                 songs[past] = {"code": letter.get(e.slot, "?"), "slot": e.slot, "line": i}
 
         stations = [{k: st[k] for k in ("key", "tag", "attrs", "center")} for st in geometry["stations"]]
+        self._keep_look(out_lines, stations)
         return {
             "version": hashlib.sha1((self.network + repr(self._signature)).encode()).hexdigest()[:12],
             "network": self.network,
