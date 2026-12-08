@@ -133,6 +133,10 @@ def window_all(current, raw) -> list:
     return ([current] if current else []) + list(raw["queue"])
 
 
+# how far from its place a reordered song may be, held paused, before it's put back
+HOLD_SLACK_MS = 300
+
+
 class Listening:
     def __init__(self, client: SpotifyClient) -> None:
         self.client = client
@@ -177,9 +181,19 @@ class Listening:
     def reorder(self, ids: list, demo: bool) -> None:
         """Put the queue in a new order: the songs in `ids` first, in that
         order, then the rest as they were. Spotify's API can't reorder a
-        queue, so the song playing restarts where it is with the new order
-        after it (the playlist or album that would have carried on is left
-        behind). Raises PlaybackError."""
+        queue, so the song playing is played again with the new order after it
+        (the playlist or album that would have carried on is left behind),
+        from exactly where it was:
+
+        1. pause it, so its place holds still, and read that place;
+        2. play it with the new order after it, from that place;
+        3. pause it again as soon as the device has it, and check the time:
+           some devices start the song from the top, so put it back if it
+           isn't where it was;
+        4. carry on playing (a song that was paused stays paused), and check
+           once more that it didn't start over.
+
+        Raises PlaybackError."""
         ids = [i for i in dict.fromkeys(ids) if i]
         if demo or not self.client.authed:
             with self._lock:
@@ -187,60 +201,94 @@ class Listening:
                     raise PlaybackError("demo", "That isn't the demo's queue any more.")
             return
         playing = self.client.get("/me/player/currently-playing", {"additional_types": "track,episode"}) or {}
-        fetched = time.monotonic()
         current = normalize_item(playing.get("item"))
         if not current or not current.get("uri"):
             raise PlaybackError("idle", "Nothing's playing, so there's no queue to reorder.")
+        tid = current["id"]
         was_playing = bool(playing.get("is_playing"))
-        progress = int(playing.get("progress_ms") or 0)
 
-        def position() -> int:
-            """Where the song is now: where it was, plus the time since if it's playing."""
-            return progress + (int((time.monotonic() - fetched) * 1000) if was_playing else 0)
+        # 1. stop where it is
+        position = int(playing.get("progress_ms") or 0)
+        if was_playing:
+            self.client.pause()
+            held = self._wait_for(tid, lambda progress, on: not on)
+            if held:
+                position = held[0]
+
         with self._lock:
             queue = [t for t, _ in self.spotify._added] + list(self.spotify._queue[0])
             by_id = {}
             for t in queue:
                 by_id.setdefault(t["id"], t)
-            for tid in ids:
-                if tid not in by_id and tid in self._known:
-                    by_id[tid] = self._known[tid]
+            for i in ids:
+                if i not in by_id and i in self._known:
+                    by_id[i] = self._known[i]
             first = [by_id[i] for i in ids if i in by_id]
-            seen = {t["id"] for t in first} | {current["id"]}
+            seen = {t["id"] for t in first} | {tid}
             rest = []
             for t in queue:
                 if t["id"] not in seen:
                     seen.add(t["id"])
                     rest.append(t)
             order = first + rest
-        # a moment for the request to land, so it carries on from where it is
-        self.client.play_list([current["uri"]] + [t.get("uri") for t in order], position_ms=position() + 250)
+
+        # 2. the new order, from that place (this starts it playing)
+        try:
+            self.client.play_list([current["uri"]] + [t.get("uri") for t in order], position_ms=position)
+        except PlaybackError:
+            if was_playing:
+                self._try(self.client.resume)   # leave it playing as it was
+            raise
         with self._lock:
             self.spotify.reordered(order)
-        self._keep_place(current["id"], position, was_playing)
 
-    def _keep_place(self, track_id: str, position, was_playing: bool) -> None:
-        """After the queue is reordered, keep the song where it was. Some
-        devices ignore the starting position and play the song from the top:
-        once the device reports the song, put it back. A song that was paused
-        stays paused."""
-        for _ in range(8):
-            time.sleep(0.3)
+        # 3. once the device is playing the new order, hold it still and check the time
+        if self._wait_for(tid, lambda progress, on: on):
+            self._try(self.client.pause)
+            self._wait_for(tid, lambda progress, on: not on)
+        close = lambda progress, on: abs(progress - position) <= HOLD_SLACK_MS
+        for _ in range(3):
+            now = self._wait_for(tid, lambda progress, on: True, tries=2)
+            if not now or close(*now):
+                break
+            # it started over (or ran on before the pause): put it back, and see it there
+            self._try(lambda: self.client.seek(position))
+            if self._wait_for(tid, close, tries=8):
+                break
+
+        # 4. carry on, and make sure it carries on from there
+        if was_playing:
+            self._try(self.client.resume)
+            now = self._wait_for(tid, lambda progress, on: on, tries=4)
+            if now and now[0] < position - 1500:
+                self._try(lambda: self.client.seek(position))
+
+    def _wait_for(self, track_id: str, ok, tries: int = 12, every: float = 0.25):
+        """Ask the device what it's playing until it's `track_id` and
+        ok(progress_ms, is_playing) holds. Returns (progress_ms, is_playing),
+        or None if that never happened."""
+        for _ in range(tries):
+            time.sleep(every)
             try:
                 now = self.client.get("/me/player/currently-playing", {"additional_types": "track,episode"}) or {}
             except SpotifyError:
                 continue
             item = normalize_item(now.get("item"))
             if not item or item["id"] != track_id:
-                continue   # the new order hasn't reached the device yet
-            try:
-                if int(now.get("progress_ms") or 0) < position() - 1500:
-                    self.client.seek(position() + 150)
-                if not was_playing:
-                    self.client.pause()
-            except PlaybackError:
-                pass   # the order is in place; the position is the best we could do
-            return
+                continue
+            state = (int(now.get("progress_ms") or 0), bool(now.get("is_playing")))
+            if ok(*state):
+                return state
+        return None
+
+    @staticmethod
+    def _try(command) -> bool:
+        """A playback command that may fail without spoiling the reorder."""
+        try:
+            command()
+            return True
+        except PlaybackError:
+            return False
 
     def play(self, uri: str, track_id: str, demo: bool) -> None:
         """Play a song now, then rebuild the map around the new queue once
