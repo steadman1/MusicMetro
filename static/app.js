@@ -84,7 +84,7 @@
     hatch: $("np-hatch"), carEdge: $("np-car-edge"), car: $("np-car"), title: $("np-title"), badge: $("np-badge"),
     play: $("play-btn"), paused: $("np-paused"), length: $("np-length"),
     sideBtn: $("side-btn"), side: $("side"), sideBackdrop: $("side-backdrop"), sideNote: $("side-note"),
-    follow: $("follow-btn"), carHit: $("np-car-hit"), tipBackdrop: $("tip-backdrop"),
+    follow: $("follow-btn"), resetStations: $("reset-stations"), carHit: $("np-car-hit"), tipBackdrop: $("tip-backdrop"),
     artist: $("np-artist"), album: $("np-album"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
     nextArtist: $("next-artist"), arr: $("np-arr"), later: $("np-later"),
     npQueue: $("np-queue"), sheetBackdrop: $("sheet-backdrop"), nextHandle: $("next-handle"), nextRow: document.querySelector(".np-next"),
@@ -233,7 +233,8 @@
     const leftFrom = prevId && nowId !== prevId ? lineOf(prevId) : null;
     if (!data.layout.unchanged) {
       if (layout && data.layout.network !== layout.network) startOver();
-      layout = data.layout;
+      baseLayout = data.layout;
+      layout = withMoves(baseLayout);
       byTrack = layout.songs || {};
     }
     // a new song whose line starts somewhere else (Play now, a queued song
@@ -871,7 +872,11 @@
         s = { g, shape, tag: st.tag };
         scene.stations.set(key, s);
         g.addEventListener("mouseenter", (e) => { if (hoverAllowed(e)) focusStation(key); });
-        g.addEventListener("mouseleave", () => { if (!sheetOpen) setFocus(null); });
+        g.addEventListener("mouseleave", () => { if (!sheetOpen && !stationDrag) setFocus(null); });
+        g.addEventListener("pointerdown", (e) => grabStation(e, key));
+        g.addEventListener("pointermove", dragStation);
+        g.addEventListener("pointerup", (e) => dropStation(e));
+        g.addEventListener("pointercancel", (e) => dropStation(e));
         fresh.stations.push(key);
         return;
       }
@@ -1105,7 +1110,7 @@
   // comes from whatever is under the pointer, so without this it would change
   // as the hand slid off the car onto the card, a station or the header.
   // (Over a car that isn't held, it's an open hand: see .np-car-hit and .car-grab.)
-  const holdCursor = (on) => document.documentElement.classList.toggle("holding-car", on);
+  const holdCursor = (on) => document.documentElement.classList.toggle("holding", on);
 
   let scrubStart = null;
   els.carHit.addEventListener("pointerdown", (e) => {
@@ -1874,6 +1879,280 @@
     carPark = { tid, ed: d.ed, from: d.s, t0: now, until: now + 9000, wasFollowing: d.wasFollowing };
     playSong(tid).then((ok) => { if (!ok && carPark && carPark.tid === tid) releasePark(); });
   }
+
+  // ---------- moving stations ----------
+  // Drag a station to move it: every line that meets it follows, its first
+  // (or last) run sliding along with the station so the lines stay straight
+  // and square; a line that was one straight run steps across halfway. Let
+  // go and the station settles onto the nearest half-grid spot, the lines
+  // easing after it. The server's map never changes: your moves are kept in
+  // this browser (per network) and laid over every map it sends.
+  // "Put stations back" in the side bar undoes them all.
+  const MOVES_KEY = "musicmetro.stationMoves";
+  let baseLayout = null;    // the map as the server sent it
+  let moves = {};           // station key "x,y" -> [dx, dy] (map px), for movesFor's network
+  let movesFor = null;
+  let stationDrag = null;   // {key, pid, x0, y0, m0, off0, moved}
+
+  function loadMoves(network) {
+    movesFor = network;
+    try { moves = (JSON.parse(localStorage.getItem(MOVES_KEY) || "{}") || {})[network] || {}; }
+    catch (_) { moves = {}; }
+  }
+  function saveMoves() {
+    try {
+      const all = JSON.parse(localStorage.getItem(MOVES_KEY) || "{}") || {};
+      if (Object.keys(moves).length) all[movesFor] = moves;
+      else delete all[movesFor];
+      localStorage.setItem(MOVES_KEY, JSON.stringify(all));
+    } catch (_) { /* private browsing: kept for this visit only */ }
+    els.resetStations.hidden = !Object.keys(moves).length;
+  }
+
+  // The server's map with the stations moved, and the lines that meet them reshaped.
+  function withMoves(base) {
+    if (movesFor !== base.network) loadMoves(base.network);
+    els.resetStations.hidden = !Object.keys(moves).length;
+    if (!Object.keys(moves).length) return base;
+    const centre = Object.fromEntries(base.stations.map((st) => [st.key.join(","), st.center]));
+    const shift = (p, o) => (o ? [p[0] + o[0], p[1] + o[1]] : p);
+    const near = (p, q) => p && q && Math.hypot(p[0] - q[0], p[1] - q[1]) < 1;
+    const stations = base.stations.map((st) => {
+      const o = moves[st.key.join(",")];
+      if (!o) return st;
+      const a = Object.assign({}, st.attrs);
+      if (st.tag === "circle") { a.cx += o[0]; a.cy += o[1]; } else { a.x += o[0]; a.y += o[1]; }
+      return Object.assign({}, st, { attrs: a, center: shift(st.center, o) });
+    });
+    const lines = base.lines.map((ln) => {
+      if (!ln.key) return ln;
+      const [a, b] = ends(ln.key);
+      const oa = moves[a], ob = moves[b];
+      if (!oa && !ob) return ln;
+      const out = Object.assign({}, ln);
+      // which station each end of the line (and of the song's run) is at
+      const at = (p) => (near(p, centre[a]) ? oa : near(p, centre[b]) ? ob : null);
+      if (ln.from) out.from = shift(ln.from, at(ln.from));
+      if (ln.to) out.to = shift(ln.to, at(ln.to));
+      if (ln.d) {
+        const pts = cornersOf(ln.d);
+        if (pts.length >= 2) {
+          // the path's ends sit in their stations (off the middle in a capsule): the nearer station's move
+          const nearer = (p) => {
+            const ca = centre[a], cb = centre[b];
+            if (!ca || !cb) return null;
+            return Math.hypot(p[0] - ca[0], p[1] - ca[1]) <= Math.hypot(p[0] - cb[0], p[1] - cb[1]) ? oa : ob;
+          };
+          const moved = reshape(pts, nearer(pts[0]) || [0, 0], nearer(pts[pts.length - 1]) || [0, 0]);
+          const R = arcRadius(ln.d, base.cell);
+          const d = roundedPath(moved, R), rev = roundedPath(moved.slice().reverse(), R);
+          out.draw = ln.draw === ln.d_rev && ln.d_rev !== ln.d ? rev : d;
+          out.d = d;
+          out.d_rev = rev;
+          out.start = moved[0].slice();
+          out.end = moved[moved.length - 1].slice();
+        }
+      }
+      return out;
+    });
+    return Object.assign({}, base, { stations, lines });
+  }
+
+  // A line's path (M, L and corner arcs) as the corners of its square-cornered
+  // run, each corner [x, y, radius].
+  function cornersOf(d) {
+    const toks = d.match(/[MLA]|-?[\d.]+(?:e-?\d+)?/g) || [];
+    const pts = [];
+    let i = 0, cmd = "", cur = null, last = "";
+    const num = () => parseFloat(toks[i++]);
+    while (i < toks.length) {
+      if (/[MLA]/.test(toks[i])) cmd = toks[i++];
+      if (cmd === "M" || cmd === "L") {
+        cur = [num(), num()];
+        pts.push(cur);
+        last = cmd;
+      } else if (cmd === "A") {
+        const r = num();
+        num(); num(); num();
+        const sweep = num();
+        const q = [num(), num()];
+        // the run coming into the corner: from the corner (or start) before it to the pen
+        const before = last === "A" ? pts[pts.length - 1] : pts.length >= 2 ? pts[pts.length - 2] : null;
+        let c;
+        if (before) {
+          // the corner is as far on along the run coming in as the curve's end is from it
+          // (the curve leaves the corner as far as it reached it)
+          const lin = Math.hypot(cur[0] - before[0], cur[1] - before[1]) || 1;
+          const u = [(cur[0] - before[0]) / lin, (cur[1] - before[1]) / lin];
+          const v = [q[0] - cur[0], q[1] - cur[1]];
+          const along = v[0] * u[0] + v[1] * u[1];
+          const t = along > 1e-9 ? (v[0] * v[0] + v[1] * v[1]) / (2 * along) : 0;
+          c = [cur[0] + u[0] * t, cur[1] + u[1] * t];
+        } else {   // the path starts on the curve: the arc's turn says which corner it rounds
+          const c1 = [cur[0], q[1]];
+          const z = (c1[0] - cur[0]) * (q[1] - c1[1]) - (c1[1] - cur[1]) * (q[0] - c1[0]);
+          c = (z > 0) === (sweep === 1) ? c1 : [q[0], cur[1]];
+        }
+        c.push(r);   // how round this corner is drawn
+        // the point the L stopped at was only where the curve begins: the corner replaces it
+        if (last === "L") pts[pts.length - 1] = c;
+        else pts.push(c);
+        cur = q;
+        last = "A";
+      } else {
+        i++;
+      }
+    }
+    if (last === "A") pts.push(cur);   // it ended on a curve
+    return pts;
+  }
+
+  // how round the line's corners are drawn (the map's usual, for a line without any)
+  const arcRadius = (d, cell) => { const m = d.match(/A\s*([\d.]+)/); return m ? parseFloat(m[1]) : cell * 0.6; };
+
+  // Where the line through p (heading u) crosses the line through q (heading v).
+  function meet(p, u, q, v) {
+    const den = u[0] * v[1] - u[1] * v[0];
+    if (Math.abs(den) < 1e-9) return null;
+    const s = ((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / den;
+    return [p[0] + u[0] * s, p[1] + u[1] * s];
+  }
+
+  // The corners moved: the start by os, the end by oe. The run out of each
+  // end keeps its direction, square or 45 degrees (the corner after it slides
+  // along the run beyond); a single straight run that's no longer straight
+  // steps across halfway.
+  function reshape(pts, os, oe) {
+    const P = pts.map((p) => p.slice());
+    const n = P.length - 1;
+    const vert = (p, q) => Math.abs(p[0] - q[0]) < 0.5;
+    if (n === 1) {
+      const a = [P[0][0] + os[0], P[0][1] + os[1]], b = [P[1][0] + oe[0], P[1][1] + oe[1]];
+      if (vert(P[0], P[1])) {
+        if (Math.abs(a[0] - b[0]) < 0.5) return [a, b];
+        const ym = (a[1] + b[1]) / 2;
+        return [a, [a[0], ym], [b[0], ym], b];
+      }
+      if (Math.abs(a[1] - b[1]) < 0.5) return [a, b];
+      const xm = (a[0] + b[0]) / 2;
+      return [a, [xm, a[1]], [xm, b[1]], b];
+    }
+    const dir = (a, b) => [b[0] - a[0], b[1] - a[1]];
+    const first = dir(P[0], P[1]), second = dir(P[1], P[2]);
+    const last = dir(P[n - 1], P[n]), before = dir(P[n - 2], P[n - 1]);
+    P[0] = [P[0][0] + os[0], P[0][1] + os[1]];
+    const c1 = meet(P[0], first, P[1], second);
+    if (c1) P[1] = [c1[0], c1[1], P[1][2]];
+    P[n] = [P[n][0] + oe[0], P[n][1] + oe[1]];
+    const cn = meet(P[n], last, P[n - 1], before);
+    if (cn) P[n - 1] = [cn[0], cn[1], P[n - 1][2]];
+    return P;
+  }
+
+  // Square corners as the map draws them: rounded (as each was, a new one by R),
+  // each only as round as its runs allow.
+  function roundedPath(pts, R) {
+    // drop repeated points, and corners that don't turn
+    const P = [];
+    for (const p of pts) {
+      const last = P[P.length - 1];
+      if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.5) continue;
+      P.push(p);
+      while (P.length >= 3) {
+        const [a, c, b] = P.slice(-3);
+        const cross = (c[0] - a[0]) * (b[1] - c[1]) - (c[1] - a[1]) * (b[0] - c[0]);
+        if (Math.abs(cross) > 1e-6) break;
+        P.splice(P.length - 2, 1);
+      }
+    }
+    const f = (p) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`;
+    let d = `M ${f(P[0])}`;
+    for (let i = 1; i < P.length - 1; i++) {
+      const a = P[i - 1], c = P[i], b = P[i + 1];
+      const lin = Math.hypot(c[0] - a[0], c[1] - a[1]), lout = Math.hypot(b[0] - c[0], b[1] - c[1]);
+      const ui = [(c[0] - a[0]) / lin, (c[1] - a[1]) / lin], uo = [(b[0] - c[0]) / lout, (b[1] - c[1]) / lout];
+      // the curve meets the runs this far from the corner: radius x tan(half the turn)
+      const half = Math.tan(Math.acos(Math.max(-1, Math.min(1, ui[0] * uo[0] + ui[1] * uo[1]))) / 2);
+      const t = Math.min((c[2] || R) * half, lin * (i === 1 ? 1 : 0.5), lout * (i === P.length - 2 ? 1 : 0.5));
+      const r = half > 1e-6 ? t / half : 0;
+      if (t < 0.5) { d += ` L ${f(c)}`; continue; }
+      const p = [c[0] - ui[0] * t, c[1] - ui[1] * t], q = [c[0] + uo[0] * t, c[1] + uo[1] * t];
+      const cross = ui[0] * uo[1] - ui[1] * uo[0];
+      d += ` L ${f(p)} A ${r.toFixed(3)},${r.toFixed(3)} 0 0 ${cross > 0 ? 1 : 0} ${f(q)}`;
+    }
+    return d + ` L ${f(P[P.length - 1])}`;
+  }
+
+  // Show the moved map at once (while dragging: no easing, it's under the pointer).
+  function showMoves(instant) {
+    layout = withMoves(baseLayout);
+    if (instant) {
+      for (const ln of layout.lines) {
+        const ed = ln.key && scene.edges.get(ln.key);
+        if (ed && ln.draw && ed.path.getAttribute("d") !== ln.draw) {
+          ed.path.setAttribute("d", ln.draw);
+          ed.hit.setAttribute("d", ln.draw);
+          ed.prevDraw = ln.draw;
+        }
+      }
+      for (const st of layout.stations) {
+        const s = scene.stations.get(st.key.join(","));
+        if (s && s.tag === st.tag) for (const [k, v] of Object.entries(st.attrs)) s.shape.setAttribute(k, v);
+      }
+    }
+    centres = Object.fromEntries(layout.stations.map((st) => [st.key.join(","), st.center]));
+    renderMap();
+    updatePulse();
+  }
+
+  function grabStation(e, key) {
+    if (!baseLayout || carDrag || qsheet.open) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.stopPropagation();   // not a drag of the map
+    const [mx, my] = toMap(e.clientX, e.clientY);
+    stationDrag = { key, pid: e.pointerId, x0: e.clientX, y0: e.clientY, m0: [mx, my],
+                    off0: (moves[key] || [0, 0]).slice(), moved: false, g: e.currentTarget };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { /* gone */ }
+  }
+
+  function dragStation(e) {
+    const d = stationDrag;
+    if (!d || e.pointerId !== d.pid) return;
+    if (!d.moved) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) return;
+      d.moved = true;
+      dragged = true;   // so the press doesn't also count as a click on a line
+      holdCursor(true);
+      closeSheet();
+      hideTip();
+      focusStation(d.key);
+    }
+    const [mx, my] = toMap(e.clientX, e.clientY);
+    moves[d.key] = [d.off0[0] + mx - d.m0[0], d.off0[1] + my - d.m0[1]];
+    showMoves(true);
+  }
+
+  function dropStation(e) {
+    const d = stationDrag;
+    if (!d || e.pointerId !== d.pid) return;
+    stationDrag = null;
+    if (!d.moved) return;
+    holdCursor(false);
+    setFocus(null);
+    // onto the nearest half-grid spot, easing there
+    const step = layout.cell / 2;
+    const o = moves[d.key].map((v) => Math.round(v / step) * step);
+    if (o[0] || o[1]) moves[d.key] = o;
+    else delete moves[d.key];
+    saveMoves();
+    showMoves(false);
+  }
+
+  els.resetStations.addEventListener("click", () => {
+    moves = {};
+    saveMoves();
+    if (baseLayout) showMoves(false);   // every station eases back
+  });
 
   // the dropped-on song didn't start: the car goes back to where it belongs
   function releasePark() {

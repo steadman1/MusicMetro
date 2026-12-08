@@ -178,7 +178,7 @@ body.side-open .side { transform: none; }
    a car, and a closed one while it's held, wherever the pointer goes then */
 .car-grab, .np-car-hit { cursor: grab; }
 .np-car-hit:active, .car-dragging, .car-dragging .car-grab, .car-dragging .line-hit,
-html.holding-car, html.holding-car * { cursor: grabbing !important; }
+html.holding, html.holding * { cursor: grabbing !important; }
 /* picked up: the car darkens a little */
 .car .car-body { transition: fill-opacity 0.25s ease; }
 .car.lifted .car-body { fill-opacity: 0.28; }
@@ -189,7 +189,7 @@ html.holding-car, html.holding-car * { cursor: grabbing !important; }
 .car-body { fill: var(--k, #000); fill-opacity: 0.1; }
 .car-tint { fill: var(--k, #000); fill-opacity: 0.6; mix-blend-mode: overlay; }
 
-.station { cursor: pointer; transition: opacity 0.6s; transform-box: fill-box; transform-origin: center; }
+.station { cursor: grab; transition: opacity 0.6s; transform-box: fill-box; transform-origin: center; }
 .station .shape { fill: #fff; stroke: #000; stroke-width: var(--station-stroke, 4.5); }
 .station.pop { animation: pop 0.7s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
