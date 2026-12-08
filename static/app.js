@@ -618,7 +618,7 @@
     scene = {
       root,
       gLines: el("g", {}, root),
-      gLinks: el("g", { class: "links" }, root),   // dashed links from the queue to queued songs' lines
+      gLinks: el("g", { class: "links" }, root),   // flight routes (not drawn): the queue to queued songs' lines
       gHits: el("g", {}, root),     // wider, invisible copies of the lines, for hovering
       gCar: el("g", { class: "car" }, root),
       gStations: el("g", {}, root),
@@ -743,31 +743,28 @@
     }
 
     // dashed links: the queue running on to a queued song's own line
-    // Each stays as long as both its songs are on the map. When the song it
-    // leads to starts, the plane flies it.
+    // Flight routes: where the train jumps between two stations that aren't
+    // connected, to a queued song's own line. They aren't drawn; when the song
+    // starts, the plane flies the route.
     const seenLinks = new Set();
     const ahead = new Set(snap ? snap.queue : []);
     for (const lk of layout.links || []) {
       seenLinks.add(lk.key);
       let path = scene.links.get(lk.key);
-      const isNew = !path;
-      if (isNew) {
+      if (!path) {
         path = el("path", { class: "link", d: lk.d }, scene.gLinks);
         scene.links.set(lk.key, path);
-        fadeIn(path);
+        // already flown (or the page opened after): no flight for it
+        if (!ahead.has(lk.track)) path._flown = true;
       } else {
-        path.classList.remove("gone");
-        if (!(flight && flight.path === path)) path.setAttribute("d", lk.d);
+        path.setAttribute("d", lk.d);
       }
       path._link = lk;
-      path.setAttribute("stroke-width", (layout.stroke * 0.42).toFixed(1));
-      // flown already (or the page opened after): no flight for it
-      if (isNew && !ahead.has(lk.track)) path._flown = true;
     }
     for (const [key, path] of scene.links) {
-      if (seenLinks.has(key) || path.classList.contains("gone")) continue;
-      if (flight && flight.path === path) { scene.links.delete(key); continue; }   // removed once it lands
-      fadeOut(path, () => { path.remove(); if (scene.links.get(key) === path) scene.links.delete(key); });
+      if (seenLinks.has(key)) continue;
+      scene.links.delete(key);
+      path.remove();
     }
 
     const seenSt = new Set();
@@ -1310,25 +1307,25 @@
   const PULL_OUT_MS = 600;   // how long a new song's car takes to pull out of the station
 
   // ---------- the plane ----------
-  // When a song the queue reached by a dashed link starts, a plane flies that
-  // link from the station the train arrived at to the song's own line, and the
-  // link is taken up behind it. The car pulls out of the far station once it lands.
+  // When the train has to cross between two stations that aren't connected (a
+  // queued song whose line is elsewhere starts), a plane flies it there along
+  // the flight route, and the car pulls out of the far station once it lands.
   const PLANE_D = "M11.7531 0.446557L18.8631 11.1465C19.5123 12.1236 20.6684 12.6307 21.8372 12.5312C25.0041 12.2616 31 12.1884 31 15.5C31 18.8116 25.0041 18.7384 21.8372 18.4688C20.6684 18.3693 19.5123 18.8764 18.8631 19.8535L11.7531 30.5534C11.5677 30.8324 11.2551 31 10.9202 31H8.57614C7.91404 31 7.43473 30.3682 7.61313 29.7305L10.4613 19.5512C10.6424 18.9041 10.1464 18.2661 9.47461 18.282L6.09328 18.3622C5.75536 18.3702 5.44436 18.5483 5.26654 18.8358L3.1384 22.2761C2.95615 22.5707 2.6344 22.75 2.28797 22.75H1C0.447715 22.75 0 22.3023 0 21.75V9.5C0 8.94771 0.447715 8.5 1 8.5H2.28797C2.6344 8.5 2.95615 8.6793 3.1384 8.97392L5.2502 12.3878C5.43689 12.6896 5.76955 12.8698 6.12433 12.8614L9.53949 12.7805C10.1916 12.765 10.6546 12.1395 10.4788 11.5113L7.61313 1.26945C7.43473 0.631839 7.91404 0 8.57614 0H10.9202C11.2551 0 11.5677 0.167633 11.7531 0.446557Z";
   const PLANE_SIZE = 31;
-  let flight = null;   // {path, P, L, t0, dur, point}
+  let flight = null;   // {P, t0, dur, point}
 
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-  // The cubic P split at t: the point there, its heading, and the rest of the curve.
+  // The point at t along the cubic P, and its heading there.
   function splitCubic(P, t) {
     const p01 = lerp(P[0], P[1], t), p12 = lerp(P[1], P[2], t), p23 = lerp(P[2], P[3], t);
     const p012 = lerp(p01, p12, t), p123 = lerp(p12, p23, t);
     const at = lerp(p012, p123, t);
     let tx = p123[0] - p012[0], ty = p123[1] - p012[1];
     if (Math.hypot(tx, ty) < 1e-6) { tx = P[3][0] - P[0][0]; ty = P[3][1] - P[0][1]; }
-    return { at, angle: Math.atan2(ty, tx), rest: [at, p123, p23, P[3]] };
+    return { at, angle: Math.atan2(ty, tx) };
   }
 
-  // A flight path whose song has just started (it was in the queue, and now
+  // A flight route whose song has just started (it was in the queue, and now
   // it's playing): the plane flies it.
   function launchFlights() {
     if (!scene) return;
@@ -1347,19 +1344,6 @@
 
   function endFlight() {
     if (!flight) return;
-    const path = flight.path;
-    if ([...scene.links.values()].includes(path)) {
-      // landed: the flight path is laid back down behind it, and stays
-      path.setAttribute("d", path._link.d);
-      path.style.strokeDashoffset = "";
-      path.style.transition = "none";   // from nothing, not from what was left
-      path.classList.add("fresh");
-      path.getBoundingClientRect();
-      path.style.transition = "";
-      setTimeout(() => path.classList.remove("fresh"), 30);
-    } else {
-      path.remove();
-    }
     scene.gPlane.style.display = "none";
     flight = null;
   }
@@ -1368,25 +1352,19 @@
     endFlight();
     const L = path.getTotalLength();
     // quick, but long enough to follow: longer for a longer hop
-    const dur = Math.max(750, Math.min(1400, 550 + L * 0.35));
-    flight = { path, P, L, t0: performance.now(), dur, point: { x: P[0][0], y: P[0][1] } };
-    path.classList.remove("fresh", "gone");
+    const dur = Math.max(1050, Math.min(2000, 800 + L * 0.5));
+    flight = { P, t0: performance.now(), dur, point: { x: P[0][0], y: P[0][1] } };
     songSeenAt = flight.t0 + dur;   // the car pulls out once the plane has landed
     scene.gPlane.style.display = "";
     tickFlight(flight.t0);
   }
-
 
   function tickFlight(now) {
     if (!flight) return;
     const f = Math.min(1, Math.max(0, (now - flight.t0) / flight.dur));
     if (f >= 1) { endFlight(); return; }
     const t = easeInOut(f);
-    const { at, angle, rest } = splitCubic(flight.P, t);
-    // the link is taken up behind the plane; its dashes stay where they were
-    const path = flight.path;
-    path.setAttribute("d", `M ${rest.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ").replace(/ /, " C ")}`);
-    path.style.strokeDashoffset = (flight.L - path.getTotalLength()).toFixed(1);
+    const { at, angle } = splitCubic(flight.P, t);
     // it climbs a little as it goes (drawn larger mid-flight), and fades in and out at the ends
     const size = layout.stroke * 2.6 * (0.8 + 0.2 * Math.sin(Math.PI * t));
     const k = size / PLANE_SIZE;
@@ -1833,15 +1811,34 @@
   function frame(now) {
     const dt = Math.min(100, now - (lastFrame || now));
     lastFrame = now;
+    stepTweens(now);
+    if (snap) {
+      tickCard();
+      tickCar();
+    }
+    // following: keep the target on the car (or the plane), this frame
+    if (following && carPoint && camTarget) {
+      const [, , w, h] = camTarget;
+      camTarget = centreOn(carPoint.x, carPoint.y, w, h);
+    }
     if (cam && camTarget) {
       if (following) camTarget = clampView(camTarget, null);   // following stays inside the map
       // following trails the car a little more softly than other camera moves
       const k = 1 - Math.exp(-dt / (following ? 650 : 450));
+      // ...but a flight is tracked exactly: the camera locks onto the plane
+      // over its first quarter second (no jump if it was still catching up)
+      let kPos = k;
+      if (following && flight) {
+        const lock = Math.min(1, (now - flight.t0) / 250);
+        kPos = lock >= 1 ? 1 : 1 - Math.exp(-dt / (650 * (1 - lock)));
+      }
+      // (centred for the zoom the camera is at right now, in case that's still easing)
+      const pos = kPos !== k && carPoint ? clampView(centreOn(carPoint.x, carPoint.y, cam[2], cam[3]), null) : camTarget;
       let moving = false;
       for (let i = 0; i < 4; i++) {
-        const d = camTarget[i] - cam[i];
+        const d = (i < 2 ? pos[i] : camTarget[i]) - cam[i];
         if (Math.abs(d) > 0.05) moving = true;
-        cam[i] += d * k;
+        cam[i] += d * (i < 2 ? kPos : k);
       }
       if (moving || !els.map.dataset.cam) {
         els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
@@ -1849,17 +1846,7 @@
         updateHitWidth();
       }
     }
-    stepTweens(now);
-    if (snap) {
-      tickCard();
-      tickCar();
-      tickTip();
-    }
-    // following: keep the target on the car; the easing above glides after it
-    if (following && carPoint && camTarget) {
-      const [, , w, h] = camTarget;
-      camTarget = centreOn(carPoint.x, carPoint.y, w, h);
-    }
+    if (snap) tickTip();
     requestAnimationFrame(frame);
   }
 
