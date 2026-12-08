@@ -93,6 +93,10 @@ Anyone who can open that address sees your listening and can press **Disconnect 
 
 Until you connect, the page runs a **demo**: an endless invented playlist with short songs, so you can watch the map change. Add `?demo=1` to the URL to see the demo while signed in.
 
+### Leaving it on a screen
+
+Music Metro asks the screen to stay on while it's showing, for a tablet on a stand or a smart display: it holds a Screen Wake Lock where the browser offers one (on https, or `127.0.0.1` itself), and elsewhere plays a 1-pixel silent video out of sight, as devices generally stay awake while something plays. Some displays close a page they're casting after a while however it behaves (the casting app's own timer); a page can't change that.
+
 ### Troubleshooting
 
 - **Port 5000 is in use (macOS):** the AirPlay Receiver listens on port 5000. Turn it off in System Settings → General → AirDrop & Handoff, or run on another port (`PORT=5001 python app.py`) and register `http://127.0.0.1:5001/callback` as the Redirect URI and in `.env`.

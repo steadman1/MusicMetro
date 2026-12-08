@@ -468,3 +468,6 @@ body.side-open .side { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001s !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
+
+/* keeping the screen on where there's no Wake Lock: a 1px silent video, out of sight */
+.keep-awake { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; }

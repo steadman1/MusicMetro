@@ -2450,6 +2450,51 @@
     requestAnimationFrame(frame);
   }
 
+  // ---------- keep the screen on ----------
+  // So a screen left showing the map (a smart display, a tablet on a stand)
+  // doesn't dim or time out: the Screen Wake Lock where the browser has it
+  // (it needs https or this computer's own address, and is dropped whenever
+  // the page is hidden, so it's asked for again when it's back), and where it
+  // doesn't, a tiny silent video playing out of sight, as devices generally
+  // stay awake while something plays.
+  let wakeLock = null, awakeVideo = null;
+  async function keepAwake() {
+    if (document.visibilityState !== "visible") return;
+    if (wakeLock) return;
+    if ("wakeLock" in navigator) {
+      try {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => { wakeLock = null; });
+        return;
+      } catch (_) { /* not allowed here: play the video instead */ }
+    }
+    keepAwakeWithVideo();
+  }
+  function keepAwakeWithVideo() {
+    if (awakeVideo) { awakeVideo.play().catch(() => {}); return; }
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 2;
+    if (!canvas.captureStream) return;
+    const ctx = canvas.getContext("2d");
+    let n = 0;
+    const paint = () => { ctx.fillStyle = n++ % 2 ? "#ffffff" : "#fefefe"; ctx.fillRect(0, 0, 2, 2); };
+    paint();
+    setInterval(paint, 1000);   // a picture that changes, so the stream keeps running
+    awakeVideo = document.createElement("video");
+    awakeVideo.muted = true;
+    awakeVideo.playsInline = true;
+    awakeVideo.setAttribute("playsinline", "");
+    awakeVideo.setAttribute("aria-hidden", "true");
+    awakeVideo.className = "keep-awake";
+    awakeVideo.srcObject = canvas.captureStream(1);
+    document.body.appendChild(awakeVideo);
+    awakeVideo.play().catch(() => {});
+  }
+  document.addEventListener("visibilitychange", keepAwake);
+  // some browsers only allow it after a tap or click on the page
+  addEventListener("pointerdown", keepAwake, { passive: true });
+  keepAwake();
+
   // ---------- start ----------
 
   const authError = params.get("auth_error");
