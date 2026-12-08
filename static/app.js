@@ -216,6 +216,7 @@
       byTrack = layout.songs || {};
       renderMap();
     }
+    launchFlights();   // with every update: the map itself may not have changed
     updateHeader();
     updatePulse();
     updateCard();
@@ -745,7 +746,6 @@
     // Each stays as long as both its songs are on the map. When the song it
     // leads to starts, the plane flies it.
     const seenLinks = new Set();
-    const nowTrack = snap && snap.now ? snap.now.track : null;
     const ahead = new Set(snap ? snap.queue : []);
     for (const lk of layout.links || []) {
       seenLinks.add(lk.key);
@@ -759,16 +759,10 @@
         path.classList.remove("gone");
         if (!(flight && flight.path === path)) path.setAttribute("d", lk.d);
       }
-      const was = path._link;
       path._link = lk;
       path.setAttribute("stroke-width", (layout.stroke * 0.42).toFixed(1));
       // flown already (or the page opened after): no flight for it
       if (isNew && !ahead.has(lk.track)) path._flown = true;
-      if (!path._flown && lk.track === nowTrack && was && was.track === lk.track) {
-        path._flown = true;
-        startFlight(path, lk.pts);
-      }
-      if (ahead.has(lk.track)) path._flown = false;
     }
     for (const [key, path] of scene.links) {
       if (seenLinks.has(key) || path.classList.contains("gone")) continue;
@@ -1332,6 +1326,23 @@
     let tx = p123[0] - p012[0], ty = p123[1] - p012[1];
     if (Math.hypot(tx, ty) < 1e-6) { tx = P[3][0] - P[0][0]; ty = P[3][1] - P[0][1]; }
     return { at, angle: Math.atan2(ty, tx), rest: [at, p123, p23, P[3]] };
+  }
+
+  // A flight path whose song has just started (it was in the queue, and now
+  // it's playing): the plane flies it.
+  function launchFlights() {
+    if (!scene) return;
+    const nowTrack = snap && snap.now ? snap.now.track : null;
+    const ahead = new Set(snap ? snap.queue : []);
+    for (const path of scene.links.values()) {
+      const lk = path._link;
+      if (!lk) continue;
+      if (ahead.has(lk.track)) { path._flown = false; continue; }
+      if (!path._flown && lk.track === nowTrack) {
+        path._flown = true;
+        startFlight(path, lk.pts);
+      }
+    }
   }
 
   function endFlight() {
