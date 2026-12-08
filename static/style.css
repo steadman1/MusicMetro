@@ -168,8 +168,8 @@ body.side-open .side { transform: none; }
 .leg-label.label-in { animation: fadeIn 0.6s ease both; }
 @keyframes fadeIn { from { opacity: 0; } }
 .car { pointer-events: none; transition: opacity 0.4s; }
-/* your picture beside your train while you're not following it: a yellow
-   pointer (index.html), your picture in its round end and its tip pointing
+/* your picture beside your train while you're not following it: a pointer
+   in the playing song's line colour (index.html), your picture in its round end and its tip pointing
    at the train (turned by app.js), kept on screen. The element is the round
    end, 48px across; the pointer reaches out from it. */
 .me-tag {
@@ -179,9 +179,10 @@ body.side-open .side { transform: none; }
 }
 .me-tag.off { opacity: 0; pointer-events: none; }
 .me-tag-shape {
-  position: absolute; left: 0; top: 0; width: 111px; height: 48px; overflow: visible;
+  position: absolute; left: 0; top: 0; width: 63px; height: 48px; overflow: visible;
   transform-origin: 24px 24px;   /* the middle of the round end */
 }
+.me-tag-fill { fill: var(--c, #fccc0a); transition: fill 0.4s ease; }
 .me-tag-pic {
   position: absolute; left: 6px; top: 6px; width: 36px; height: 36px; border-radius: 50%;
   object-fit: cover; background: #e6e6e6; pointer-events: none;

@@ -3038,14 +3038,15 @@
   }
 
   // ---------- your picture beside your train ----------
-  // While you aren't following the train, a yellow pointer with your Spotify
+  // While you aren't following the train, a pointer in the playing song's line
+  // colour, with your Spotify
   // picture in its round end (Music Metro's icon in the demo, or with no
   // picture) sits beside it, its tip pointing at it: to its left, or its
   // right where there's no room. When the train is off screen the pointer
   // stays at the edge of the clear map area, turned toward the train. Click
   // it to follow.
   const ME_R = 24;      // the round end's radius, px (where the picture sits)
-  const ME_TIP = 84;    // from the round end's middle to the tip
+  const ME_TIP = 36;    // from the round end's middle to the tip
   const ME_GAP = 6;     // between the tip and the train
   const ME_EDGE = 10;   // the round end is kept this far inside the clear area
   let meSide = -1;      // -1 to the left of the train, +1 to its right (eased between)
@@ -3064,6 +3065,20 @@
     const name = snap.me && snap.me.name;
     const label = name ? `${name}: follow your train` : "Follow your train";
     if (tag.title !== label) tag.title = label;
+    // filled with the playing song's line colour
+    const song = byTrack[snap.now.track];
+    const fill = song ? lineColor(song.slot) : COLORS[0];
+    if (tag.dataset.fill !== fill) {
+      tag.dataset.fill = fill;
+      tag.style.setProperty("--c", fill);
+    }
+    // outlined as thick as the Now Playing card's 2px borders look at the card's scale
+    // (the outline is drawn outside the edge, half its width, in units 1.5x larger)
+    const line = ((2 * (parseFloat(els.np.style.zoom) || 1)) * 2 / 1.5).toFixed(3);
+    if (tag.dataset.line !== line) {
+      tag.dataset.line = line;
+      tag.querySelector(".me-tag-line").setAttribute("stroke-width", line);
+    }
     // the train on screen, and how far it reaches either side of its middle
     const m = els.map.getScreenCTM();
     if (!m) return;
