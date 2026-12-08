@@ -1786,7 +1786,7 @@
   // demo, the invented playlist itself is reordered).
   const HANDLE_SVG = '<svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 1h40M0 8h40M0 15h40" stroke="#000" stroke-width="2"/></svg>';
   const ORDINALS = ["Next up", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
-  const qsheet = { open: false, drag: null, stale: false, moving: false, rowsBefore: null };
+  const qsheet = { open: false, drag: null, stale: false, moving: false, rowsBefore: null, flights: [] };
 
   function renderQueueRows() {
     els.npQueue.replaceChildren();
@@ -1834,6 +1834,8 @@
     qsheet.open = true;
     els.sheetBackdrop.hidden = false;   // the map behind can't be hovered or tapped
     setFocus(null);
+    qsheet.flights = [];
+    els.np.classList.remove("closing");   // reopened while it was closing
     els.np.classList.add("open", "opening", "reach");
     els.npQueue.hidden = false;
     renderQueueRows();
@@ -1863,7 +1865,9 @@
       const dy = (r.top - card0.top - (tr.top - card.top)) / zoom;
       const fly = ghost.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
         { duration: 460, delay: k * 40, easing: ease, fill: "backwards" });
-      fly.onfinish = fly.oncancel = () => { ghost.remove(); target.style.visibility = ""; };
+      const land = () => { ghost.remove(); target.style.visibility = ""; };
+      fly.onfinish = fly.oncancel = land;
+      qsheet.flights.push({ fly, land });
     });
     tickCard();
     hideTip();
@@ -1871,13 +1875,12 @@
 
   // As the sheet closes, the circles of the songs that go back into the
   // overlap (2nd to 4th) fly up from their rows into it: floating copies, in
-  // the card's own coordinates so they ride along as it shrinks.
-  function flyCirclesHome() {
-    const zoom = parseFloat(els.np.style.zoom) || 1;
-    const card = els.np.getBoundingClientRect();
+  // the card's own coordinates so they ride along as it shrinks. Each real
+  // circle shows again the moment its copy lands.
+  function circlesInRows() {
+    const from = new Map();
     const rowsList = [...els.npQueue.children];
     const list = els.npQueue.getBoundingClientRect();
-    const from = new Map();
     for (const tid of snap.queue.slice(1, 4)) {
       const row = rowsList.find((r) => r.dataset.tid === tid);
       const b = row && row.querySelector(".badge");
@@ -1887,16 +1890,17 @@
       const top = Math.max(list.top - r.height / 2, Math.min(list.bottom - r.height / 2, r.top));
       from.set(tid, { left: r.left, top, el: b });
     }
+    return from;
+  }
+
+  function flyCirclesHome(from) {
     if (!from.size) return;
-    // where the overlap's circles sit once the sheet is shut
-    els.np.classList.remove("open");
-    const to = [...els.later.children].filter((b) => from.has(b.dataset.tid)).map((b) => [b.dataset.tid, b.getBoundingClientRect(), b]);
-    els.np.classList.add("open");
+    const zoom = parseFloat(els.np.style.zoom) || 1;
+    const card = els.np.getBoundingClientRect();
     const ease = "cubic-bezier(.2, .8, .2, 1)";
-    els.later.style.visibility = "hidden";
-    let left = to.length;
-    to.forEach(([tid, tr, target], k) => {
-      const f = from.get(tid);
+    [...els.later.children].filter((b) => from.has(b.dataset.tid)).forEach((target, k) => {
+      const f = from.get(target.dataset.tid);
+      const tr = target.getBoundingClientRect();
       const ghost = target.cloneNode(true);
       ghost.classList.add("badge-flight");
       ghost.removeAttribute("data-tid");
@@ -1905,22 +1909,29 @@
       ghost.style.zIndex = String(10 - k);   // the leftmost on top, as in the overlap
       els.np.appendChild(ghost);
       f.el.style.visibility = "hidden";
+      target.style.visibility = "hidden";
       const dx = (f.left - tr.left) / zoom, dy = (f.top - tr.top) / zoom;
       const fly = ghost.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-        { duration: 420, delay: k * 30, easing: ease, fill: "backwards" });
-      fly.onfinish = fly.oncancel = () => {
-        ghost.remove();
-        if (--left === 0) els.later.style.visibility = "";
-      };
+        { duration: 400, delay: k * 30, easing: ease, fill: "backwards" });
+      fly.onfinish = fly.oncancel = () => { ghost.remove(); target.style.visibility = ""; };
     });
-    if (!to.length) els.later.style.visibility = "";
   }
 
   function closeQueue() {
     if (!qsheet.open) return;
     qsheet.open = false;
     endDrag(false);
-    flyCirclesHome();
+    // circles still flying down from opening land at once (now, not a frame later)
+    qsheet.flights.forEach(({ fly, land }) => { fly.cancel(); land(); });
+    qsheet.flights = [];
+    const from = circlesInRows();
+    // the Next Up row goes back to how it is closed (its circles, no handle)
+    // now, so the circles fly to where they'll really be; the sheet's rows
+    // keep their handles while they fold away
+    els.np.classList.replace("open", "closing");
+    fitMarquee(els.nextTitle);
+    fitMarquee(els.nextArtist);
+    flyCirclesHome(from);
     qsheet.moving = true;
     els.np.classList.add("opening");   // clipped while it closes
     els.np.classList.remove("reach");   // and the card rises back off the bottom edge
@@ -1931,7 +1942,7 @@
       els.npQueue.hidden = true;
       els.npQueue.replaceChildren();
       els.sheetBackdrop.hidden = true;
-      els.np.classList.remove("open", "opening");
+      els.np.classList.remove("closing", "opening");
       qsheet.moving = false;
       placeFollowDock();
     };
