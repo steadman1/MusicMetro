@@ -1152,7 +1152,7 @@
       setTimeout(pollNow, 400);
     }
     const arrived = performance.now() < arrivedUntil;
-    const text = arrived ? "Arrived" : t ? `Arr ${fmt(left)}` : "Arr —";
+    const text = arrived ? "Arrived" : t ? `Dep ${fmt(left)}` : "Dep —";
     if (els.arr.textContent !== text) els.arr.textContent = text;
     els.arr.classList.toggle("blink", arrived || (!!t && left <= 5000));
   }
@@ -1176,7 +1176,7 @@
 
   function tipArr(t) {
     if (t.status === "now") return `Arr ${fmt((t.duration_ms || 0) - elapsedMs())}`;
-    if (t.status === "queued") { const ms = arrivesIn(t); return ms == null ? "Arr —" : `Arr ${fmt(ms)}`; }
+    if (t.status === "queued") { const ms = arrivesIn(t); return ms == null ? "Dep —" : `Dep ${fmt(ms)}`; }
     return null;
   }
 
@@ -1187,7 +1187,7 @@
     tipTrack = tid;
     els.tip.replaceChildren();
     let status, label = null, arrow = "back";
-    if (t.status === "now") { status = "Now Playing"; label = "Now"; arrow = "ahead"; }
+    if (t.status === "now") { status = "Now Playing"; arrow = "up"; }
     else if (t.status === "queued") { status = `#${t.queue_pos + 1} in Queue`; label = t.queue_pos === 0 ? "Next up" : "Up soon"; arrow = "next"; }
     else status = t.played_at ? `Departed ${ago(t.played_at)}` : "Departed a while ago";
     html("div", "hc-bar", status, els.tip);

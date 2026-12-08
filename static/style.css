@@ -145,7 +145,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .hc-arrow { width: 84px; display: grid; place-items: center; }
 .hc-arrow svg { width: 70px; height: 70px; fill: #000; display: block; }
 .hc-arrow.back svg { transform: rotate(180deg); }     /* departed: up and back */
-.hc-arrow.ahead svg { transform: rotate(-45deg) scale(0.85); }   /* on board: straight ahead */
+.hc-arrow.up svg { transform: rotate(-90deg); }      /* now playing: up and on */
 .hc-song { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 0 14px 0 12px; }
 .hc-text { flex: 1 1 auto; min-width: 0; }
 .hc-title, .hc-artist { font: 700 30px/28px var(--font); white-space: nowrap; overflow: hidden; }
