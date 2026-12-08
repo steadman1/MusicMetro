@@ -1094,6 +1094,10 @@
     }
     car.key = leg.ln.key;
     car.leg = leg;
+    // drawn just above its own line, so lines drawn over that one cover it too
+    if (car.g.previousSibling !== leg.path && leg.path.parentNode) {
+      leg.path.parentNode.insertBefore(car.g, leg.path.nextSibling);
+    }
     const len = leg.path.getTotalLength();
     const s = len * (leg.fA + (leg.fB - leg.fA) * p);
     let pts = carOutline(leg.path, len, s, leg.fB < leg.fA ? -1 : 1);
@@ -1253,14 +1257,16 @@
     els.hatch.style.clipPath = `inset(0 0 0 ${(x + 33).toFixed(2)}px)`;
 
     const left = dur - e;
+    const queued = !!(snap && snap.queue && snap.queue.length);
     if (t && left <= 0 && snap.now.is_playing && lastEndPoll !== t.id) {
       lastEndPoll = t.id;
       setTimeout(pollNow, 400);
     }
     const arrived = performance.now() < arrivedUntil;
-    const text = arrived ? "Arrived" : t ? `Dep ${fmt(left)}` : "Dep —";
+    // the next train's departure; nothing to show with nothing queued
+    const text = arrived ? "Arrived" : t && queued ? `Dep ${fmt(left)}` : "";
     if (els.arr.textContent !== text) els.arr.textContent = text;
-    els.arr.classList.toggle("blink", arrived || (!!t && left <= 5000));
+    els.arr.classList.toggle("blink", arrived || (!!t && queued && left <= 5000));
   }
 
   // ---------- tooltip ----------

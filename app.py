@@ -58,6 +58,15 @@ def redirect_uri_for(host: str) -> str:
     return REDIRECT_URIS[0]
 
 
+@app.after_request
+def no_stale_pages(resp):
+    """Have the browser check for a newer page, script or stylesheet every
+    time, so changes show up on a plain reload."""
+    if request.path == "/" or request.path.startswith("/static/"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.get("/")
 def index():
     return send_from_directory(os.path.join(ROOT, "static"), "index.html")

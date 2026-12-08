@@ -181,7 +181,8 @@ class Listening:
                 aseen.add(t["id"])
                 archive.append(t)
 
-        layout = self.planners[mode].update(window, archive)
+        layout = self.planners[mode].update(window, archive, now_id=cur_id,
+                                            queue_ids=[t["id"] for t in queue])
 
         tracks = {}
         for t in window:
