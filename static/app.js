@@ -210,13 +210,23 @@
     // the train left for the next song: "Departed" for 10 seconds
     if (nowId && prevId && nowId !== prevId) arrivedUntil = received + 10000;
     if (nowId !== prevId) songSeenAt = received;   // the car pulls out of the station from now
+    // where the train is (the end of the last song's line), before the map changes
+    const leftFrom = prevId && nowId !== prevId ? lineOf(prevId) : null;
     if (!data.layout.unchanged) {
       if (layout && data.layout.network !== layout.network) startOver();
       layout = data.layout;
       byTrack = layout.songs || {};
       renderMap();
     }
-    launchFlights();   // with every update: the map itself may not have changed
+    // a new song whose line starts somewhere else (Play now, a queued song
+    // whose line is elsewhere, a skip): the plane flies the train there
+    // (also onto a map made afresh: the song's own line is kept in place)
+    if (leftFrom && nowId) {
+      const next = lineOf(nowId);
+      if (next && next.from && leftFrom.to && Math.hypot(next.from[0] - leftFrom.to[0], next.from[1] - leftFrom.to[1]) > 1) {
+        startFlight(flightArc(leftFrom.to, next.from));
+      }
+    }
     updateHeader();
     updatePulse();
     updateCard();
@@ -618,14 +628,12 @@
     scene = {
       root,
       gLines: el("g", {}, root),
-      gLinks: el("g", { class: "links" }, root),   // flight routes (not drawn): the queue to queued songs' lines
       gHits: el("g", {}, root),     // wider, invisible copies of the lines, for hovering
       gCar: el("g", { class: "car" }, root),
       gStations: el("g", {}, root),
       gSignal: el("g", {}, root),   // the light in the next station, above the stations
       gPlane: el("g", { class: "plane" }, root),   // flies the queue's dashed links
       edges: new Map(),      // key -> {path, ln}
-      links: new Map(),      // key -> path
       stations: new Map(),   // key -> {g, shape, tag}
       legs: {},
       signal: null,
@@ -743,30 +751,6 @@
     }
 
     // dashed links: the queue running on to a queued song's own line
-    // Flight routes: where the train jumps between two stations that aren't
-    // connected, to a queued song's own line. They aren't drawn; when the song
-    // starts, the plane flies the route.
-    const seenLinks = new Set();
-    const ahead = new Set(snap ? snap.queue : []);
-    for (const lk of layout.links || []) {
-      seenLinks.add(lk.key);
-      let path = scene.links.get(lk.key);
-      if (!path) {
-        path = el("path", { class: "link", d: lk.d }, scene.gLinks);
-        scene.links.set(lk.key, path);
-        // already flown (or the page opened after): no flight for it
-        if (!ahead.has(lk.track)) path._flown = true;
-      } else {
-        path.setAttribute("d", lk.d);
-      }
-      path._link = lk;
-    }
-    for (const [key, path] of scene.links) {
-      if (seenLinks.has(key)) continue;
-      scene.links.delete(key);
-      path.remove();
-    }
-
     const seenSt = new Set();
     layout.stations.forEach((st, i) => {
       const key = st.key.join(",");
@@ -1325,21 +1309,34 @@
     return { at, angle: Math.atan2(ty, tx) };
   }
 
-  // A flight route whose song has just started (it was in the queue, and now
-  // it's playing): the plane flies it.
-  function launchFlights() {
-    if (!scene) return;
-    const nowTrack = snap && snap.now ? snap.now.track : null;
-    const ahead = new Set(snap ? snap.queue : []);
-    for (const path of scene.links.values()) {
-      const lk = path._link;
-      if (!lk) continue;
-      if (ahead.has(lk.track)) { path._flown = false; continue; }
-      if (!path._flown && lk.track === nowTrack) {
-        path._flown = true;
-        startFlight(path, lk.pts);
-      }
+  function lineOf(tid) {
+    const so = layout && byTrack[tid];
+    return so && so.line != null ? layout.lines[so.line] : null;
+  }
+
+  // The flight from p to q: a circular arc (as a cubic Bezier) covering 110
+  // degrees, bowed upward where it can be.
+  const FLIGHT_SWEEP = (110 * Math.PI) / 180;
+  function flightArc(p, q) {
+    const dx = q[0] - p[0], dy = q[1] - p[1], n = Math.hypot(dx, dy) || 1;
+    const ux = dx / n, uy = dy / n;
+    let nx = -uy, ny = ux;
+    if (ny > 0 || (ny === 0 && nx > 0)) { nx = -nx; ny = -ny; }
+    const r = n / (2 * Math.sin(FLIGHT_SWEEP / 2));
+    const k = (4 / 3) * Math.tan(FLIGHT_SWEEP / 4) * r;
+    const ca = Math.cos(FLIGHT_SWEEP / 2), sa = Math.sin(FLIGHT_SWEEP / 2);
+    return [p, [p[0] + k * (ca * ux + sa * nx), p[1] + k * (ca * uy + sa * ny)],
+            [q[0] - k * (ca * ux - sa * nx), q[1] - k * (ca * uy - sa * ny)], q];
+  }
+
+  function cubicLength(P) {
+    let len = 0, prev = P[0];
+    for (let i = 1; i <= 32; i++) {
+      const { at } = splitCubic(P, i / 32);
+      len += Math.hypot(at[0] - prev[0], at[1] - prev[1]);
+      prev = at;
     }
+    return len;
   }
 
   function endFlight() {
@@ -1348,9 +1345,9 @@
     flight = null;
   }
 
-  function startFlight(path, P) {
+  function startFlight(P) {
     endFlight();
-    const L = path.getTotalLength();
+    const L = cubicLength(P);
     // quick, but long enough to follow: longer for a longer hop
     const dur = Math.max(1050, Math.min(2000, 800 + L * 0.5));
     flight = { P, t0: performance.now(), dur, point: { x: P[0][0], y: P[0][1] } };
