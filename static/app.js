@@ -622,6 +622,7 @@
       gCar: el("g", { class: "car" }, root),
       gStations: el("g", {}, root),
       gSignal: el("g", {}, root),   // the light in the next station, above the stations
+      gParked: el("g", {}, root),   // a plane resting at the middle of each flight path
       gPlane: el("g", { class: "plane" }, root),   // flies the queue's dashed links
       edges: new Map(),      // key -> {path, ln}
       links: new Map(),      // key -> path
@@ -761,6 +762,7 @@
       }
       const was = path._link;
       path._link = lk;
+      parkPlane(path, isNew);
       path.setAttribute("stroke-width", (layout.stroke * 0.42).toFixed(1));
       // flown already (or the page opened after): no flight for it
       if (isNew && !ahead.has(lk.track)) path._flown = true;
@@ -773,6 +775,7 @@
     for (const [key, path] of scene.links) {
       if (seenLinks.has(key) || path.classList.contains("gone")) continue;
       if (flight && flight.path === path) { scene.links.delete(key); continue; }   // removed once it lands
+      if (path._plane) fadeOut(path._plane, () => path._plane.remove());
       fadeOut(path, () => { path.remove(); if (scene.links.get(key) === path) scene.links.delete(key); });
     }
 
@@ -1334,6 +1337,23 @@
     return { at, angle: Math.atan2(ty, tx), rest: [at, p123, p23, P[3]] };
   }
 
+  // The plane resting halfway along a flight path, facing the way it goes.
+  function planeTransform(P, t, grow) {
+    const { at, angle } = splitCubic(P, t);
+    const k = (layout.stroke * 2.6 * grow) / PLANE_SIZE;
+    return `translate(${at[0].toFixed(2)} ${at[1].toFixed(2)}) rotate(${((angle * 180) / Math.PI).toFixed(2)}) scale(${k.toFixed(4)}) translate(-15.5 -15.5)`;
+  }
+
+  function parkPlane(path, isNew) {
+    if (!path._plane) {
+      path._plane = el("path", { class: "parked", d: PLANE_D }, scene.gParked);
+      if (isNew) fadeIn(path._plane);
+    }
+    path._plane.classList.remove("gone");
+    path._plane.setAttribute("transform", planeTransform(path._link.pts, 0.5, 1));
+    path._plane.classList.toggle("away", !!(flight && flight.path === path));
+  }
+
   function endFlight() {
     if (!flight) return;
     const path = flight.path;
@@ -1348,13 +1368,16 @@
       setTimeout(() => path.classList.remove("fresh"), 30);
     } else {
       path.remove();
+      if (path._plane) path._plane.remove();
     }
+    if (path._plane) path._plane.classList.remove("away");   // back at rest, halfway along
     scene.gPlane.style.display = "none";
     flight = null;
   }
 
   function startFlight(path, P) {
     endFlight();
+    if (path._plane) path._plane.classList.add("away");   // it's the one that flies
     const L = path.getTotalLength();
     // quick, but long enough to follow: longer for a longer hop
     const dur = Math.max(750, Math.min(1400, 550 + L * 0.35));
