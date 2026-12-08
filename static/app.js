@@ -196,7 +196,9 @@
     if (rush) { pending = data; return; }
     const prevId = snap && snap.now ? snap.now.track : null;
     const nowId = data.now ? data.now.track : null;
-    if (prevId && nowId !== prevId && view && view.car && view.car.leg) {
+    // the car was dropped on this song's line: it's already waiting at its start
+    if (carPark && nowId !== prevId && nowId !== carPark.tid) releasePark();
+    if (prevId && nowId !== prevId && view && view.car && view.car.leg && !(carPark && nowId === carPark.tid)) {
       const p = progressNow();
       if (p < 0.985) {
         rush = { t0: performance.now(), from: p };
@@ -237,7 +239,12 @@
     // a new song whose line starts somewhere else (Play now, a queued song
     // whose line is elsewhere, a skip): the plane flies the train there
     let hop = null;
-    if (leftFrom && nowId) {
+    const landed = carPark && nowId && nowId === carPark.tid && nowId !== prevId;
+    if (landed) {
+      if (carPark.wasFollowing) setFollow(true);
+      carPark = null;
+      carEaseUntil = performance.now() + 900;
+    } else if (leftFrom && nowId) {
       const next = lineOf(nowId);
       if (next && next.from && leftFrom.to && Math.hypot(next.from[0] - leftFrom.to[0], next.from[1] - leftFrom.to[1]) > 1) {
         hop = flightArc(leftFrom.to, next.from);
@@ -284,7 +291,7 @@
 
   async function playSong(tid) {
     const t = snap && snap.tracks[tid];
-    if (!t || t.status === "now") return;
+    if (!t || t.status === "now") return false;
     hideTip();
     try {
       const res = await fetch("/api/play", {
@@ -293,11 +300,13 @@
         body: JSON.stringify({ id: tid, uri: t.uri, demo: snap.mode === "demo" }),
       });
       const out = await res.json().catch(() => ({}));
-      if (!res.ok || !out.ok) { toast(out.error || "Couldn't play that song."); return; }
+      if (!res.ok || !out.ok) { toast(out.error || "Couldn't play that song."); return false; }
       setTimeout(pollNow, 600);
       setTimeout(pollNow, 2000);
+      return true;
     } catch (err) {
       toast("Couldn't reach Music Metro to play that song.");
+      return false;
     }
   }
 
@@ -732,6 +741,13 @@
     scene.car = { g: scene.gCar, body, tint, leg: null };
     scene.plane = el("path", { d: PLANE_D }, scene.gPlane);
     scene.gPlane.style.display = "none";
+    // what you grab the car by: its outline, a little wider, over everything
+    scene.carGrab = el("polygon", { class: "car-grab" }, root);
+    scene.carGrab.style.display = "none";
+    scene.carGrab.addEventListener("pointerdown", grabCar);
+    scene.carGrab.addEventListener("pointermove", dragCar);
+    scene.carGrab.addEventListener("pointerup", (e) => dropCar(e, true));
+    scene.carGrab.addEventListener("pointercancel", (e) => dropCar(e, false));
     return scene;
   }
 
@@ -1555,13 +1571,57 @@
   const ptsAttr = (pts) => pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
 
 
+  function hideCar(car) {
+    car.g.style.opacity = 0;
+    scene.carGrab.style.display = "none";
+    carDrawn = null;
+  }
+
+  // Draw the car at `pose` ({pts, point, path, color}). While it's being
+  // dragged, waiting on a line it was dropped on, or just let go, the drawn
+  // car eases toward the pose instead of jumping to it: hopping from line to
+  // line, it slides and turns into place.
+  let carTickAt = 0;
+  function showCar(car, pose, now) {
+    const dt = Math.min(100, now - (carTickAt || now));
+    carTickAt = now;
+    car.g.style.setProperty("--k", textOn(pose.color));   // black on light lines, white on dark ones
+    // drawn just above its own line, so lines drawn over that one cover it too
+    if (car.g.previousSibling !== pose.path && pose.path.parentNode) {
+      pose.path.parentNode.insertBefore(car.g, pose.path.nextSibling);
+    }
+    const easing = (carDrag && carDrag.moved) || carPark || now < carEaseUntil;
+    if (easing && carDrawn && carDrawn.length === pose.pts.length) {
+      const k = 1 - Math.exp(-dt / (carDrag ? 60 : 90));
+      carDrawn = carDrawn.map(([x, y], i) => [x + (pose.pts[i][0] - x) * k, y + (pose.pts[i][1] - y) * k]);
+    } else {
+      carDrawn = pose.pts;
+    }
+    const attr = ptsAttr(carDrawn);
+    car.body.setAttribute("points", attr);
+    car.tint.setAttribute("points", attr);
+    scene.carGrab.setAttribute("points", attr);
+    scene.carGrab.style.display = "";
+    car.pts = carDrawn;
+    car.point = pose.point;
+    carPoint = pose.point;   // the camera follows the eased car
+    car.g.style.opacity = 1;
+  }
+
   function tickCar() {
     if (!view) return;
-    tickFlight(performance.now());
+    const now = performance.now();
+    tickFlight(now);
     const car = view.car;
+    if (carPark && now > carPark.until) releasePark();   // the song never started
+    const held = carDrag && carDrag.moved ? carDrag : carPark;
+    if (held && held.ed.path.isConnected) {
+      showCar(car, heldPose(held, now), now);
+      return;
+    }
     const pos = carPosition();
     if (!pos) {
-      car.g.style.opacity = 0;
+      hideCar(car);
       carPoint = null;
       if (trainShown) { trainShown = false; updateFollowBtn(); }
       return;
@@ -1570,11 +1630,6 @@
     const { leg, p } = pos;
     car.key = leg.ln.key;
     car.leg = leg;
-    car.g.style.setProperty("--k", textOn(leg.color));   // black on light lines, white on dark ones
-    // drawn just above its own line, so lines drawn over that one cover it too
-    if (car.g.previousSibling !== leg.path && leg.path.parentNode) {
-      leg.path.parentNode.insertBefore(car.g, leg.path.nextSibling);
-    }
     const len = leg.path.getTotalLength();
     // the car runs from clear of the station it left (tail just past it) to its
     // nose meeting the next one, never half under a station
@@ -1590,7 +1645,7 @@
     const since = performance.now() - songSeenAt;
     if (flight && since < 0) {
       // still in the air: no car yet, and the camera follows the plane
-      car.g.style.opacity = 0;
+      hideCar(car);
       carPoint = flight.point;
       return;
     }
@@ -1598,16 +1653,156 @@
       const start = len * leg.fA + way * carHalfLength();
       s = start + (s - start) * (1 - Math.pow(1 - since / PULL_OUT_MS, 3));
     }
-    const pts = carOutline(leg.path, len, s, way);
+    car.s = s;
+    car.way = way;
     const at = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
-    const point = { x: at.x, y: at.y };
-    car.pts = pts;
-    car.point = point;
-    const attr = ptsAttr(pts);
-    car.body.setAttribute("points", attr);
-    car.tint.setAttribute("points", attr);
-    carPoint = point;   // the camera follows the eased car
-    car.g.style.opacity = 1;
+    showCar(car, { pts: carOutline(leg.path, len, s, way), point: { x: at.x, y: at.y }, path: leg.path, color: leg.color }, now);
+  }
+
+  // ---------- dragging the car to another line ----------
+  // Grab the car on the map and drag it: it runs along the track under the
+  // pointer, and hops onto any song's line the pointer comes near, turned the
+  // way that song runs. Let go on another song's line and the car glides back
+  // to the start of it and waits there while that song starts from the
+  // beginning, then pulls out as usual. Let go on its own line (or if the song
+  // can't be played) and it glides back to where it belongs. A tap on the car
+  // follows it.
+  const GRAB_REACH_PX = 40;   // how near a line the pointer comes for the car to hop onto it
+  const PARK_MS = 650;        // the glide to the start of the line it was dropped on
+  let carDrag = null;   // {pid, x0, y0, moved, ed, s, dx, dy, wasFollowing}
+  let carPark = null;   // {tid, ed, from, t0, until, wasFollowing}: dropped, waiting for the song to start
+  let carDrawn = null;  // the car's outline as drawn (see showCar)
+  let carEaseUntil = 0; // after a drag, the drawn car eases back until then
+
+  // A line's shape, sampled, and which way its song runs along it.
+  function edgeTrack(ed) {
+    const d = ed.path.getAttribute("d");
+    if (ed.track && ed.track.d === d) return ed.track;
+    const len = ed.path.getTotalLength();
+    const pts = [];
+    for (let s = 0; s <= len; s += 4) { const p = ed.path.getPointAtLength(s); pts.push([s, p.x, p.y]); }
+    const near = (q) => {
+      let best = [0, Infinity];
+      for (const [s, x, y] of pts) { const k = Math.hypot(x - q[0], y - q[1]); if (k < best[1]) best = [s, k]; }
+      return best[0];
+    };
+    const ln = ed.ln;
+    const a = ln.from ? near(ln.from) : 0, b = ln.to ? near(ln.to) : len;
+    ed.track = { d, len, pts, a, b, way: b < a ? -1 : 1 };
+    return ed.track;
+  }
+
+  function nearestOn(ed, x, y) {
+    const tr = edgeTrack(ed);
+    let best = { s: 0, d: Infinity };
+    for (const [s, px, py] of tr.pts) { const k = Math.hypot(px - x, py - y); if (k < best.d) best = { s, d: k }; }
+    return best;
+  }
+
+  // the car's middle at s, kept clear of the line's ends
+  function clampS(tr, s) {
+    const half = carHalfLength();
+    return tr.len < 2 * half ? tr.len / 2 : Math.max(half, Math.min(tr.len - half, s));
+  }
+
+  function heldPose(h, now) {
+    const tr = edgeTrack(h.ed);
+    let s = h.s;
+    if (h === carPark) {
+      // gliding back to the start: the tail at the middle of the station the song leaves from
+      const start = tr.a + tr.way * carHalfLength();
+      s = h.from + (start - h.from) * easeInOut(Math.min(1, (now - h.t0) / PARK_MS));
+    }
+    const at = h.ed.path.getPointAtLength(Math.max(0, Math.min(tr.len, s)));
+    return { pts: carOutline(h.ed.path, tr.len, s, tr.way), point: { x: at.x, y: at.y },
+             path: h.ed.path, color: lineColor(h.ed.ln.slot) };
+  }
+
+  // the song lines the car can be dragged onto
+  const songEdges = () => [...scene.edges.values()].filter((ed) =>
+    ed.ln.track && byTrack[ed.ln.track] && !ed.path.classList.contains("gone"));
+
+  function grabCar(e) {
+    const car = view && view.car;
+    if (!car || !car.leg || flight || rush || carPark || carDrag || qsheet.open) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.stopPropagation();   // not a drag of the map
+    e.preventDefault();
+    const ed = scene.edges.get(car.leg.ln.key);
+    if (!ed) return;
+    const [mx, my] = toMap(e.clientX, e.clientY);
+    // held where it was grabbed, not by its middle
+    carDrag = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, ed, s: car.s,
+                dx: car.point.x - mx, dy: car.point.y - my, wasFollowing: following };
+    try { scene.carGrab.setPointerCapture(e.pointerId); } catch (_) { /* gone */ }
+  }
+
+  function dragCar(e) {
+    const d = carDrag;
+    if (!d || e.pointerId !== d.pid) return;
+    if (!d.moved) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5) return;
+      d.moved = true;
+      setFollow(false);   // the camera holds still under the drag
+      closeSheet();
+      hideTip();
+      els.map.classList.add("car-dragging");
+      view.car.g.classList.add("lifted");
+      focusEdge(d.ed.ln.key);
+    }
+    const [mx, my] = toMap(e.clientX, e.clientY);
+    const x = mx + d.dx, y = my + d.dy;
+    const r = els.map.getBoundingClientRect();
+    const reach = GRAB_REACH_PX * (r.width ? cam[2] / r.width : 1);
+    // stay on this line unless another comes clearly nearer, within reach
+    const here = nearestOn(d.ed, x, y);
+    let to = d.ed, at = here;
+    for (const ed of songEdges()) {
+      if (ed === d.ed) continue;
+      const n = nearestOn(ed, x, y);
+      if (n.d < reach && n.d < at.d * 0.75) { to = ed; at = n; }
+    }
+    if (to !== d.ed) {
+      d.ed = to;
+      focusEdge(to.ln.key);
+    }
+    d.s = clampS(edgeTrack(d.ed), at.s);
+    // the song it would start, beside the pointer
+    const tid = d.ed.ln.track;
+    if (tid && snap.now && tid !== snap.now.track) {
+      if (tipTrack !== tid) showTip(tid, e);
+      else moveTip(e);
+    } else {
+      hideTip();
+    }
+  }
+
+  function dropCar(e, commit) {
+    const d = carDrag;
+    if (!d || e.pointerId !== d.pid) return;
+    carDrag = null;
+    els.map.classList.remove("car-dragging");
+    view.car.g.classList.remove("lifted");
+    setFocus(null);
+    hideTip();
+    const now = performance.now();
+    carEaseUntil = now + 900;
+    if (!d.moved) { if (commit) setFollow(true); return; }   // a tap on the car follows it
+    const tid = d.ed.ln.track;
+    if (!commit || !tid || !snap.now || tid === snap.now.track) {
+      if (d.wasFollowing) setFollow(true);
+      return;   // back to where it belongs
+    }
+    carPark = { tid, ed: d.ed, from: d.s, t0: now, until: now + 9000, wasFollowing: d.wasFollowing };
+    playSong(tid).then((ok) => { if (!ok && carPark && carPark.tid === tid) releasePark(); });
+  }
+
+  // the dropped-on song didn't start: the car goes back to where it belongs
+  function releasePark() {
+    if (!carPark) return;
+    if (carPark.wasFollowing) setFollow(true);
+    carPark = null;
+    carEaseUntil = performance.now() + 900;
   }
 
   // ---------- now playing card ----------
@@ -2342,7 +2537,7 @@
   const noHover = () => recentTouch() || matchMedia("(hover: none)").matches;
 
   function hoverAllowed(e) {
-    if (sheetOpen || pointers.size || noHover()) return false;
+    if (sheetOpen || pointers.size || carDrag || noHover()) return false;
     if (performance.now() - cameraMovedAt < 250) return false;
     // the same spot as the last real move: the map moved, not the pointer
     return !(e && e.clientX === lastMouse.x && e.clientY === lastMouse.y && e.type === "mouseenter");
