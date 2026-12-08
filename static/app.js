@@ -1109,7 +1109,7 @@
 
   // href: a Spotify page for this text; it gets an arrow on its right and
   // opens the page when clicked
-  const GO_ARROW = '<svg viewBox="0 0 66 66" aria-hidden="true"><polygon points="0,0 16,0 49,33 49,2 66,19 66,66 16,66 1,50 34,50 0,16"/></svg>';
+  const GO_ARROW = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M32 32H24.4706H7.52941L0 23.5294H16L0 7.52941V0H7.52941L23.5294 16V0L32 7.52941V24.4706V32Z"/></svg>';
   function setMarquee(box, text, tid = "", href = "") {
     const span = box.querySelector(".mq");
     span.dataset.tid = tid || "";
@@ -1494,7 +1494,7 @@
   // The song card that opens over a line, in the style of the Now Playing
   // card's Next Up row: a status bar, then cells for where the song is
   // (label, arrow), the song itself, and when it arrives.
-  const ARROW_SVG = '<svg viewBox="0 0 66 66" aria-hidden="true"><polygon points="0,0 16,0 49,33 49,2 66,19 66,66 16,66 1,50 34,50 0,16"/></svg>';
+  const ARROW_SVG = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M32 32H24.4706H7.52941L0 23.5294H16L0 7.52941V0H7.52941L23.5294 16V0L32 7.52941V24.4706V32Z"/></svg>';
   let tipTrack = null;
 
   // How long until a queued song starts: the rest of this one, then the songs before it.
