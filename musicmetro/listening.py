@@ -106,6 +106,7 @@ class Listening:
         self._lock = threading.Lock()
         self._regen: dict = {}   # mode -> (track id, deadline): a new map once that song is playing
         self._known: dict = {}   # track id -> track, for every song the page can see (to play it)
+        self._fallback: dict = {}   # mode -> kept edge: rebuild around it if laying the new queue fails
         self._upcoming: list = []   # the queue's URIs, to follow a song played on its own
 
     def enqueue(self, uri: str, demo: bool) -> None:
@@ -161,7 +162,14 @@ class Listening:
                 keep = regen[2]
                 if keep and playing and current["id"] != keep["track"]:
                     keep = dict(keep, track=current["id"])   # Spotify played its own version of it
-                self.planners[mode] = Planner(keep=keep)
+                # keep the map: the song stays on its edge and the new queue is
+                # laid on from it. Only if that goes badly (see _build) is the
+                # map made afresh around the song.
+                planner = self.planners[mode]
+                if playing and planner.pin(current["id"] if keep is None else keep["track"]):
+                    self._fallback[mode] = keep
+                else:
+                    self.planners[mode] = Planner(keep=keep)
             return self._build(mode, raw, error)
 
     def _build(self, mode: str, raw: dict, error: str | None) -> dict:
@@ -202,8 +210,13 @@ class Listening:
 
         self._known = {t["id"]: t for t in list(archive) + window}
         self._upcoming = [t.get("uri") for t in queue]
-        layout = self.planners[mode].update(window, archive, now_id=cur_id,
-                                            queue_ids=[t["id"] for t in queue])
+        queue_ids = [t["id"] for t in queue]
+        layout = self.planners[mode].update(window, archive, now_id=cur_id, queue_ids=queue_ids)
+        fallback = self._fallback.pop(mode, None)
+        if fallback is not None and self.planners[mode].strained:
+            # the new queue didn't fit on this map: make a fresh one around the song
+            self.planners[mode] = Planner(keep=fallback)
+            layout = self.planners[mode].update(window, archive, now_id=cur_id, queue_ids=queue_ids)
 
         tracks = {}
         for t in window:

@@ -305,7 +305,12 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   font: 700 28px/26px var(--font); white-space: nowrap; overflow: hidden;
 }
 .np-later { display: flex; align-items: center; padding: 0 10px; }
-.np-later .badge + .badge { margin-left: -12px; }   /* overlapping, each on top of the one before */
+/* overlapping, the leftmost (soonest) on top, each with a slight shadow */
+.np-later .badge { position: relative; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28); }
+.np-later .badge + .badge { margin-left: -12px; }
+.np-later .badge:nth-child(1) { z-index: 3; }
+.np-later .badge:nth-child(2) { z-index: 2; }
+.np-later .badge:nth-child(3) { z-index: 1; }
 .np.idle .np-title { color: #999; }
 
 /* ---------- toast ---------- */

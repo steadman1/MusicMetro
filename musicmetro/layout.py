@@ -169,6 +169,8 @@ class Planner:
         self.past: dict = {}         # bare edge key -> track id of an older song shown on it
         self.generated = False
         self.passing: set = set()     # playing now, but never queued: on a line laid just for it
+        self.pinned: set = set()      # songs you picked to play: they keep their edge
+        self.strained = 0
         self.gone_by: dict = {}       # such songs once finished: tid -> (from, to), their line taken up
         self._queued_before = None    # the queue at the last update
         self.network = secrets.token_hex(4)   # changes when the map is made afresh
@@ -185,6 +187,7 @@ class Planner:
                 del self.route[tid]
         self.jumped &= window_ids
         self.passing &= window_ids
+        self.pinned &= window_ids
         for tid in [t for t in self.gone_by if t not in window_ids]:
             del self.gone_by[tid]
         for artist in list(self.artist_slot):
@@ -691,6 +694,7 @@ class Planner:
         start without having been queued.
         Returns the map layout (rebuilt only when something on it changed)."""
         window_ids = {t["id"] for t in window}
+        self.strained = 0   # songs this update couldn't lay where they belong (jumped, or left off)
         self._release(window_ids, {t["artist"] for t in window})
         self._passing_songs(now_id)
 
@@ -718,6 +722,7 @@ class Planner:
         v = heading = last_line = None
         visited, bridges = set(), set()
         ids = [t["id"] for t in window]
+        now_at = ids.index(now_id) if now_id in ids else len(ids)
         for i, t in enumerate(window):
             tid, s = t["id"], slot_of[t["id"]]
             if tid in self.gone_by:
@@ -735,7 +740,9 @@ class Planner:
                     # stays, so the rest needn't move. A song further on that
                     # used to sit in between (it's playing again) gives up its
                     # edge and is routed afresh when the walk gets to it.
-                    for w, path, _ in self._bare_paths(v, bridges, frozenset(ids[i + 1:])):
+                    # (never the playing song's, or a song you picked: they stay put)
+                    claimable = frozenset(ids[i + 1:]) - self.pinned - {now_id}
+                    for w, path, _ in self._bare_paths(v, bridges, claimable):
                         if w == a:
                             for k in path:
                                 gone = self.edges[k].song
@@ -776,7 +783,9 @@ class Planner:
                 found = self._route_song(s, None, None, visited)   # start afresh
                 if found is not None and v is not None:
                     self.jumped.add(tid)
+                    self.strained += i > now_at   # only the queue counts
             if found is None:
+                self.strained += i > now_at
                 continue
             a, b, key = found
             if key is None:
@@ -844,6 +853,24 @@ class Planner:
                 and now_id not in self.gone_by):
             self.passing.add(now_id)
 
+    def pin(self, track_id: str) -> bool:
+        """A song you picked is playing: it stays on the edge it's on (a recent,
+        queued or older song alike), and the trail goes on from there; the
+        rest of the map is left as it is. False if it isn't on the map."""
+        r = self.route.get(track_id)
+        if r is None:
+            key = next((k for k, tid in self.past.items() if tid == track_id and k in self.edges), None)
+            if key is None:
+                return False
+            del self.past[key]
+            e = self.edges[key]
+            r = (e.a, e.b)
+        self.route[track_id] = r
+        self.jumped.add(track_id)   # it needn't follow on from the song before
+        self.pinned.add(track_id)
+        self.passing.discard(track_id)
+        return True
+
     def kept_edge(self, track_id: str) -> dict | None:
         """Where a song runs on this map, to hand to the next one (Planner(keep=...))."""
         r = self.route.get(track_id)
@@ -880,6 +907,7 @@ class Planner:
             return
         self.route[k["track"]] = (a, b)
         self.edges[_key(a, b)].song = k["track"]
+        self.pinned.add(k["track"])
         # the clicked song keeps this edge whatever happens to the trail before
         # it (if that can't reach it, it starts a little way off instead)
         self.jumped.add(k["track"])
