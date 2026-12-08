@@ -26,7 +26,7 @@ The trail follows MetroKit's track wherever it can, keeping its heading and avoi
 
 ### Things to try
 
-- **Hover** any edge for its song card, which floats over everything: when you played it ("Departed 3h ago", with an arrow back) or where it is in your queue ("#1 in Queue", Next up or Up soon, and a live "Dep" countdown to when it starts; the song playing now shows "Arr" and the time left). The rest of the map greys out.
+- **Hover** any edge for its song card, which stays in the map's clear area (never off screen or over the Now Playing card): when you played it ("Departed 3h ago", with an arrow back) or where it is in your queue ("#1 in Queue", Next up or Up soon, and a live "Dep" countdown to when it starts; the song playing now shows "Arr" and the time left). The rest of the map greys out.
 - **Hover** a station to grey out everything but it and its lines, or a song's colour circle on the card to pick out that song's edge.
 - **Click** an edge to open its song in Spotify.
 - **Zoom** with the scroll wheel, a trackpad pinch or two fingers on a touch screen. The view follows the train: the last few songs, the current one and the queue.

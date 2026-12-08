@@ -812,6 +812,7 @@
   els.fit.addEventListener("click", resetView);
   window.addEventListener("resize", () => {
     scaleCard();
+    moveTip();
     if (cam) setViewQuiet(fitAspect(cam));
     if (!userView && fitBox) camTarget = fitTarget = fitView(fitBox);
   });
@@ -1217,17 +1218,38 @@
     const cell = els.tip.querySelector(".hc-arr");
     if (!t || !cell) return;
     const text = tipArr(t);
-    if (text && cell.textContent !== text) cell.textContent = text;
+    if (text && cell.textContent !== text) {
+      cell.textContent = text;
+      moveTip();   // its width may have changed
+    }
+  }
+
+  // Hover cards stay in the map's clear area: inside the window, below the
+  // header and above the Now Playing card. A card opens below and right of the
+  // pointer, flips to the other side where there's no room, then is clamped in.
+  const TIP_GAP = 16, TIP_MARGIN = 8;
+  let tipAt = null;   // the pointer, so the card can be re-placed as it changes size
+
+  function tipBounds() {
+    const top = document.querySelector(".topbar").getBoundingClientRect().bottom + TIP_MARGIN;
+    const bottom = els.np.getBoundingClientRect().top - TIP_MARGIN;
+    return { left: TIP_MARGIN, right: innerWidth - TIP_MARGIN, top, bottom };
   }
 
   function moveTip(e) {
+    if (e) tipAt = { x: e.clientX, y: e.clientY };
+    if (!tipAt || els.tip.hidden) return;
     const r = els.tip.getBoundingClientRect();
-    let x = e.clientX + 16;
-    let y = e.clientY + 16;
-    if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 16;
-    if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 16;
-    els.tip.style.left = `${x}px`;
-    els.tip.style.top = `${y}px`;
+    const b = tipBounds();
+    let x = tipAt.x + TIP_GAP;
+    let y = tipAt.y + TIP_GAP;
+    if (x + r.width > b.right) x = tipAt.x - r.width - TIP_GAP;
+    if (y + r.height > b.bottom) y = tipAt.y - r.height - TIP_GAP;
+    // clamp; if the card is taller than the clear area, keep its top in view
+    x = Math.max(b.left, Math.min(x, b.right - r.width));
+    y = Math.max(b.top, Math.min(y, b.bottom - r.height));
+    els.tip.style.left = `${Math.round(x)}px`;
+    els.tip.style.top = `${Math.round(y)}px`;
   }
 
   function hideTip() { els.tip.hidden = true; tipTrack = null; }
