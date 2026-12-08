@@ -89,6 +89,8 @@
   let userView = false;     // the user has zoomed or moved the map: stop auto-fitting
   let dragged = false;      // the last pointer press moved the map (so it isn't a click)
   let arrivedUntil = 0;     // performance.now() until which the card says "Departed"
+  let songSeenAt = 0;       // performance.now() when the page first saw the song playing
+  let scrub = null;         // {f}: the progress bar's car being dragged to f (0..1)
   let following = false;    // the camera stays on the train car (zooming allowed; moving the map stops it)
   let carPoint = null;      // where the car is, in map px
 
@@ -207,6 +209,7 @@
     }
     // the train left for the next song: "Departed" for 10 seconds
     if (nowId && prevId && nowId !== prevId) arrivedUntil = received + 10000;
+    if (nowId !== prevId) songSeenAt = received;   // the car pulls out of the station from now
     if (!data.layout.unchanged) {
       if (layout && data.layout.network !== layout.network) startOver();
       layout = data.layout;
@@ -216,11 +219,25 @@
     updateHeader();
     updatePulse();
     updateCard();
+    refreshTip();
+  }
+
+  // An open song card (hovered, pinned or open on a touch screen) is redrawn
+  // with each update, so its queue position and times are always current.
+  function refreshTip() {
+    if (els.tip.hidden || !tipTrack) return;
+    if (!snap.tracks[tipTrack]) { closeSheet(); hideTip(); return; }
+    const open = sheetOpen;
+    sheetOpen = false;
+    showTip(tipTrack, null);
+    sheetOpen = open;
+    if (open && els.tip.classList.contains("pinned")) placeTip();
   }
 
   // How far through the current song the train is (0..1); while rushing to
   // the station, it races there instead.
   function progressNow() {
+    if (scrub) return scrub.f;   // the progress bar's car is being dragged
     const t = currentTrack();
     const real = t ? Math.min(1, elapsedMs() / (t.duration_ms || 1)) : 0;
     if (!rush) return real;
@@ -495,10 +512,7 @@
   els.np.addEventListener("click", (e) => {
     const b = e.target.closest(".badge");
     if (!b || !b.dataset.tid || b === els.badge) return;
-    const song = byTrack[b.dataset.tid];
-    const ln = song && layout && layout.lines[song.line];
-    const r = b.getBoundingClientRect();
-    openSheet(b.dataset.tid, ln && ln.key, touchy() ? null : { x: r.left, y: r.top - 8 });
+    playSong(b.dataset.tid);   // the queue's circles play their song straight away
   });
   els.np.addEventListener("mouseleave", () => focusBadge(null));
 
@@ -909,7 +923,67 @@
 
   els.follow.addEventListener("click", () => setFollow(!following));
   // the car on the progress bar: click it to follow the train on the map
-  els.carHit.addEventListener("click", () => { if (carPoint) setFollow(true); });
+  // Dragging it moves playback to that point in the song; a click (no drag)
+  // follows the train on the map.
+  let scrubStart = null;
+  els.carHit.addEventListener("pointerdown", (e) => {
+    if (!currentTrack()) return;
+    scrubStart = { x: e.clientX, moved: false };
+    try { els.carHit.setPointerCapture(e.pointerId); } catch (_) { /* gone */ }
+  });
+  els.carHit.addEventListener("pointermove", (e) => {
+    if (!scrubStart) return;
+    if (!scrubStart.moved && Math.abs(e.clientX - scrubStart.x) < 4) return;
+    scrubStart.moved = true;
+    const r = els.track.getBoundingClientRect();
+    const carW = els.car.getBoundingClientRect().width;
+    const f = (e.clientX - r.left - carW / 2) / Math.max(1, r.width - carW);
+    scrub = { f: Math.max(0, Math.min(1, f)) };
+  });
+  const endScrub = () => {
+    if (!scrubStart) return;
+    const moved = scrubStart.moved;
+    scrubStart = null;
+    if (moved && scrub) {
+      const t = currentTrack();
+      const f = scrub.f;
+      scrub = null;
+      if (t) seekTo(f * (t.duration_ms || 0));
+    }
+    if (moved) suppressCarClick = true;
+  };
+  let suppressCarClick = false;
+  els.carHit.addEventListener("pointerup", endScrub);
+  els.carHit.addEventListener("pointercancel", () => { scrubStart = null; scrub = null; });
+  els.carHit.addEventListener("click", () => {
+    if (suppressCarClick) { suppressCarClick = false; return; }
+    if (carPoint) setFollow(true);
+  });
+
+  async function seekTo(ms) {
+    if (!snap || !snap.now) return;
+    const backup = { progress: snap.now.progress_ms, at: received };
+    snap.now.progress_ms = Math.round(ms);   // show it there straight away
+    received = performance.now();
+    drift = 0;
+    try {
+      const res = await fetch("/api/seek", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ position_ms: Math.round(ms), demo: snap.mode === "demo" }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) {
+        snap.now.progress_ms = backup.progress;
+        received = backup.at;
+        toast(out.error || "Couldn't move playback.");
+        return;
+      }
+      setTimeout(pollNow, 700);
+    } catch (err) {
+      toast("Couldn't reach Music Metro to move playback.");
+    }
+  }
 
   function resetView() {
     setFollow(false);
@@ -1033,12 +1107,33 @@
 
   const marqueeBoxes = () => [els.title, els.artist, els.album, els.nextTitle, els.nextArtist];
 
-  function setMarquee(box, text, tid = "") {
+  // href: a Spotify page for this text; it gets an arrow on its right and
+  // opens the page when clicked
+  const GO_ARROW = '<svg viewBox="0 0 66 66" aria-hidden="true"><polygon points="0,0 16,0 49,33 49,2 66,19 66,66 16,66 1,50 34,50 0,16"/></svg>';
+  function setMarquee(box, text, tid = "", href = "") {
     const span = box.querySelector(".mq");
     span.dataset.tid = tid || "";
-    if (span.textContent === text) return;
+    if (span.dataset.text === text && (box.dataset.href || "") === (href || "")) return;
+    span.dataset.text = text;
     span.textContent = text;
+    if (href) {
+      const go = html("span", "go", null, span);
+      go.innerHTML = GO_ARROW;
+      box.dataset.href = href;
+      box.classList.add("linked");
+      box.title = "Open in Spotify";
+    } else {
+      delete box.dataset.href;
+      box.classList.remove("linked");
+      box.removeAttribute("title");
+    }
     fitMarquee(box);
+  }
+
+  for (const box of [els.title, els.artist, els.album]) {
+    box.addEventListener("click", () => {
+      if (box.dataset.href) window.open(box.dataset.href, "_blank", "noopener");
+    });
   }
 
   // Text wider than its box slides across to its end and back, pausing at each
@@ -1209,10 +1304,15 @@
     // the car runs from clear of the station it left (tail just past it) to its
     // nose meeting the next one, never half under a station
     const way = leg.fB < leg.fA ? -1 : 1;
-    const clear = layout.stationRadius + layout.stationStroke / 2 + carHalfLength() + 3;
+    const clear = layout.stationRadius + layout.stationStroke / 2 + carHalfLength() - 2;   // its tail right at the station
     let s0 = len * leg.fA + way * clear, s1 = len * leg.fB - way * clear;
     if ((s1 - s0) * way < 0) s0 = s1 = (len * (leg.fA + leg.fB)) / 2;   // a short stretch: sit in the middle
-    const s = s0 + (s1 - s0) * launched(p, Math.abs(s1 - s0));
+    let q = launched(p, Math.abs(s1 - s0));
+    // the page learns of a new song a moment after it starts: the car leaves
+    // the station when the page sees it, quickly, catching up to where it should be
+    const since = performance.now() - songSeenAt;
+    if (!rush && !scrub && since < LAUNCH_MS) q *= 1 - Math.pow(1 - since / LAUNCH_MS, 3);
+    const s = s0 + (s1 - s0) * q;
     const pts = carOutline(leg.path, len, s, way);
     const at = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
     const point = { x: at.x, y: at.y };
@@ -1304,11 +1404,11 @@
     const t = currentTrack();
     els.np.classList.toggle("idle", !t);
     if (t) {
-      setMarquee(els.title, t.name, t.id);
+      setMarquee(els.title, t.name, t.id, t.url);
       badge(els.badge, t.id);
       // artist, and "& album" under it
-      setMarquee(els.artist, t.artists.join(", "));
-      setMarquee(els.album, t.album ? `& ${t.album}` : "");
+      setMarquee(els.artist, t.artists.join(", "), "", (t.artist_urls || [])[0]);
+      setMarquee(els.album, t.album ? `& ${t.album}` : "", "", t.album ? t.album_url : "");
       const st = byTrack[t.id];
       els.bar.style.setProperty("--c", st ? lineColor(st.slot) : COLORS[0]);
     } else {

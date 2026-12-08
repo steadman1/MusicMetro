@@ -163,6 +163,10 @@ class SpotifyClient:
                     raise   # no use trying another context
         self._control("PUT", "/me/player/play", body={"uris": [uri] + [u for u in then if u and u != uri][:50]})
 
+    def seek(self, position_ms: int) -> None:
+        """Move playback to a point in the current song."""
+        self._control("PUT", "/me/player/seek", params={"position_ms": max(0, int(position_ms))})
+
     def add_to_queue(self, uri: str) -> None:
         """Put a track or episode at the end of your queue."""
         self._control("POST", "/me/player/queue", params={"uri": uri})
@@ -239,9 +243,12 @@ def normalize_item(item: dict | None) -> dict | None:
     if not item:
         return None
     kind = item.get("type", "track")
-    album_uri = None
+    album_uri = album_url = None
+    artist_urls: list = []
     if kind == "episode":
         show = item.get("show") or {}
+        album_url = (show.get("external_urls") or {}).get("spotify")
+        artist_urls = [album_url]
         artists = [show.get("name") or "Podcast"]
         album = show.get("name") or ""
         images = item.get("images") or show.get("images") or []
@@ -249,6 +256,8 @@ def normalize_item(item: dict | None) -> dict | None:
         artists = [a.get("name") for a in item.get("artists") or [] if a.get("name")] or ["Unknown artist"]
         album = (item.get("album") or {}).get("name", "")
         album_uri = (item.get("album") or {}).get("uri")
+        album_url = ((item.get("album") or {}).get("external_urls") or {}).get("spotify")
+        artist_urls = [(a.get("external_urls") or {}).get("spotify") for a in item.get("artists") or [] if a.get("name")]
         images = (item.get("album") or {}).get("images") or []
     image = None
     if images:
@@ -267,6 +276,8 @@ def normalize_item(item: dict | None) -> dict | None:
         "uri": item.get("uri"),
         "url": (item.get("external_urls") or {}).get("spotify"),
         "album_uri": album_uri if kind != "episode" else None,
+        "album_url": album_url,       # the album's (or show's) Spotify page
+        "artist_urls": artist_urls,   # each artist's Spotify page, in order
         # Spotify may play another version of a song you picked (relinking)
         "linked_from": (item.get("linked_from") or {}).get("id"),
         "kind": kind,

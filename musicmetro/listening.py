@@ -125,6 +125,14 @@ class Listening:
         self._fallback: dict = {}   # mode -> kept edge: rebuild around it if laying the new queue fails
         self._upcoming: list = []   # the queue's URIs, to follow a song played on its own
 
+    def seek(self, position_ms: int, demo: bool) -> None:
+        """Move playback in the current song. Raises PlaybackError."""
+        if demo or not self.client.authed:
+            with self._lock:
+                self.demo.seek(position_ms)
+            return
+        self.client.seek(position_ms)
+
     def enqueue(self, uri: str, track_id: str, demo: bool) -> None:
         """Add a song to your queue; it shows (and its line is drawn) on the
         very next update. Raises PlaybackError."""
@@ -252,7 +260,7 @@ class Listening:
         for t in window:
             tracks[t["id"]] = {k: t.get(k) for k in
                                ("id", "name", "artists", "artist", "album", "image",
-                                "duration_ms", "url", "uri", "kind")}
+                                "duration_ms", "url", "uri", "kind", "artist_urls", "album_url")}
             tracks[t["id"]]["status"] = "played"
         for age, t in enumerate(history):
             tracks[t["id"]]["age"] = age  # 0 = most recent

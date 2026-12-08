@@ -107,6 +107,14 @@ class DemoSession:
                 return i
             i += 1
 
+    def seek(self, position_ms: float) -> None:
+        """Jump to a point in the current invented song."""
+        elapsed = (time.time() - self.started) * 1000
+        i = self._index_at(elapsed)
+        length = self._starts[i + 1] - self._starts[i]
+        target = self._starts[i] + max(0.0, min(length - 500, position_ms))
+        self.started = time.time() - target / 1000.0
+
     def play(self, track_id: str) -> bool:
         """Jump the session to the next time this song comes up in the invented
         playlist, as if you'd skipped to it. False if it never does."""

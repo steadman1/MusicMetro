@@ -245,6 +245,11 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   100% { --mq-l: 0px; --mq-r: 28px; }
 }
 .mq { display: inline-block; white-space: nowrap; }
+/* a link to the song's, artist's or album's Spotify page: an arrow on the right */
+.linked { cursor: pointer; }
+.go { display: inline-block; width: 0.52em; height: 0.52em; margin-left: 0.28em; vertical-align: 0.02em; }
+.go svg { width: 100%; height: 100%; display: block; fill: currentColor; transform: rotate(-90deg); }
+.linked:hover .mq { text-decoration: underline; text-decoration-thickness: 0.08em; text-underline-offset: 0.08em; }
 .mq.slide { animation: mqSlide var(--mq-dur, 8s) ease-in-out infinite; }
 @keyframes mqSlide {
   0%, 18% { transform: translateX(0); }
@@ -280,8 +285,9 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 }
 .np-car-hit {
   position: absolute; top: calc(-2px * var(--bs)); left: calc(-4px * var(--bs)); width: calc(61px * var(--bs)); height: calc(26px * var(--bs));
-  padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 1;
+  padding: 0; border: 0; background: transparent; cursor: grab; z-index: 1; touch-action: none;
 }
+.np-car-hit:active { cursor: grabbing; }
 .np-car-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* One padding (--pad) all round the song and its line: from the rule down to
    the title's capitals, from the card's edge to the title and the circle,

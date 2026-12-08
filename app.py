@@ -131,6 +131,25 @@ def api_play():
     return jsonify(ok=True)
 
 
+@app.post("/api/seek")
+def api_seek():
+    """Move playback in the current song (the progress bar's car was dragged)."""
+    if not request.is_json:
+        return jsonify(ok=False, error="Send JSON."), 415
+    body = request.get_json(silent=True) or {}
+    try:
+        position = int(body.get("position_ms"))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Say where to go."), 400
+    try:
+        listening.seek(position, bool(body.get("demo")))
+    except PlaybackError as exc:
+        return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
+    except SpotifyError as exc:
+        return jsonify(ok=False, reason="failed", error=str(exc)), 502
+    return jsonify(ok=True)
+
+
 @app.post("/api/queue")
 def api_queue():
     """Add a song to the end of your Spotify queue (JSON only, as /api/play)."""
