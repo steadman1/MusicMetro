@@ -70,6 +70,7 @@
     pill: $("mode-pill"), auth: $("auth-btn"), logout: $("logout-btn"), toast: $("toast"),
     np: $("np"), bar: $("np-bar"), elapsed: $("np-elapsed"), track: $("np-track"),
     hatch: $("np-hatch"), carEdge: $("np-car-edge"), car: $("np-car"), title: $("np-title"), badge: $("np-badge"),
+    play: $("play-btn"), paused: $("np-paused"),
     sideBtn: $("side-btn"), side: $("side"), sideBackdrop: $("side-backdrop"), sideNote: $("side-note"),
     follow: $("follow-btn"), carHit: $("np-car-hit"), tipBackdrop: $("tip-backdrop"),
     artist: $("np-artist"), album: $("np-album"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
@@ -286,6 +287,30 @@
       toast("Couldn't reach Music Metro to play that song.");
     }
   }
+
+  els.play.addEventListener("click", async () => {
+    els.play.disabled = true;
+    try {
+      const res = await fetch("/api/resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ demo: snap.mode === "demo" }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) toast(out.error || "Couldn't start playback.");
+      else {
+        // playing again: show it straight away, then hear back from Spotify
+        snap.now.is_playing = true;
+        received = performance.now();
+        updateCard();
+      }
+    } catch (err) {
+      toast("Couldn't reach Music Metro to start playback.");
+    } finally {
+      els.play.disabled = false;
+      setTimeout(pollNow, 600);
+    }
+  });
 
   async function queueSong(tid) {
     const t = snap && snap.tracks[tid];
@@ -1692,6 +1717,10 @@
       if (!snap || !snap.queue.length) closeQueue();
       else renderQueueRows();
     }
+    // Spotify paused: say so by the time, and offer Play beside Follow
+    const paused = !!(t && snap.now && !snap.now.is_playing);
+    els.paused.hidden = !paused;
+    els.play.hidden = !paused || snap.mode !== "spotify";
     tickCard();
     heroAfter(before);
     slideRows(rowsBefore);

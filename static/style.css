@@ -105,6 +105,10 @@ body.side-open .side { transform: none; }
 .connect-btn { pointer-events: auto; text-decoration: none; background: var(--accent); color: #000; }
 .connect-btn:hover { background: #000; color: var(--accent); }
 .connect-btn[hidden] { display: none; }
+/* Spotify paused: Play, to the right of Follow */
+.play-btn { pointer-events: auto; }
+.play-btn::before { content: ""; width: 8px; height: 9px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.play-btn[hidden] { display: none; }
 .connect-btn[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
 .follow-btn { pointer-events: auto; transition: transform 0.45s cubic-bezier(.2, .8, .2, 1); }
 .follow-btn.tucked { transform: translateY(calc(100% + 16px)); pointer-events: none; }
@@ -295,6 +299,9 @@ body.side-open .side { transform: none; }
 }
 .np-time { font: 700 calc(13px * var(--bs))/1 var(--font); }
 .np-elapsed { color: var(--c); width: calc(30px * var(--bs)); flex: none; position: relative; margin-right: calc(8px * var(--bs)); }
+/* next to the time while Spotify is paused */
+.np-paused { color: #fff; flex: none; margin-right: calc(10px * var(--bs)); text-transform: uppercase; letter-spacing: 0.08em; font-size: calc(11px * var(--bs)); }
+.np-paused[hidden] { display: none; }
 .np-track { position: relative; flex: 1; align-self: stretch; overflow: hidden; }   /* the car slides in from beyond its left edge */
 .np-hatch {
   position: absolute; top: 0; bottom: 0; right: 0; left: 0;

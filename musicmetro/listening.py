@@ -145,6 +145,14 @@ class Listening:
         self._library: dict = {"spotify": {}, "demo": {}}   # every song seen this session, newest last
         self._upcoming: list = []   # the queue's URIs, to follow a song played on its own
 
+    def resume(self, demo: bool) -> None:
+        """Carry on playing where Spotify was paused. Raises PlaybackError."""
+        if demo or not self.client.authed:
+            return   # the demo never pauses
+        self.client.resume()
+        with self._lock:
+            self.spotify.forget()
+
     def seek(self, position_ms: int, demo: bool) -> None:
         """Move playback in the current song. Raises PlaybackError."""
         if demo or not self.client.authed:

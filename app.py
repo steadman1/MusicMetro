@@ -150,6 +150,19 @@ def api_seek():
     return jsonify(ok=True)
 
 
+@app.post("/api/resume")
+def api_resume():
+    """Carry on playing where Spotify was paused (the Play button). JSON only, as /api/play."""
+    if not request.is_json:
+        return jsonify(ok=False, error="Send JSON."), 415
+    body = request.get_json(silent=True) or {}
+    try:
+        listening.resume(bool(body.get("demo")))
+    except PlaybackError as exc:
+        return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
+    return jsonify(ok=True)
+
+
 @app.post("/api/queue/order")
 def api_queue_order():
     """Put the queue in a new order (dragged in the queue sheet). JSON only, as /api/play."""

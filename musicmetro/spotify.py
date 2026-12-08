@@ -170,6 +170,10 @@ class SpotifyClient:
         if uris:
             self._control("PUT", "/me/player/play", body={"uris": uris, "position_ms": max(0, int(position_ms))})
 
+    def resume(self) -> None:
+        """Carry on playing where playback was paused."""
+        self._control("PUT", "/me/player/play")
+
     def seek(self, position_ms: int) -> None:
         """Move playback to a point in the current song."""
         self._control("PUT", "/me/player/seek", params={"position_ms": max(0, int(position_ms))})
