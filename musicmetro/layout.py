@@ -42,18 +42,21 @@ from metrokit import Edge as TrackEdge
 _rmod = importlib.import_module("metrokit.Renderer")
 EPS, _cross = _rmod.EPS, _rmod._cross
 
-GRID_W, GRID_H = 60, 36
+GRID_W, GRID_H = 72, 44
 CELL_SIZE = 192         # MetroKit draws one grid cell as CELL_SIZE / 2 px
 MAGNETISM = 1.0         # how strongly MetroKit's lines share track
-MAX_ARTIST_SLOTS = 8    # lines in the network, one colour each
-CLUSTER_STATIONS = (7, 9)   # stations per line's group, at random in this range
+MAX_ARTIST_SLOTS = 8    # colours (one per artist)
+NETWORK_LINES = 12      # lines MetroKit designs; colours repeat past eight
+CLUSTER_STATIONS = (8, 11)  # stations per line's group, at random in this range
 CLUSTER_SPREAD = 6      # how far a group's stations scatter from its centre (cells)
 MIN_GAP = 3             # Chebyshev distance between any two stations
 EDGE_MIN, EDGE_PREF, EDGE_MAX = 3, 4, 5   # lengths of track the trail lays itself (cells)
 EXPRESS_MAX = 12        # longest such track, when heading for a far-off line
-CLUSTER_GAP = 13        # preferred distance between group centres
+CLUSTER_GAP = 10        # preferred distance between group centres
 SHARED_STOPS = 4        # stops each line adds at other lines' stations, making interchanges
 SHARE_REACH = 9         # how far (cells) a line reaches for those stations
+CENTRE_PULL = 3.5       # x (cells from the middle / 10)^2: keeps the train (and the queue) central
+CENTRE_SPREAD = 0.15    # how widely line groups scatter about the middle (fraction of the grid)
 SAME_COLOUR_COST = 1.5  # at an interchange, lean toward a different line from the last song's
 OTHER_LINE_COST = 0.4   # ... and toward the song's artist's own line
 MAX_DEGREE = 4          # most edges meeting at one station
@@ -157,6 +160,7 @@ class Planner:
         self.jumped: set = set()     # songs that had to start afresh, away from the song before
         self.past: dict = {}         # bare edge key -> track id of an older song shown on it
         self.generated = False
+        self.middle = (GRID_W / 2, GRID_H / 2)   # centre of the network once it's made
         self._signature = None
         self._layout = None
 
@@ -285,19 +289,24 @@ class Planner:
     # ---------- the network, by MetroKit ----------
 
     def _scatter(self) -> list:
-        """Random stations in MAX_ARTIST_SLOTS groups: (cell, group) pairs."""
+        """Random stations in NETWORK_LINES groups: (cell, group) pairs."""
         rng = self.rng
         centres = []
+        # groups gather toward the middle (where the train tends to be), so the
+        # network is densest there and thins out toward the edges
+        mx, my = GRID_W / 2, GRID_H / 2
         for gap in (CLUSTER_GAP, CLUSTER_GAP - 2, CLUSTER_GAP - 4, CLUSTER_GAP - 6, 0):
             for _ in range(2000):
-                if len(centres) == MAX_ARTIST_SLOTS:
+                if len(centres) == NETWORK_LINES:
                     break
-                c = (rng.randint(5, GRID_W - 6), rng.randint(4, GRID_H - 5))
+                c = (round(rng.gauss(mx, GRID_W * CENTRE_SPREAD)), round(rng.gauss(my, GRID_H * CENTRE_SPREAD)))
+                if not (5 <= c[0] <= GRID_W - 6 and 4 <= c[1] <= GRID_H - 5):
+                    continue
                 if all(_cheb(c, o) >= gap for o in centres):
                     centres.append(c)
         stations = []
         for group, c in enumerate(centres):
-            self.anchors[group] = c
+            self.anchors.setdefault(group % MAX_ARTIST_SLOTS, c)
             want = rng.randint(*CLUSTER_STATIONS)
             for _ in range(600):
                 if not want:
@@ -349,7 +358,7 @@ class Planner:
         if len(stations) < 2:
             return
         group_of = {p: g for p, g in stations}
-        lines_wanted = min(MAX_ARTIST_SLOTS, len(stations) // 2)
+        lines_wanted = min(NETWORK_LINES, len(stations) // 2)
         m = MetroMap.generate([p for p, _ in stations], line_count=lines_wanted,
                               grid_size=(GRID_W, GRID_H), cell_size=CELL_SIZE,
                               magnetism=MAGNETISM, seed=self.rng.randrange(2 ** 31))
@@ -357,6 +366,7 @@ class Planner:
         lines = m.route()
 
         # each line takes the colour of the group most of its stations came from
+        # (groups past the eighth reuse the colours)
         votes = []
         for li, line in enumerate(lines):
             counts: dict = {}
@@ -370,10 +380,11 @@ class Planner:
             if li not in slot_of_line and g not in taken:
                 slot_of_line[li] = g
                 taken.add(g)
-        spare = [g for g in range(MAX_ARTIST_SLOTS) if g not in taken]
+        spare = [g for g in range(NETWORK_LINES) if g not in taken]
         for li in range(len(lines)):
             if li not in slot_of_line:
-                slot_of_line[li] = spare.pop(0) if spare else li % MAX_ARTIST_SLOTS
+                slot_of_line[li] = spare.pop(0) if spare else li
+        slot_of_line = {li: g % MAX_ARTIST_SLOTS for li, g in slot_of_line.items()}
 
         for li, line in enumerate(lines):
             for seg in line.segments:
@@ -389,17 +400,26 @@ class Planner:
                 if a == b or _key(a, b) in self.edges:
                     continue   # a second line between the same two stations: one edge
                 self._add_edge(a, b, slot_of_line[li], base=True, pts=pts)
+        if self.nodes:
+            xs = [n[0] for n in self.nodes]
+            ys = [n[1] for n in self.nodes]
+            self.middle = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
 
     # ---------- running the songs through it ----------
 
     def _home(self, slot: int) -> list:
         return self._slot_nodes(slot) or ([self.anchors[slot]] if slot in self.anchors else [])
 
+    def _off_centre(self, c: tuple) -> float:
+        """How far c is from the middle of the network as drawn, per 10 cells."""
+        mx, my = self.middle
+        return max(abs(c[0] - mx), abs(c[1] - my)) / 10.0
+
     def _start_node(self, slot: int) -> tuple | None:
         ends = [n for n in self._slot_nodes(slot) if self._open_edges(n, slot)]
         if ends:
-            # prefer the end of a line, so the trail runs along it
-            ends.sort(key=lambda n: (len(self.nodes[n]), n))
+            # prefer the end of a line near the middle, so the trail runs along it
+            ends.sort(key=lambda n: (len(self.nodes[n]) + self._off_centre(n), n))
             return ends[0]
         for c in [self.anchors.get(slot)] + [(x, y) for x in range(2, GRID_W - 2) for y in range(2, GRID_H - 2)]:
             if c is not None and self._free_cell(c):
@@ -430,6 +450,7 @@ class Planner:
             score += 0.0 if e.slot == slot else OTHER_LINE_COST
             score += SAME_COLOUR_COST if e.slot == last_line else 0.0
             score += 0.15 * max(0, home_dist(w) - home_dist(v))
+            score += CENTRE_PULL * self._off_centre(w) ** 2
             score += 1.5 if not [k for k in self._open_edges(w) if k != key] else 0.0
             score += 2.0 if w in visited else 0.0
             score += rng.random() * 0.5
@@ -459,6 +480,7 @@ class Planner:
                 score += 0.4 * sum(1 for n in self.nodes if n != t and _cheb(n, t) <= MIN_GAP)
                 margin = min(t[0], t[1], GRID_W - 1 - t[0], GRID_H - 1 - t[1])
                 score += max(0, 3 - margin) * 1.0
+                score += CENTRE_PULL * self._off_centre(t) ** 2
                 score += rng.random() * 0.5
                 cands.append((score, t, None))
         if not cands:
