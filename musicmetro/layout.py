@@ -169,6 +169,7 @@ class Planner:
         self.past: dict = {}         # bare edge key -> track id of an older song shown on it
         self.generated = False
         self.passing: set = set()     # playing now, but never queued: on a line laid just for it
+        self.links: list = []         # dashed links from the queue to queued songs' own lines
         self.pinned: set = set()      # songs you picked to play: they keep their edge
         self.strained = 0
         self.gone_by: dict = {}       # such songs once finished: tid -> (from, to), their line taken up
@@ -723,14 +724,17 @@ class Planner:
         visited, bridges = set(), set()
         ids = [t["id"] for t in window]
         now_at = ids.index(now_id) if now_id in ids else len(ids)
-        # an older song from the spare track that's now queued: its line there
-        # goes; it's laid on in the queue like any new song
+        # an older song from the spare track that's now queued keeps its line:
+        # it's that song's edge now (the queue links to it, below)
         for tid in ids[now_at + 1:]:
             key = next((k for k, t in self.past.items() if t == tid), None)
-            if key is not None:
+            if key is not None and tid not in self.route:
                 del self.past[key]
-                if key in self.edges and self.edges[key].song is None:
-                    self._remove_edge(key)
+                e = self.edges.get(key)
+                if e is not None and e.song is None:
+                    e.song = tid
+                    self.route[tid] = (e.a, e.b)
+        self.links = []   # dashed links: (from station, to station, slot)
         for i, t in enumerate(window):
             tid, s = t["id"], slot_of[t["id"]]
             if tid in self.gone_by:
@@ -747,7 +751,16 @@ class Planner:
                 # is continuous.
                 ok = v is None or a == v or tid in self.jumped or i <= now_at
                 if not ok and i > now_at:
-                    pass   # the queue: re-laid end to end (no riding bare track between songs)
+                    # a queued song that already has a line keeps it. If the
+                    # line starts where the queue ends, it simply carries on (run
+                    # the other way if need be); otherwise a dashed link joins
+                    # the end of the queue to the nearer end of its line.
+                    if b == v or _cheb(b, v) < _cheb(a, v):
+                        a, b = b, a
+                        self.route[tid] = (a, b)
+                    if a != v:
+                        self.links.append((v, a, s))
+                    ok = True
                 elif not ok:
                     # the trail reached this song along bare track (a detour, or a
                     # song that dropped out from between two others): that track
@@ -772,13 +785,8 @@ class Planner:
                     v, heading = b, _dir(a, b)
                     last_line = self.edges[_key(a, b)].slot
                     continue
-                old = self.edges[_key(a, b)]
-                old.song = None
+                self.edges[_key(a, b)].song = None
                 del self.route[tid]
-                if old.base and self._queued_before is not None and tid not in self._queued_before:
-                    # queued from somewhere else on the map: that line goes,
-                    # and the song joins the queue
-                    self._remove_edge(_key(a, b))
             found = None
             if tid in self.passing and v is not None:
                 # not from the queue: a line of its own, to another station
@@ -826,6 +834,7 @@ class Planner:
         signature = (
             tuple(sorted((k, e.slot, e.song, self.past.get(k)) for k, e in self.edges.items())),
             tuple((tid, self.route[tid], slot_of[tid]) for tid in order),
+            tuple(self.links),
         )
         if signature != self._signature or self._layout is None:
             self._signature = signature
@@ -1047,6 +1056,19 @@ class Planner:
 
         stations = [{k: st[k] for k in ("key", "tag", "attrs", "center")} for st in geometry["stations"]]
         self._keep_look(out_lines, stations)
+
+        # dashed links from the end of the queue to a queued song's own line:
+        # straight and 45 degree, like the track
+        links = []
+        for fr, to, slot in getattr(self, "links", []):
+            p, q = center.get(fr), center.get(to)
+            if not p or not q:
+                continue
+            dx, dy = q[0] - p[0], q[1] - p[1]
+            m = min(abs(dx), abs(dy))
+            mid = (p[0] + math.copysign(m, dx), p[1] + math.copysign(m, dy))
+            links.append({"key": f"{fr[0]},{fr[1]}>{to[0]},{to[1]}", "slot": slot, "from": p, "to": q,
+                          "d": f"M {p[0]:.1f},{p[1]:.1f} L {mid[0]:.1f},{mid[1]:.1f} L {q[0]:.1f},{q[1]:.1f}"})
         return {
             "version": hashlib.sha1((self.network + repr(self._signature)).encode()).hexdigest()[:12],
             "network": self.network,
@@ -1062,6 +1084,7 @@ class Planner:
             "lines": out_lines,
             "stations": stations,
             "terrain": self.terrain,
+            "links": links,
             "songs": songs,
             "buildMs": round((time.perf_counter() - started) * 1000),
         }

@@ -616,11 +616,13 @@
     scene = {
       root,
       gLines: el("g", {}, root),
+      gLinks: el("g", { class: "links" }, root),   // dashed links from the queue to queued songs' lines
       gHits: el("g", {}, root),     // wider, invisible copies of the lines, for hovering
       gCar: el("g", { class: "car" }, root),
       gStations: el("g", {}, root),
       gSignal: el("g", {}, root),   // the light in the next station, above the stations
       edges: new Map(),      // key -> {path, ln}
+      links: new Map(),      // key -> path
       stations: new Map(),   // key -> {g, shape, tag}
       legs: {},
       signal: null,
@@ -733,6 +735,27 @@
       if (seen.has(key) || ed.path.classList.contains("gone")) continue;
       ed.hit.classList.add("gone");
       fadeOut(ed.path, () => { ed.path.remove(); ed.hit.remove(); if (scene.edges.get(key) === ed) scene.edges.delete(key); });
+    }
+
+    // dashed links: the queue running on to a queued song's own line
+    const seenLinks = new Set();
+    for (const lk of layout.links || []) {
+      seenLinks.add(lk.key);
+      let path = scene.links.get(lk.key);
+      if (!path) {
+        path = el("path", { class: "link", d: lk.d }, scene.gLinks);
+        scene.links.set(lk.key, path);
+        fadeIn(path);
+      } else {
+        path.classList.remove("gone");
+        path.setAttribute("d", lk.d);
+      }
+      path.setAttribute("stroke", lineColor(lk.slot));
+      path.setAttribute("stroke-width", (layout.stroke * 0.42).toFixed(1));
+    }
+    for (const [key, path] of scene.links) {
+      if (seenLinks.has(key) || path.classList.contains("gone")) continue;
+      fadeOut(path, () => { path.remove(); if (scene.links.get(key) === path) scene.links.delete(key); });
     }
 
     const seenSt = new Set();
