@@ -1805,6 +1805,8 @@
 
   // ---------- frame loop ----------
 
+  const HANDOFF = 0.45;   // the part of a flight over which Follow hands over from the car to the plane
+
   function frame(now) {
     const dt = Math.min(100, now - (lastFrame || now));
     lastFrame = now;
@@ -1822,12 +1824,15 @@
       if (following) camTarget = clampView(camTarget, null);   // following stays inside the map
       // following trails the car a little more softly than other camera moves
       const k = 1 - Math.exp(-dt / (following ? 650 : 450));
-      // ...but a flight is tracked exactly: the camera locks onto the plane
-      // over its first quarter second (no jump if it was still catching up)
+      // ...but a flight is tracked exactly. The hand-off from the car is
+      // gradual: the camera's lag shrinks smoothly to nothing over the first
+      // part of the flight, while the plane is still slow, so it catches up
+      // without a lurch (even if the car had been racing into the station).
       let kPos = k;
       if (following && flight) {
-        const lock = Math.min(1, (now - flight.t0) / 250);
-        kPos = lock >= 1 ? 1 : 1 - Math.exp(-dt / (650 * (1 - lock)));
+        const f = Math.min(1, (now - flight.t0) / (flight.dur * HANDOFF));
+        const lock = f * f * (3 - 2 * f);   // smoothstep
+        kPos = lock >= 0.999 ? 1 : 1 - Math.exp(-dt / (650 * (1 - lock)));
       }
       // (centred for the zoom the camera is at right now, in case that's still easing)
       const pos = kPos !== k && carPoint ? clampView(centreOn(carPoint.x, carPoint.y, cam[2], cam[3]), null) : camTarget;
