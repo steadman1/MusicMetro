@@ -108,9 +108,10 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 #map.focus .terrain { filter: grayscale(1); opacity: 0.55; }
 
 .line { fill: none; stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; }
-/* a dashed link from the end of the queue to a queued song's own line */
-.link { fill: none; stroke-dasharray: 18 14; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: opacity 0.6s ease, stroke 0.25s ease; }
+/* a dashed link from the end of the queue to a queued song's own line: a grey flight path */
+.link { fill: none; stroke: #b4b4b4; stroke-dasharray: 18 14; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: opacity 0.6s ease, stroke 0.25s ease; }
 .link.fresh, .link.gone { opacity: 0; }
+.plane { pointer-events: none; fill: #000; }
 /* each line's hover area: an invisible, wider copy (width set in app.js) */
 .line-hit { fill: none; stroke: transparent; stroke-width: var(--hit, 44px); stroke-linejoin: round; pointer-events: stroke; }
 .line-hit.song { cursor: pointer; }

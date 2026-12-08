@@ -734,7 +734,7 @@ class Planner:
                 if e is not None and e.song is None:
                     e.song = tid
                     self.route[tid] = (e.a, e.b)
-        self.links = []   # dashed links: (from station, to station, slot)
+        self.links = []   # dashed links: (from station, to station, slot, song it leads to)
         for i, t in enumerate(window):
             tid, s = t["id"], slot_of[t["id"]]
             if tid in self.gone_by:
@@ -759,7 +759,7 @@ class Planner:
                         a, b = b, a
                         self.route[tid] = (a, b)
                     if a != v:
-                        self.links.append((v, a, s))
+                        self.links.append((v, a, s, tid))
                     ok = True
                 elif not ok:
                     # the trail reached this song along bare track (a detour, or a
@@ -1057,18 +1057,27 @@ class Planner:
         stations = [{k: st[k] for k in ("key", "tag", "attrs", "center")} for st in geometry["stations"]]
         self._keep_look(out_lines, stations)
 
-        # dashed links from the end of the queue to a queued song's own line:
-        # straight and 45 degree, like the track
+        # dashed links from the end of the queue to a queued song's own line: a
+        # flight path, a cubic Bezier curve bowed to one side (upward where it
+        # can be) that the page's plane flies when that song starts
         links = []
-        for fr, to, slot in getattr(self, "links", []):
+        for fr, to, slot, tid in getattr(self, "links", []):
             p, q = center.get(fr), center.get(to)
             if not p or not q:
                 continue
             dx, dy = q[0] - p[0], q[1] - p[1]
-            m = min(abs(dx), abs(dy))
-            mid = (p[0] + math.copysign(m, dx), p[1] + math.copysign(m, dy))
-            links.append({"key": f"{fr[0]},{fr[1]}>{to[0]},{to[1]}", "slot": slot, "from": p, "to": q,
-                          "d": f"M {p[0]:.1f},{p[1]:.1f} L {mid[0]:.1f},{mid[1]:.1f} L {q[0]:.1f},{q[1]:.1f}"})
+            dist = math.hypot(dx, dy) or 1.0
+            nx, ny = -dy / dist, dx / dist
+            if ny > 0 or (ny == 0 and nx > 0):
+                nx, ny = -nx, -ny
+            h = min(0.3 * dist, 260.0)
+            c1 = (p[0] + dx * 0.2 + nx * h, p[1] + dy * 0.2 + ny * h)
+            c2 = (p[0] + dx * 0.8 + nx * h, p[1] + dy * 0.8 + ny * h)
+            pts = [list(p), [round(c1[0], 1), round(c1[1], 1)], [round(c2[0], 1), round(c2[1], 1)], list(q)]
+            links.append({"key": f"{fr[0]},{fr[1]}>{to[0]},{to[1]}", "slot": slot, "track": tid,
+                          "from": p, "to": q, "pts": pts,
+                          "d": "M {:.1f},{:.1f} C {:.1f},{:.1f} {:.1f},{:.1f} {:.1f},{:.1f}".format(
+                              *p, *c1, *c2, *q)})
         return {
             "version": hashlib.sha1((self.network + repr(self._signature)).encode()).hexdigest()[:12],
             "network": self.network,

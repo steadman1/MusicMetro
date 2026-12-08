@@ -292,6 +292,7 @@
   // where it is, the old network fades out around it, and the new one floods
   // in from the train's station like the first map did.
   function startOver() {
+    if (scene) endFlight();
     setFocus(null);
     firstRender = true;
   }
@@ -621,6 +622,7 @@
       gCar: el("g", { class: "car" }, root),
       gStations: el("g", {}, root),
       gSignal: el("g", {}, root),   // the light in the next station, above the stations
+      gPlane: el("g", { class: "plane" }, root),   // flies the queue's dashed links
       edges: new Map(),      // key -> {path, ln}
       links: new Map(),      // key -> path
       stations: new Map(),   // key -> {g, shape, tag}
@@ -633,6 +635,8 @@
     const tint = el("polygon", { class: "car-tint" }, scene.gCar);
     scene.gCar.style.opacity = 0;
     scene.car = { g: scene.gCar, body, tint, leg: null };
+    scene.plane = el("path", { d: PLANE_D }, scene.gPlane);
+    scene.gPlane.style.display = "none";
     return scene;
   }
 
@@ -750,11 +754,18 @@
         path.classList.remove("gone");
         path.setAttribute("d", lk.d);
       }
-      path.setAttribute("stroke", lineColor(lk.slot));
+      path._link = lk;
       path.setAttribute("stroke-width", (layout.stroke * 0.42).toFixed(1));
     }
+    const nowTrack = snap && snap.now ? snap.now.track : null;
     for (const [key, path] of scene.links) {
-      if (seenLinks.has(key) || path.classList.contains("gone")) continue;
+      if (seenLinks.has(key) || path.classList.contains("gone") || (flight && flight.path === path)) continue;
+      if (path._link && nowTrack && path._link.track === nowTrack) {
+        // the song it led to has started: the plane flies it
+        scene.links.delete(key);
+        startFlight(path, path._link.pts);
+        continue;
+      }
       fadeOut(path, () => { path.remove(); if (scene.links.get(key) === path) scene.links.delete(key); });
     }
 
@@ -1297,11 +1308,70 @@
 
   const PULL_OUT_MS = 600;   // how long a new song's car takes to pull out of the station
 
+  // ---------- the plane ----------
+  // When a song the queue reached by a dashed link starts, a plane flies that
+  // link from the station the train arrived at to the song's own line, and the
+  // link is taken up behind it. The car pulls out of the far station once it lands.
+  const PLANE_D = "M11.7531 0.446557L18.8631 11.1465C19.5123 12.1236 20.6684 12.6307 21.8372 12.5312C25.0041 12.2616 31 12.1884 31 15.5C31 18.8116 25.0041 18.7384 21.8372 18.4688C20.6684 18.3693 19.5123 18.8764 18.8631 19.8535L11.7531 30.5534C11.5677 30.8324 11.2551 31 10.9202 31H8.57614C7.91404 31 7.43473 30.3682 7.61313 29.7305L10.4613 19.5512C10.6424 18.9041 10.1464 18.2661 9.47461 18.282L6.09328 18.3622C5.75536 18.3702 5.44436 18.5483 5.26654 18.8358L3.1384 22.2761C2.95615 22.5707 2.6344 22.75 2.28797 22.75H1C0.447715 22.75 0 22.3023 0 21.75V9.5C0 8.94771 0.447715 8.5 1 8.5H2.28797C2.6344 8.5 2.95615 8.6793 3.1384 8.97392L5.2502 12.3878C5.43689 12.6896 5.76955 12.8698 6.12433 12.8614L9.53949 12.7805C10.1916 12.765 10.6546 12.1395 10.4788 11.5113L7.61313 1.26945C7.43473 0.631839 7.91404 0 8.57614 0H10.9202C11.2551 0 11.5677 0.167633 11.7531 0.446557Z";
+  const PLANE_SIZE = 31;
+  let flight = null;   // {path, P, L, t0, dur, point}
+
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  // The cubic P split at t: the point there, its heading, and the rest of the curve.
+  function splitCubic(P, t) {
+    const p01 = lerp(P[0], P[1], t), p12 = lerp(P[1], P[2], t), p23 = lerp(P[2], P[3], t);
+    const p012 = lerp(p01, p12, t), p123 = lerp(p12, p23, t);
+    const at = lerp(p012, p123, t);
+    let tx = p123[0] - p012[0], ty = p123[1] - p012[1];
+    if (Math.hypot(tx, ty) < 1e-6) { tx = P[3][0] - P[0][0]; ty = P[3][1] - P[0][1]; }
+    return { at, angle: Math.atan2(ty, tx), rest: [at, p123, p23, P[3]] };
+  }
+
+  function endFlight() {
+    if (!flight) return;
+    flight.path.remove();
+    scene.gPlane.style.display = "none";
+    flight = null;
+  }
+
+  function startFlight(path, P) {
+    endFlight();
+    const L = path.getTotalLength();
+    // quick, but long enough to follow: longer for a longer hop
+    const dur = Math.max(750, Math.min(1400, 550 + L * 0.35));
+    flight = { path, P, L, t0: performance.now(), dur, point: { x: P[0][0], y: P[0][1] } };
+    path.classList.remove("fresh", "gone");
+    songSeenAt = flight.t0 + dur;   // the car pulls out once the plane has landed
+    scene.gPlane.style.display = "";
+    tickFlight(flight.t0);
+  }
+
+
+  function tickFlight(now) {
+    if (!flight) return;
+    const f = Math.min(1, Math.max(0, (now - flight.t0) / flight.dur));
+    if (f >= 1) { endFlight(); return; }
+    const t = easeInOut(f);
+    const { at, angle, rest } = splitCubic(flight.P, t);
+    // the link is taken up behind the plane; its dashes stay where they were
+    const path = flight.path;
+    path.setAttribute("d", `M ${rest.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ").replace(/ /, " C ")}`);
+    path.style.strokeDashoffset = (flight.L - path.getTotalLength()).toFixed(1);
+    // it climbs a little as it goes (drawn larger mid-flight), and fades in and out at the ends
+    const size = layout.stroke * 1.6 * (0.8 + 0.2 * Math.sin(Math.PI * t));
+    const k = size / PLANE_SIZE;
+    scene.plane.setAttribute("transform",
+      `translate(${at[0].toFixed(2)} ${at[1].toFixed(2)}) rotate(${((angle * 180) / Math.PI).toFixed(2)}) scale(${k.toFixed(4)}) translate(-15.5 -15.5)`);
+    scene.gPlane.style.opacity = Math.min(1, f * 10, (1 - f) * 10).toFixed(3);
+    flight.point = { x: at[0], y: at[1] };
+  }
+
   const ptsAttr = (pts) => pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
 
 
   function tickCar() {
     if (!view) return;
+    tickFlight(performance.now());
     const car = view.car;
     const pos = carPosition();
     if (!pos) {
@@ -1331,6 +1401,12 @@
     // A new song: the car starts with its tail at the middle of the station
     // (half under it) and pulls out quickly to where it should be.
     const since = performance.now() - songSeenAt;
+    if (flight && since < 0) {
+      // still in the air: no car yet, and the camera follows the plane
+      car.g.style.opacity = 0;
+      carPoint = flight.point;
+      return;
+    }
     if (!rush && !scrub && since < PULL_OUT_MS) {
       const start = len * leg.fA + way * carHalfLength();
       s = start + (s - start) * (1 - Math.pow(1 - since / PULL_OUT_MS, 3));
