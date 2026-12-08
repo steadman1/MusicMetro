@@ -170,14 +170,14 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 }
 .sliding::before, .sliding::after {
   content: ""; position: absolute; top: 0; bottom: 0; z-index: 1; pointer-events: none;
-  -webkit-backdrop-filter: blur(2.5px); backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 .sliding::before {
-  left: 0; width: calc(var(--fl) + 8px);
+  left: 0; width: calc(var(--fl) + 22px);
   -webkit-mask-image: linear-gradient(90deg, #000, transparent); mask-image: linear-gradient(90deg, #000, transparent);
 }
 .sliding::after {
-  right: 0; width: calc(max(var(--fr), 12px) + 8px);
+  right: 0; width: calc(max(var(--fr), 12px) + 22px);
   -webkit-mask-image: linear-gradient(270deg, #000, transparent); mask-image: linear-gradient(270deg, #000, transparent);
 }
 .mq { display: inline-block; white-space: nowrap; }

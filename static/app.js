@@ -852,9 +852,13 @@
       const py = line[i].y + (line[i + 1].y - line[i].y) * r;
       const nx = norms[i][0] + (norms[i + 1][0] - norms[i][0]) * r;
       const ny = norms[i][1] + (norms[i + 1][1] - norms[i][1]) * r;
-      return `${(px + nx * y * H).toFixed(2)},${(py + ny * y * H).toFixed(2)}`;
-    }).join(" ");
+      return [px + nx * y * H, py + ny * y * H];
+    });
   }
+
+  const CAR_SWITCH_MS = 900;   // how long the car takes to turn onto the next song's line
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const ptsAttr = (pts) => pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
 
 
   function tickCar() {
@@ -869,13 +873,34 @@
     }
     els.follow.hidden = false;
     const { leg, p } = pos;
+    const now = performance.now();
+    // onto a new song's line: glide from where the car was instead of snapping
+    if (car.key && car.key !== leg.ln.key && car.pts) {
+      car.blend = { pts: car.pts, point: car.point, t0: now };
+    }
+    car.key = leg.ln.key;
     car.leg = leg;
     const len = leg.path.getTotalLength();
     const s = len * (leg.fA + (leg.fB - leg.fA) * p);
-    const outline = carOutline(leg.path, len, s, leg.fB < leg.fA ? -1 : 1);
-    car.body.setAttribute("points", outline);
-    car.tint.setAttribute("points", outline);
-    carPoint = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
+    let pts = carOutline(leg.path, len, s, leg.fB < leg.fA ? -1 : 1);
+    const at = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
+    let point = { x: at.x, y: at.y };
+    if (car.blend) {
+      const k = (now - car.blend.t0) / CAR_SWITCH_MS;
+      if (k >= 1 || car.blend.pts.length !== pts.length) {
+        car.blend = null;
+      } else {
+        const e = easeInOut(k), from = car.blend.pts;
+        pts = pts.map(([x, y], i) => [from[i][0] + (x - from[i][0]) * e, from[i][1] + (y - from[i][1]) * e]);
+        point = { x: car.blend.point.x + (point.x - car.blend.point.x) * e, y: car.blend.point.y + (point.y - car.blend.point.y) * e };
+      }
+    }
+    car.pts = pts;
+    car.point = point;
+    const attr = ptsAttr(pts);
+    car.body.setAttribute("points", attr);
+    car.tint.setAttribute("points", attr);
+    carPoint = point;   // the camera follows the eased car
     car.g.style.opacity = 1;
   }
 
@@ -1069,7 +1094,8 @@
     const dt = Math.min(100, now - (lastFrame || now));
     lastFrame = now;
     if (cam && camTarget) {
-      const k = 1 - Math.exp(-dt / 450);
+      // following trails the car a little more softly than other camera moves
+      const k = 1 - Math.exp(-dt / (following ? 650 : 450));
       let moving = false;
       for (let i = 0; i < 4; i++) {
         const d = camTarget[i] - cam[i];
