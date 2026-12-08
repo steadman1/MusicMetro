@@ -63,7 +63,8 @@ SAME_COLOUR_COST = 1.5  # at an interchange, lean toward a different line from t
 OTHER_LINE_COST = 0.4   # ... and toward the song's artist's own line
 MAX_DEGREE = 4          # most edges meeting at one station
 MAX_DEGREE_STUCK = 6    # ... when the trail can't go on otherwise
-VIEW_MARGIN_PX = 400    # how far past the network the camera may go (ZOOM_MARGIN in app.js)
+VIEW_MARGIN_PX = 600    # how far past the network the camera may go (ZOOM_MARGIN in app.js)
+TERRAIN_REACH = 40      # cells the ground runs on past that, so it never ends on camera
 MAX_DETOUR = 3          # bare edges the trail may ride to reach room for the next song
 MAX_ORDERED_BUNDLE = 5  # lane-order search is factorial; bigger bundles keep their first order
 
@@ -390,12 +391,12 @@ class Planner:
         for axis in rng.sample(("h", "v"), rng.choice((1, 1, 2))):
             width = rng.uniform(1.4, 2.0)
             a0, a1, c0, c1 = (bx0, bx1, by0, by1) if axis == "h" else (by0, by1, bx0, bx1)
-            along, across = a0 - 10, float(rng.randint(round(c0 + (c1 - c0) * 0.3), round(c0 + (c1 - c0) * 0.7)))
+            along, across = a0 - TERRAIN_REACH, float(rng.randint(round(c0 + (c1 - c0) * 0.3), round(c0 + (c1 - c0) * 0.7)))
             line = [(along, across)]
-            while along < a1 + 10:
+            while along < a1 + TERRAIN_REACH:
                 along += rng.randint(6, 14)
                 line.append((along, across))
-                if along >= a1 + 10:
+                if along >= a1 + TERRAIN_REACH:
                     break
                 step = rng.choice((-1, 1)) * rng.randint(3, 6)
                 if not c0 + 4 <= across + step <= c1 - 4:
@@ -419,18 +420,19 @@ class Planner:
         parks = []
         river_boxes = list(taken)
 
+        out = 30   # how far a park runs on past the edge, out of sight
         def park_on(side, ignore_rivers=False):
             length, depth = rng.randint(10, 22), rng.randint(5, 10)
             cut = rng.choice((2, 3, 3, 4))
             if side in ("top", "bottom"):
                 x0 = rng.uniform(bx0 - 4, bx1 - length + 4)
                 if side == "top":
-                    return (x0, by0 - 8, x0 + length, by0 + depth), (0, 0, cut, cut)
-                return (x0, by1 - depth, x0 + length, by1 + 8), (cut, cut, 0, 0)
+                    return (x0, by0 - out, x0 + length, by0 + depth), (0, 0, cut, cut)
+                return (x0, by1 - depth, x0 + length, by1 + out), (cut, cut, 0, 0)
             y0 = rng.uniform(by0 - 4, by1 - length + 4)
             if side == "left":
-                return (bx0 - 8, y0, bx0 + depth, y0 + length), (0, cut, cut, 0)
-            return (bx1 - depth, y0, bx1 + 8, y0 + length), (cut, 0, 0, cut)
+                return (bx0 - out, y0, bx0 + depth, y0 + length), (0, cut, cut, 0)
+            return (bx1 - depth, y0, bx1 + out, y0 + length), (cut, 0, 0, cut)
 
         sides = ["top", "bottom", "left", "right"]
         sides += [rng.choice(sides) for _ in range(rng.randint(0, 2))]

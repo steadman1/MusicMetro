@@ -12,8 +12,9 @@
   const CAR_INSET = 4.5;
   const CAR_D = "M0 1C0 0.447715 0.447715 0 1 0H17.1509C17.7061 0 18.2503 0.154057 18.7232 0.445025L23.1161 3.14834C23.7506 3.53883 23.7506 4.46117 23.1161 4.85166L18.7232 7.55498C18.2503 7.84594 17.7061 8 17.1509 8H1C0.447716 8 0 7.55228 0 7V1Z";
   const ZOOM_MIN_W = 240;   // narrowest view, in map px (most zoomed in)
-  const ZOOM_MAX_W = 4000;  // widest view, in map px (most zoomed out), at most
-  const ZOOM_MARGIN = 400;  // ... or the whole network and this much around it, if that's less
+  const ZOOM_MAX_W = 9000;  // widest view, in map px (most zoomed out), at most
+  const ZOOM_MARGIN = 600;  // ... or the whole network and this much around it, if that's less
+                            // (also how far past the network the camera may go; VIEW_MARGIN_PX in layout.py)
 
   // The part of the map the camera may show: the network and a margin. The
   // view never goes past its edges (when it's wider than that, it centres on it).
@@ -25,12 +26,19 @@
     return { x: x0, y: y0, w: Math.max(...xs) + ZOOM_MARGIN - x0, h: Math.max(...ys) + ZOOM_MARGIN - y0 };
   }
 
+  // The header and the Now Playing card float over the top and bottom of the
+  // map, so the camera may go that much further up and down: every station
+  // can be brought out from under them. Zoomed out past the map, it centres
+  // in the clear area between them.
   function clampView(box) {
     const b = mapBounds();
     if (!b || !box) return box;
     let [x, y, w, h] = box;
+    const { r, top, bottom, fy } = clearArea();
+    const k = r.height ? h / r.height : 1;   // map px per screen px
+    const y0 = b.y - top * k, y1 = b.y + b.h + bottom * k;
     x = w >= b.w ? b.x + (b.w - w) / 2 : Math.min(Math.max(x, b.x), b.x + b.w - w);
-    y = h >= b.h ? b.y + (b.h - h) / 2 : Math.min(Math.max(y, b.y), b.y + b.h - h);
+    y = h >= y1 - y0 ? b.y + b.h / 2 - h * fy : Math.min(Math.max(y, y0), y1 - h);
     return [x, y, w, h];
   }
 
