@@ -251,7 +251,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
 .go { display: inline-block; width: 16px; height: 16px; margin-left: 8px; vertical-align: middle; position: relative; top: -0.06em; }
 .go svg {
   width: 100%; height: 100%; display: block; transform: rotate(-90deg);
-  fill: none; stroke: currentColor; stroke-width: 3.5; stroke-linejoin: miter;   /* outlined (1.6px at 16px), not filled */
+  fill: currentColor;
 }
 /* hovered, the name leans a little toward the pointer (app.js sets translate) */
 .linked { transition: translate 0.25s cubic-bezier(.2, .8, .2, 1); }

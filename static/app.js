@@ -1109,8 +1109,7 @@
 
   // href: a Spotify page for this text; it gets an arrow on its right and
   // opens the page when clicked
-  // drawn as an outline, so the box leaves room for the stroke at the shape's edges
-  const GO_ARROW = '<svg viewBox="-1.5 -1.5 35 35" aria-hidden="true"><path d="M32 32H24.4706H7.52941L0 23.5294H16L0 7.52941V0H7.52941L23.5294 16V0L32 7.52941V24.4706V32Z"/></svg>';
+  const GO_ARROW = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M32 32H24.4706H7.52941L0 23.5294H16L0 7.52941V0H7.52941L23.5294 16V0L32 7.52941V24.4706V32Z"/></svg>';
   function setMarquee(box, text, tid = "", href = "") {
     const span = box.querySelector(".mq");
     span.dataset.tid = tid || "";
