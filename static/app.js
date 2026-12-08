@@ -582,7 +582,7 @@
     if (ln) focusEdge(ln.key);
     else setFocus(null);
   }
-  els.np.addEventListener("mouseover", (e) => focusBadge(e.target.closest(".badge")));
+  els.np.addEventListener("mouseover", (e) => { if (!noHover()) focusBadge(e.target.closest(".badge")); });
   els.np.addEventListener("click", (e) => {
     if (e.target.closest(".np-later")) { openQueue(); return; }   // the overlapping circles open the queue sheet
     const link = e.target.closest("[data-href]");
@@ -1710,6 +1710,12 @@
       const lt = snap.tracks[tid];
       b.title = `${lt.name} ${byArtist(lt)}`;
     }
+    // more in the queue than fits here: a black circle saying how many (in the sheet)
+    const more = snap ? snap.queue.length - 4 : 0;
+    if (more > 0) {
+      const b = html("span", "badge more", `+${more}`, els.later);
+      b.title = `${more} more in the queue`;
+    }
     els.later.hidden = !els.later.children.length;
     if (next) els.nextHandle.setAttribute("aria-label", `Move ${next.name} in the queue`);
     els.nextRow.dataset.tid = nextId || "";
@@ -1863,10 +1869,58 @@
     hideTip();
   }
 
+  // As the sheet closes, the circles of the songs that go back into the
+  // overlap (2nd to 4th) fly up from their rows into it: floating copies, in
+  // the card's own coordinates so they ride along as it shrinks.
+  function flyCirclesHome() {
+    const zoom = parseFloat(els.np.style.zoom) || 1;
+    const card = els.np.getBoundingClientRect();
+    const rowsList = [...els.npQueue.children];
+    const list = els.npQueue.getBoundingClientRect();
+    const from = new Map();
+    for (const tid of snap.queue.slice(1, 4)) {
+      const row = rowsList.find((r) => r.dataset.tid === tid);
+      const b = row && row.querySelector(".badge");
+      if (!b) continue;
+      const r = b.getBoundingClientRect();
+      // a row scrolled out of sight sets off from the list's edge
+      const top = Math.max(list.top - r.height / 2, Math.min(list.bottom - r.height / 2, r.top));
+      from.set(tid, { left: r.left, top, el: b });
+    }
+    if (!from.size) return;
+    // where the overlap's circles sit once the sheet is shut
+    els.np.classList.remove("open");
+    const to = [...els.later.children].filter((b) => from.has(b.dataset.tid)).map((b) => [b.dataset.tid, b.getBoundingClientRect(), b]);
+    els.np.classList.add("open");
+    const ease = "cubic-bezier(.2, .8, .2, 1)";
+    els.later.style.visibility = "hidden";
+    let left = to.length;
+    to.forEach(([tid, tr, target], k) => {
+      const f = from.get(tid);
+      const ghost = target.cloneNode(true);
+      ghost.classList.add("badge-flight");
+      ghost.removeAttribute("data-tid");
+      ghost.style.left = `${(tr.left - card.left) / zoom - 2}px`;
+      ghost.style.top = `${(tr.top - card.top) / zoom - 2}px`;
+      ghost.style.zIndex = String(10 - k);   // the leftmost on top, as in the overlap
+      els.np.appendChild(ghost);
+      f.el.style.visibility = "hidden";
+      const dx = (f.left - tr.left) / zoom, dy = (f.top - tr.top) / zoom;
+      const fly = ghost.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
+        { duration: 420, delay: k * 30, easing: ease, fill: "backwards" });
+      fly.onfinish = fly.oncancel = () => {
+        ghost.remove();
+        if (--left === 0) els.later.style.visibility = "";
+      };
+    });
+    if (!to.length) els.later.style.visibility = "";
+  }
+
   function closeQueue() {
     if (!qsheet.open) return;
     qsheet.open = false;
     endDrag(false);
+    flyCirclesHome();
     qsheet.moving = true;
     els.np.classList.add("opening");   // clipped while it closes
     els.np.classList.remove("reach");   // and the card rises back off the bottom edge
@@ -2202,8 +2256,17 @@
   document.addEventListener("mousemove", (e) => { lastMouse = { x: e.clientX, y: e.clientY }; }, true);
   document.addEventListener("click", (e) => { lastClick = { x: e.clientX, y: e.clientY }; }, true);
 
+  // A tap on a touch screen also sends imitation mouse events. If those showed
+  // a hover card, iOS would take the tap as a hover and drop its click, so the
+  // tappable card (with working buttons) would never open: on touch, no hover.
+  let touchedAt = -1e9;
+  document.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") touchedAt = performance.now(); }, true);
+  document.addEventListener("touchstart", () => { touchedAt = performance.now(); }, { capture: true, passive: true });
+  const recentTouch = () => performance.now() - touchedAt < 1200;
+  const noHover = () => recentTouch() || matchMedia("(hover: none)").matches;
+
   function hoverAllowed(e) {
-    if (sheetOpen || pointers.size) return false;
+    if (sheetOpen || pointers.size || noHover()) return false;
     if (performance.now() - cameraMovedAt < 250) return false;
     // the same spot as the last real move: the map moved, not the pointer
     return !(e && e.clientX === lastMouse.x && e.clientY === lastMouse.y && e.type === "mouseenter");
@@ -2221,7 +2284,7 @@
   let sheetOpen = false;
   let lastPointer = "mouse";
   els.map.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; }, true);
-  const touchy = () => lastPointer === "touch" || lastPointer === "pen" || matchMedia("(hover: none)").matches;
+  const touchy = () => lastPointer === "touch" || lastPointer === "pen" || noHover();
 
   // The card's buttons, always there: Play now (P), Queue (Q), Spotify (S).
   // A card following the pointer can't be clicked, but the keys work on it;
