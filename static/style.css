@@ -174,11 +174,11 @@ body.side-open .side { transform: none; }
    song's line colour; kept on screen. The element is the round end, 38.4px
    across (the design at 1.2x); the pointer reaches out from it. */
 .me-tag {
-  position: fixed; left: 0; top: 0; width: 38.4px; height: 38.4px; margin: -19.2px 0 0 -19.2px; z-index: 1;
+  position: fixed; left: 0; top: 0; width: 38.4px; height: 38.4px; margin: -19.2px 0 0 -19.2px; z-index: 7;   /* over the header and its logo */
   padding: 0; border: 0; background: none; cursor: pointer; will-change: transform;
   transition: opacity 0.3s ease;
 }
-.me-tag.off { opacity: 0; pointer-events: none; }
+.me-tag.off, body.side-open .me-tag { opacity: 0; pointer-events: none; }
 .me-tag-shape {
   position: absolute; left: 0; top: 0; width: 50.4px; height: 38.4px; overflow: visible;
   transform-origin: 19.2px 19.2px;   /* the middle of the round end */

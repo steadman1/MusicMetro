@@ -48,32 +48,34 @@
   <main class="stage">
     <div class="map-wrap" id="map-wrap">
       <svg id="map" role="img" aria-label="Metro map of your listening: each song is a stretch of track. Scroll or pinch to zoom, drag (left or middle button) to move, hover a line for its song." preserveAspectRatio="xMidYMid meet"></svg>
-      <!-- your picture beside your train while you're not following it (kept on screen, pointing at it) -->
-      <button class="me-tag off" id="me-tag" type="button" title="Follow your train" aria-label="Follow your train on the map">
-        <!-- the pointer as designed (42x32), drawn at 1.2x: your picture in its round end,
-             its tip pointing at the train, and a small triangle by the tip in the playing
-             song's line colour; outlined outside its edge as thick as the Now Playing
-             card's borders (app.js) -->
-        <svg class="me-tag-shape" viewBox="0 0 42 32" aria-hidden="true">
-          <defs>
-            <path id="me-tag-path" d="M1 16C1 7.71573 7.71573 1 16 1H16.592C20.7213 1 24.7086 2.50762 27.805 5.2397L40 16L27.805 26.7603C24.7086 29.4924 20.7213 31 16.592 31H16C7.71573 31 1 24.2843 1 16Z"/>
-            <mask id="me-tag-outside" maskUnits="userSpaceOnUse" x="-4" y="-4" width="50" height="40">
-              <rect x="-4" y="-4" width="50" height="40" fill="#fff"/>
-              <use href="#me-tag-path" fill="#000"/>
-            </mask>
-          </defs>
-          <use href="#me-tag-path" class="me-tag-fill"/>
-          <use href="#me-tag-path" class="me-tag-line" fill="none" stroke="#000" stroke-width="2" mask="url(#me-tag-outside)"/>
-          <path class="me-tag-mark" d="M38 16L34.6247 18.7002C33.9699 19.2241 33 18.7579 33 17.9194L33 14.0806C33 13.2421 33.9699 12.7759 34.6247 13.2998L38 16Z"/>
-        </svg>
-        <img class="me-tag-pic" id="me-tag-pic" alt="">
-      </button>
       <div class="empty" id="empty" hidden>
         <p class="empty-title">No service yet</p>
         <p>Play something on Spotify — stations appear as you listen.</p>
       </div>
     </div>
   </main>
+
+  <!-- your picture beside your train while you're not following it (kept on screen, pointing at it;
+     outside the map's layer so it can float over the header) -->
+  <button class="me-tag off" id="me-tag" type="button" title="Follow your train" aria-label="Follow your train on the map">
+    <!-- the pointer as designed (42x32), drawn at 1.2x: your picture in its round end,
+         its tip pointing at the train, and a small triangle by the tip in the playing
+         song's line colour; outlined outside its edge as thick as the Now Playing
+         card's borders (app.js) -->
+    <svg class="me-tag-shape" viewBox="0 0 42 32" aria-hidden="true">
+      <defs>
+        <path id="me-tag-path" d="M1 16C1 7.71573 7.71573 1 16 1H16.592C20.7213 1 24.7086 2.50762 27.805 5.2397L40 16L27.805 26.7603C24.7086 29.4924 20.7213 31 16.592 31H16C7.71573 31 1 24.2843 1 16Z"/>
+        <mask id="me-tag-outside" maskUnits="userSpaceOnUse" x="-4" y="-4" width="50" height="40">
+          <rect x="-4" y="-4" width="50" height="40" fill="#fff"/>
+          <use href="#me-tag-path" fill="#000"/>
+        </mask>
+      </defs>
+      <use href="#me-tag-path" class="me-tag-fill"/>
+      <use href="#me-tag-path" class="me-tag-line" fill="none" stroke="#000" stroke-width="2" mask="url(#me-tag-outside)"/>
+      <path class="me-tag-mark" d="M38 16L34.6247 18.7002C33.9699 19.2241 33 18.7579 33 17.9194L33 14.0806C33 13.2421 33.9699 12.7759 34.6247 13.2998L38 16Z"/>
+    </svg>
+    <img class="me-tag-pic" id="me-tag-pic" alt="">
+  </button>
 
   <!-- the song card over a hovered line: outside the map's layer, so it floats over the Now Playing card -->
   <div class="tip-backdrop" id="tip-backdrop" hidden></div>

@@ -3049,7 +3049,7 @@
   const ME_R = 16 * ME_SCALE;        // the round end's radius, px (where the picture sits)
   const ME_TIP = 24 * ME_SCALE;      // from the round end's middle to the tip
   const ME_GAP = 6;     // between the tip and the train
-  const ME_EDGE = 4;    // the round end is kept this far inside the window, below the header and above the card
+  const ME_EDGE = 4;    // the whole tag is kept this far inside the window and above the Now Playing card
   let meSide = -1;      // -1 to the left of the train, +1 to its right (eased between)
   let meSideTo = -1;
 
@@ -3089,24 +3089,32 @@
     if (!flight && view.car.pts) {
       for (const [x, y] of view.car.pts) half = Math.max(half, Math.abs(scr(x, y)[0] - px));
     }
-    // the clear map area: the window, between the header and the Now Playing card
-    const b = {
-      left: 0, right: innerWidth,
-      top: document.querySelector(".topbar").getBoundingClientRect().bottom,
-      bottom: els.np.getBoundingClientRect().top,
-    };
+    // where it may go: the window above the Now Playing card (it floats over the header)
+    const b = { left: 0, right: innerWidth, top: 0, bottom: els.np.getBoundingClientRect().top };
     const reach = half + ME_GAP + ME_TIP;
     const fitsLeft = px - reach - ME_R - ME_EDGE >= b.left, fitsRight = px + reach + ME_R + ME_EDGE <= b.right;
     if (fitsLeft) meSideTo = -1;
     else if (fitsRight) meSideTo = 1;
     meSide += (meSideTo - meSide) * (1 - Math.exp(-(dt || 16) / 120));
-    // the round end, kept inside the clear area between the header and the Now Playing card
-    const cx = Math.max(b.left + ME_R + ME_EDGE, Math.min(b.right - ME_R - ME_EDGE, px + meSide * reach));
-    const cy = Math.max(b.top + ME_R + ME_EDGE, Math.min(b.bottom - ME_R - ME_EDGE, py));
+    // All of it kept ME_EDGE inside: the round end and the tip (outline and all).
+    // The tip turns with where the round end ends up, so settle the two together.
+    const ring = ME_R + 1.5, tipOut = ME_TIP + 2;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    let cx = px + meSide * reach, cy = py, a = 0;
+    for (let i = 0; i < 4; i++) {
+      cx = clamp(cx, b.left + ring + ME_EDGE, b.right - ring - ME_EDGE);
+      cy = clamp(cy, b.top + ring + ME_EDGE, b.bottom - ring - ME_EDGE);
+      a = Math.atan2(py - cy, px - cx);
+      const tx = cx + Math.cos(a) * tipOut, ty = cy + Math.sin(a) * tipOut;
+      const dx = clamp(tx, b.left + ME_EDGE, b.right - ME_EDGE) - tx;
+      const dy = clamp(ty, b.top + ME_EDGE, b.bottom - ME_EDGE) - ty;
+      if (Math.abs(dx) < 0.1 && Math.abs(dy) < 0.1) break;
+      cx += dx;
+      cy += dy;
+    }
     tag.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px)`;
     // the pointer (drawn pointing right) turned toward the train; the picture stays upright
-    const angle = (Math.atan2(py - cy, px - cx) * 180) / Math.PI;
-    tag.firstElementChild.style.transform = `rotate(${angle.toFixed(1)}deg)`;
+    tag.firstElementChild.style.transform = `rotate(${((a * 180) / Math.PI).toFixed(1)}deg)`;
   }
 
   els.meTag.addEventListener("click", () => setFollow(true));
