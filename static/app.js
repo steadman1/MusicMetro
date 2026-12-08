@@ -1195,35 +1195,46 @@
   // A signal light in the station the train is heading for: a dot in the
   // colour of the line coming in, blinking, centred where that line meets the
   // station (on its own lane, which in a capsule isn't the capsule's middle).
-  const SIGNAL = { r: 12, gap: 3 };
+  const SIGNAL = { r: 12 };
 
   // Where the light sits: in a round station, its middle; in a capsule or a
-  // square one, on the incoming line, as near the side it comes in from as it
-  // fits (the line's path runs on to its lane's slot in the middle, so walk
-  // back along it from there).
+  // square one, on the side the incoming line comes in from, with the same
+  // padding all round as the light has in a round station: in the middle of
+  // that side if the line comes in near its middle, else in the corner the
+  // line comes in nearest (as far in from both sides).
   function signalSpot(ln) {
     const st = layout.stations.find((t) => Math.hypot(t.center[0] - ln.to[0], t.center[1] - ln.to[1]) < 1);
     if (!st || st.tag !== "rect") return ln.end;
     const a = st.attrs, half = layout.stationStroke / 2;
     const cx = a.x + a.width / 2, cy = a.y + a.height / 2;
     const hw = a.width / 2 - half, hh = a.height / 2 - half, rr = Math.max(0, (a.rx || 0) - half);
-    // signed distance from the station's inside edge (negative inside)
+    const pad = Math.max(2, layout.stationRadius - half - SIGNAL.r);
+    // where the light's middle may go: the inside, less the light and its padding
+    const inset = SIGNAL.r + pad;
+    const bx = Math.max(0, hw - inset), by = Math.max(0, hh - inset);
+    // where the line comes in: walk back along it from its end until it leaves
+    // the station (signed distance from the inside edge, negative inside)
     const sd = (x, y) => {
       const qx = Math.abs(x - cx) - (hw - rr), qy = Math.abs(y - cy) - (hh - rr);
       return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr;
     };
-    const fit = -(SIGNAL.r + SIGNAL.gap);
     const path = measure(ln.d);
     const len = path.getTotalLength();
-    let p = path.getPointAtLength(len);
-    if (sd(p.x, p.y) > fit) return ln.end;
+    let e = path.getPointAtLength(len);
     for (let t = len - 1; t >= 0; t -= 1) {
       const q = path.getPointAtLength(t);
-      if (sd(q.x, q.y) > fit) break;
-      p = q;
+      if (sd(q.x, q.y) > 0) break;
+      e = q;
     }
-    return [p.x, p.y];
+    const dx = e.x - cx, dy = e.y - cy;
+    // across the side it comes in on: the middle, or the nearer corner
+    const along = (d, b) => (!b ? 0 : Math.abs(d) > b / 2 ? Math.sign(d) * b : 0);
+    if (Math.abs(dx) / (hw || 1) >= Math.abs(dy) / (hh || 1)) {
+      return [cx + Math.sign(dx) * bx, cy + along(dy, by)];   // from the left or right
+    }
+    return [cx + along(dx, bx), cy + Math.sign(dy) * by];     // from the top or bottom
   }
+
   function updatePulse() {
     if (!view || !snap) return;
     const nowSong = snap.now && byTrack[snap.now.track];
