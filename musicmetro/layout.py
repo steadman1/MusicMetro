@@ -146,6 +146,7 @@ class _Edge:
     pts: list = field(default_factory=list)   # the track, as grid points from a to b (ends and corners)
     cells: dict = field(default_factory=dict) # grid point the track passes -> its heading (None at a corner)
     song: str | None = None    # track id riding this edge in the current window
+    played: bool = False       # a song has played on it: laid track that stays, like the network's
 
 
 class Planner:
@@ -173,7 +174,6 @@ class Planner:
         self.flown: dict = {}         # song -> (from, to): the link the queue reached it by
         self.pinned: set = set()      # songs you picked to play: they keep their edge
         self.strained = 0
-        self.gone_by: dict = {}       # such songs once finished: tid -> (from, to), their line taken up
         self._queued_before = None    # the queue at the last update
         self.network = secrets.token_hex(4)   # changes when the map is made afresh
         self.terrain: list = []                # water and parks behind the map
@@ -184,14 +184,13 @@ class Planner:
     # ---------- artist slots (colour, letter, cluster) ----------
 
     def _release(self, window_ids: set, window_artists: set) -> None:
+        self._left = {}   # songs leaving the window -> their edge: they stay on it, as older songs
         for tid in list(self.route):
             if tid not in window_ids:
-                del self.route[tid]
+                self._left[tid] = _key(*self.route.pop(tid))
         self.jumped &= window_ids
         self.passing &= window_ids
         self.pinned &= window_ids
-        for tid in [t for t in self.gone_by if t not in window_ids]:
-            del self.gone_by[tid]
         for artist in list(self.artist_slot):
             if artist not in window_artists:
                 self.slots[self.artist_slot.pop(artist)].artists.remove(artist)
@@ -744,17 +743,11 @@ class Planner:
                 # whichever way means the fewest flights between them
                 run = []
                 for u in ids[i:]:
-                    if u not in self.route or u in self.jumped or u in self.gone_by:
+                    if u not in self.route or u in self.jumped:
                         break
                     run.append(u)
                 self._orient_run(run, v)
                 oriented.update(run)
-            if tid in self.gone_by:
-                # a song that played without being queued: its line is gone,
-                # but the trail carries on from where it ended
-                a, b = self.gone_by[tid]
-                v, heading = b, _dir(a, b)
-                continue
             if tid in self.route:
                 a, b = self.route[tid]
                 # your history and the song playing never move: if the trail
@@ -842,8 +835,16 @@ class Planner:
             v, heading = b, _dir(a, b)
             last_line = self.edges[key].slot
 
-        # take up track laid for songs that have gone
-        for key in [k for k, e in self.edges.items() if not e.base and e.song is None and k not in bridges]:
+        # track laid for a song that has played stays on the map (an older song
+        # rides it once that song has left); track laid for songs that never
+        # played (taken off the queue, or laid afresh elsewhere) is taken up
+        for tid in ids[:now_at + 1]:
+            r = self.route.get(tid)
+            e = self.edges.get(_key(*r)) if r else None
+            if e is not None:
+                e.played = True
+        for key in [k for k, e in self.edges.items()
+                    if not e.base and not e.played and e.song is None and k not in bridges]:
             self._remove_edge(key)
         self._queued_before = set(queue_ids)
         self.flown = {t: ft for t, ft in self.flown.items() if t in self.route}
@@ -884,21 +885,12 @@ class Planner:
 
     def _passing_songs(self, now_id: str | None) -> None:
         """A song that starts playing without having been in the queue (picked
-        in Spotify, or autoplay) gets a line laid just for it; once it has
-        finished, that line is taken up again."""
-        for tid in list(self.passing):
-            if tid == now_id:
-                continue
-            self.passing.discard(tid)
-            r = self.route.pop(tid, None)
-            if r:
-                self.gone_by[tid] = r
-                e = self.edges.get(_key(*r))
-                if e and not e.base:
-                    self._remove_edge(_key(*r))
+        in Spotify, or autoplay) gets a line laid just for it, from the train's
+        station to another; once it has finished, that line stays, with the
+        song on it, like any other you've played."""
+        self.passing = {tid for tid in self.passing if tid == now_id}
         if (now_id and self.generated and self._queued_before is not None
-                and now_id not in self._queued_before and now_id not in self.route
-                and now_id not in self.gone_by):
+                and now_id not in self._queued_before and now_id not in self.route):
             self.passing.add(now_id)
 
     def _orient_run(self, run: list, start) -> None:
@@ -1039,6 +1031,13 @@ class Planner:
                 del self.past[key]
             else:
                 used.add(tid)
+        # a song that has just left your recent plays stays on its own line
+        for tid, key in getattr(self, "_left", {}).items():
+            e = self.edges.get(key)
+            if e is not None and e.song is None and key not in self.past and tid in pool and tid not in used:
+                self.past[key] = tid
+                used.add(tid)
+        self._left = {}
         for key in sorted(self.edges):
             e = self.edges[key]
             if e.song is not None or key in self.past:
