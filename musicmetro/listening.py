@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+from collections import OrderedDict
 from datetime import datetime
 
 from .demo import DemoSession
@@ -16,6 +17,8 @@ RECENT_TTL = 25         # seconds between recently-played fetches (unless the so
 QUEUE_TTL = 8           # seconds between queue fetches (unless the song changes)
 TOP_TTL = 3600          # seconds between top-track fetches
 ARCHIVE_MAX = 5000      # older songs kept for the map's spare lines
+APPLE_ROOMS = 16        # pages playing Apple Music whose maps are kept (the oldest goes first)
+APPLE_OLDER = 400       # songs from your Apple Music library kept for a page's spare lines
 
 
 def _played_at(value: str) -> float:
@@ -133,6 +136,65 @@ def window_all(current, raw) -> list:
     return ([current] if current else []) + list(raw["queue"])
 
 
+def _text(value, limit: int = 300) -> str:
+    return value[:limit] if isinstance(value, str) else ""
+
+
+def _link(value) -> str | None:
+    value = _text(value, 600)
+    return value if value.startswith("https://") else None
+
+
+def apple_track(t) -> dict | None:
+    """A song as the page sent it from Apple Music, kept to the fields (and
+    sizes) the map and card use. None if it isn't one."""
+    if not isinstance(t, dict):
+        return None
+    tid = _text(t.get("id"), 80)
+    if not tid:
+        return None
+    artists = [_text(a, 200) for a in (t.get("artists") or [])[:8] if _text(a)] if isinstance(t.get("artists"), list) else []
+    artists = artists or [_text(t.get("artist"), 200) or "Unknown artist"]
+    try:
+        duration = max(0, int(t.get("duration_ms") or 0))
+    except (TypeError, ValueError):
+        duration = 0
+    try:
+        played_at = float(t.get("played_at")) if t.get("played_at") is not None else None
+    except (TypeError, ValueError):
+        played_at = None
+    return {
+        "id": "am:" + tid,   # never the same id as a Spotify or demo song
+        "name": _text(t.get("name")) or "Untitled",
+        "artists": artists,
+        "artist": artists[0],
+        "album": _text(t.get("album")),
+        "image": _link(t.get("image")),
+        "duration_ms": duration,
+        "uri": tid,          # what MusicKit plays it by
+        "url": _link(t.get("url")),
+        "album_uri": None,
+        "album_url": _link(t.get("album_url")),
+        "artist_urls": [],
+        "linked_from": None,
+        "kind": "track",
+        "played_at": played_at,
+    }
+
+
+class AppleRoom:
+    """What the server keeps for one page playing Apple Music: its map, and
+    the songs it sent last (it sends its history and library only when they
+    change)."""
+
+    def __init__(self) -> None:
+        self.planner = Planner()
+        self.library: dict = {}
+        self.history: list | None = None
+        self.older: list | None = None
+        self.regen = None   # (track id, deadline): pin the song picked once it's playing
+
+
 # how far from its place a reordered song may be, held paused, before it's put back
 HOLD_SLACK_MS = 300
 
@@ -148,6 +210,7 @@ class Listening:
         self._known: dict = {}   # track id -> track, for every song the page can see (to play it)
         self._library: dict = {"spotify": {}, "demo": {}}   # every song seen this session, newest last
         self._upcoming: list = []   # the queue's URIs, to follow a song played on its own
+        self._apple: OrderedDict = OrderedDict()   # page id -> AppleRoom
 
     def resume(self, demo: bool) -> None:
         """Carry on playing where Spotify was paused. Raises PlaybackError."""
@@ -307,6 +370,51 @@ class Listening:
         with self._lock:
             self._regen[mode] = (track_id, time.time() + 8)
 
+    def snapshot_apple(self, page: str, body: dict) -> dict:
+        """The map for a page playing Apple Music, from what its player says
+        (MusicKit runs in the page: the server can't see Apple Music itself).
+        The page sends its history and library only when they've changed;
+        with `resend` in the answer it should send them again."""
+        page = _text(page, 64) or "page"
+        clean = lambda items, n: [t for t in map(apple_track, (items or [])[:n] if isinstance(items, list) else []) if t]
+        current = apple_track(body.get("current"))
+        try:
+            progress = max(0, int(body.get("progress_ms") or 0))
+        except (TypeError, ValueError):
+            progress = 0
+        with self._lock:
+            room = self._apple.pop(page, None) or AppleRoom()
+            self._apple[page] = room
+            while len(self._apple) > APPLE_ROOMS:
+                self._apple.popitem(last=False)
+            if isinstance(body.get("history"), list):
+                room.history = clean(body["history"], 100)
+            if isinstance(body.get("older"), list):
+                room.older = clean(body["older"], APPLE_OLDER)
+                for t in room.older:
+                    t["source"] = "top"
+            picked = _text(body.get("picked"), 80)
+            if picked:
+                room.regen = ("am:" + picked, time.time() + 8)
+            raw = {
+                "current": current,
+                "progress_ms": progress,
+                "is_playing": bool(body.get("is_playing")),
+                "history": room.history or [],
+                "queue": clean(body.get("queue"), 60),
+                "older": room.older or [],
+            }
+            if room.regen:   # a song was picked: once it's playing it keeps its own line
+                hit = bool(current) and room.regen[0] == current["id"]
+                if hit or time.time() > room.regen[1]:
+                    if hit:
+                        room.planner.pin(current["id"])
+                    room.regen = None
+            out = self._build("apple", raw, _text(body.get("error"), 300) or None,
+                              planner=room.planner, library=room.library, remember=False)
+        out["resend"] = room.history is None or room.older is None   # e.g. the server restarted
+        return out
+
     def snapshot(self, force_demo: bool = False) -> dict:
         mode = "spotify" if self.client.authed and not force_demo else "demo"
         error = None
@@ -335,7 +443,10 @@ class Listening:
                     self.planners[mode].pin(current["id"]) or self.planners[mode].pin(regen[0])
             return self._build(mode, raw, error)
 
-    def _build(self, mode: str, raw: dict, error: str | None) -> dict:
+    def _build(self, mode: str, raw: dict, error: str | None,
+               planner: Planner | None = None, library: dict | None = None, remember: bool = True) -> dict:
+        """The page's state from what's playing (`raw`). `remember`: keep the
+        songs for playing them through the server (not for Apple Music)."""
         current = raw["current"]
         cur_id = current["id"] if current else None
 
@@ -374,7 +485,7 @@ class Listening:
         # older songs for the spare lines: plays from before the window, then
         # long-standing favourites, then every other song seen this session (so
         # a song stays on its line once it's there, and no line goes blank)
-        library = self._library[mode]
+        library = self._library[mode] if library is None else library
         for t in list(raw.get("older", [])) + list(raw["history"]) + window_all(current, raw):
             library.pop(t["id"], None)
             library[t["id"]] = t
@@ -385,10 +496,12 @@ class Listening:
             if fresh(t):
                 archive.append(t)
 
-        self._known = {t["id"]: t for t in list(archive) + window}
-        self._upcoming = [t.get("uri") for t in queue]
+        if remember:
+            self._known = {t["id"]: t for t in list(archive) + window}
+            self._upcoming = [t.get("uri") for t in queue]
         queue_ids = [t["id"] for t in queue]
-        layout = self.planners[mode].update(window, archive, now_id=cur_id, queue_ids=queue_ids)
+        planner = planner or self.planners[mode]
+        layout = planner.update(window, archive, now_id=cur_id, queue_ids=queue_ids)
 
         tracks = {}
         for t in window:

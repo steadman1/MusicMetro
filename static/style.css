@@ -59,6 +59,8 @@ body.side-open .side { transform: none; }
 .side-body { padding: 84px 22px 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .side-label { margin: 0; font: 700 11px/1 var(--font); letter-spacing: 0.12em; text-transform: uppercase; }
 .side-note { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
+.side-label.side-next { margin-top: 14px; }
+.side-label[hidden], .side-note[hidden] { display: none; }
 /* how to host your own, at the bottom of the side bar, above the credits */
 .side-host {
   margin: auto 0 0; padding: 18px 22px 16px; border-top: 2px solid #000;

@@ -88,6 +88,8 @@
     artist: $("np-artist"), album: $("np-album"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
     nextArtist: $("next-artist"), arr: $("np-arr"), later: $("np-later"),
     npQueue: $("np-queue"), sheetBackdrop: $("sheet-backdrop"), nextHandle: $("next-handle"), nextRow: document.querySelector(".np-next"),
+    appleBtn: $("apple-btn"), appleSideBtn: $("apple-side-btn"), appleLabel: $("apple-label"), appleNote: $("apple-note"),
+    emptyText: $("empty-text"),
   };
 
   const params = new URLSearchParams(location.search);
@@ -155,6 +157,8 @@
   }
 
   const byArtist = (t) => `& ${t.artists.join(", ")}`;
+  // where the songs' pages are (the card's links and its S button)
+  const serviceName = () => (snap && snap.mode === "apple" ? "Apple Music" : "Spotify");
 
   function toast(msg, kind) {
     els.toast.textContent = msg;
@@ -294,6 +298,7 @@
     const t = snap && snap.tracks[tid];
     if (!t || t.status === "now") return false;
     hideTip();
+    if (snap.mode === "apple") return applePlay(tid);
     try {
       const res = await fetch("/api/play", {
         method: "POST",
@@ -314,6 +319,13 @@
   els.play.addEventListener("click", async () => {
     els.play.disabled = true;
     try {
+      if (snap.mode === "apple") {
+        await (await appleKit()).play();
+        snap.now.is_playing = true;
+        received = performance.now();
+        updateCard();
+        return;
+      }
       const res = await fetch("/api/resume", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -328,7 +340,7 @@
         updateCard();
       }
     } catch (err) {
-      toast("Couldn't reach Music Metro to start playback.");
+      toast(snap.mode === "apple" ? appleMessage(err, "Couldn't start playback.") : "Couldn't reach Music Metro to start playback.");
     } finally {
       els.play.disabled = false;
       setTimeout(pollNow, 600);
@@ -338,6 +350,7 @@
   async function queueSong(tid) {
     const t = snap && snap.tracks[tid];
     if (!t) return;
+    if (snap.mode === "apple") return appleQueue(tid);
     try {
       const res = await fetch("/api/queue", {
         method: "POST",
@@ -364,15 +377,319 @@
     firstRender = true;
   }
 
+  // ---------- Apple Music (plays in the page) ----------
+  // Apple's web API can't see what's playing on your phone or in the Music
+  // app, so with Apple Music connected this page is the player (MusicKit):
+  // it tells the server what it has (the song, where it is, the queue and
+  // what you've played) and gets the map back. Connecting is per browser;
+  // Spotify stays connected on the server meanwhile.
+
+  const APPLE_SDK = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
+  const APPLE_RECENT_MS = 60000;       // between fetches of your recently played songs (sooner when the song changes)
+  const APPLE_LIBRARY_MS = 3600000;    // between fetches of your library (songs from a while ago, for the spare lines)
+  const APPLE_PLAYED_MAX = 60;         // songs played here that are remembered, with when
+  const APPLE_SOURCE_KEY = "musicmetro.source";
+  const APPLE_PLAYED_KEY = "musicmetro.applePlayed";
+  const apple = {
+    on: !forceDemo && localStorage.getItem(APPLE_SOURCE_KEY) === "apple",
+    mk: null,          // the MusicKit player, once it's loaded
+    loading: null,     // ...while it loads
+    failed: "",        // why it couldn't load (said once)
+    page: sessionStorage.getItem("musicmetro.applePage") || "",
+    played: [],        // songs played here, newest first, each with played_at
+    recent: { items: [], at: 0 },     // Apple's recently played (any device; no times)
+    library: { items: [], at: 0 },
+    sent: { history: "", older: "" }, // what the server has already
+    last: null,        // the song playing at the last update
+    picked: null,      // a song just picked on the map: {id, until}
+    kick: 0,
+  };
+  if (!apple.page) {
+    apple.page = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
+    sessionStorage.setItem("musicmetro.applePage", apple.page);
+  }
+  try { apple.played = JSON.parse(localStorage.getItem(APPLE_PLAYED_KEY) || "[]") || []; } catch (err) { apple.played = []; }
+
+  // Load MusicKit and set it up with a developer token from the server.
+  function appleKit() {
+    if (apple.mk) return Promise.resolve(apple.mk);
+    if (!apple.loading) {
+      apple.loading = (async () => {
+        const res = await fetch("/api/apple/token", { cache: "no-store" });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || !out.ok) throw new Error(out.error || "Apple Music isn't set up on this server.");
+        if (!window.MusicKit) {
+          await new Promise((ok, no) => {
+            const s = document.createElement("script");
+            s.src = APPLE_SDK;
+            s.async = true;
+            s.onload = () => (window.MusicKit ? ok() : document.addEventListener("musickitloaded", ok, { once: true }));
+            s.onerror = () => no(new Error("Couldn't load Apple Music (MusicKit)."));
+            document.head.appendChild(s);
+          });
+        }
+        const mk = await MusicKit.configure({ developerToken: out.token, app: { name: "Music Metro", build: "1.0" } });
+        // the player changed: update the map now rather than at the next tick
+        const kick = () => { clearTimeout(apple.kick); apple.kick = setTimeout(() => { if (apple.on) pollNow(); }, 150); };
+        for (const ev of ["nowPlayingItemDidChange", "playbackStateDidChange", "queueItemsDidChange", "queuePositionDidChange"]) {
+          mk.addEventListener(ev, kick);
+        }
+        mk.addEventListener("authorizationStatusDidChange", () => {
+          if (apple.on && !mk.isAuthorized) appleOff("Apple Music signed out.");
+        });
+        apple.mk = mk;
+        return mk;
+      })().catch((err) => { apple.loading = null; throw err; });
+    }
+    return apple.loading;
+  }
+
+  // Why MusicKit said no, in words.
+  function appleMessage(err, fallback) {
+    const code = String((err && (err.errorCode || err.reason || err.name)) || "").toUpperCase();
+    if (code.includes("SUBSCRIPTION")) return "Playing songs needs an Apple Music subscription.";
+    if (code.includes("UNAVAILABLE") || code.includes("NOT_FOUND")) return "That song isn't available on Apple Music here.";
+    if (code.includes("RESTRICTED")) return "That song is restricted on this Apple Music account.";
+    if (code.includes("AUTHORIZATION") || code.includes("ACCESS_DENIED")) return "Connect Apple Music again to play from here.";
+    return (err && err.message) || fallback;
+  }
+
+  // A song from MusicKit (a queue item or an API resource), as the server takes it.
+  function appleSong(x, playedAt) {
+    if (!x) return null;
+    const a = x.attributes || {};
+    const pp = a.playParams || x.playParams || {};
+    if (pp.kind && !/song/i.test(pp.kind)) return null;   // songs only (not music videos, stations...)
+    const id = pp.catalogId || pp.id || x.id;
+    if (!id) return null;
+    const art = a.artwork && a.artwork.url;
+    const url = a.url || null;
+    return {
+      id: String(id),
+      name: a.name || x.title || "",
+      artists: [a.artistName || x.artistName || ""].filter(Boolean),
+      album: a.albumName || x.albumName || "",
+      image: art ? art.replace("{w}", "128").replace("{h}", "128").replace("{f}", "jpg") : null,
+      duration_ms: a.durationInMillis || x.playbackDuration || 0,
+      url,
+      album_url: url ? url.split("?")[0] : null,   // a song's link is its album's, with ?i=song
+      played_at: playedAt || null,
+    };
+  }
+
+  async function appleList(mk, path, params, pages, size) {
+    const out = [];
+    for (let i = 0; i < pages; i++) {
+      const r = await mk.api.music(path, Object.assign({ limit: size, offset: i * size }, params));
+      const data = (r && r.data && r.data.data) || [];
+      out.push(...data);
+      if (data.length < size) break;
+    }
+    return out.map((x) => appleSong(x)).filter(Boolean);
+  }
+
+  // Refresh Apple's lists in the background (they're used from the next update).
+  function appleFetchLists(mk, songChanged) {
+    const now = Date.now();
+    if (songChanged || now - apple.recent.at > APPLE_RECENT_MS) {
+      apple.recent.at = now;
+      appleList(mk, "/v1/me/recent/played/tracks", { types: "songs,library-songs" }, 5, 10)
+        .then((items) => { apple.recent.items = items; })
+        .catch(() => {});
+    }
+    if (now - apple.library.at > APPLE_LIBRARY_MS) {
+      apple.library.at = now;
+      appleList(mk, "/v1/me/library/songs", { sort: "-dateAdded" }, 2, 100)
+        .catch(() => appleList(mk, "/v1/me/library/songs", {}, 2, 100))
+        .then((items) => { apple.library.items = items; })
+        .catch(() => {});
+    }
+  }
+
+  // What the player has, sent to the server, which answers with the map.
+  async function appleState() {
+    let mk;
+    try {
+      mk = await appleKit();
+    } catch (err) {
+      appleOff(`Apple Music couldn't start: ${err.message || err}`, true);
+      return null;
+    }
+    if (!mk.isAuthorized) { appleOff("Connect Apple Music again to play from here."); return null; }
+    const cur = appleSong(mk.nowPlayingItem);
+    const changed = (cur && cur.id) !== (apple.last && apple.last.id);
+    if (changed && apple.last) {
+      // the song before this one has been played: remember it, and when
+      apple.played = [Object.assign({}, apple.last, { played_at: Date.now() / 1000 })]
+        .concat(apple.played.filter((t) => t.id !== apple.last.id)).slice(0, APPLE_PLAYED_MAX);
+      try { localStorage.setItem(APPLE_PLAYED_KEY, JSON.stringify(apple.played)); } catch (err) { /* full */ }
+    }
+    if (changed) apple.last = cur;
+    appleFetchLists(mk, changed);
+
+    const q = mk.queue;
+    const pos = q ? q.position : -1;
+    const queue = q ? q.items.slice(pos + 1, pos + 41).map((i) => appleSong(i)).filter(Boolean) : [];
+    const seen = new Set(apple.played.map((t) => t.id));
+    const history = apple.played.concat(apple.recent.items.filter((t) => !seen.has(t.id))).slice(0, 80);
+    const body = {
+      page: apple.page,
+      have: layout ? layout.version : null,
+      current: cur,
+      progress_ms: Math.round((mk.currentPlaybackTime || 0) * 1000),
+      is_playing: !!mk.isPlaying,
+      queue,
+    };
+    const hk = history.map((t) => `${t.id}@${t.played_at || ""}`).join(",");
+    const ok = apple.library.items.map((t) => t.id).join(",");
+    if (hk !== apple.sent.history) body.history = history;
+    if (ok !== apple.sent.older) body.older = apple.library.items;
+    if (apple.picked && Date.now() < apple.picked.until) body.picked = apple.picked.id;
+    apple.picked = null;
+    const res = await fetch("/api/apple/state", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (body.history) apple.sent.history = hk;
+    if (body.older) apple.sent.older = ok;
+    if (data.resend) {   // the server lost them (it restarted): send them again
+      apple.sent = { history: "", older: "" };
+      setTimeout(pollNow, 50);
+    }
+    if (data.now) {   // the player's own time, not the time it took to hear back
+      data.now.progress_ms = Math.round((mk.currentPlaybackTime || 0) * 1000);
+      data.now.is_playing = !!mk.isPlaying;
+    }
+    return data;
+  }
+
+  async function connectApple() {
+    let mk;
+    try {
+      mk = await appleKit();
+      if (!mk.isAuthorized) await mk.authorize();
+    } catch (err) {
+      toast(appleMessage(err, "Couldn't connect Apple Music."));
+      return;
+    }
+    if (!mk.isAuthorized) return;   // the sign-in window was closed
+    mk.autoplayEnabled = true;      // when the queue runs out, Apple carries on with similar songs
+    apple.on = true;
+    apple.failed = "";
+    localStorage.setItem(APPLE_SOURCE_KEY, "apple");
+    apple.sent = { history: "", older: "" };
+    apple.recent.at = apple.library.at = 0;
+    layout = null;
+    setSide(false);
+    toast("Apple Music connected: pick a song on the map to play it here.", "ok");
+    pollNow();
+  }
+
+  // Back to Spotify (or the demo). `keep`: a passing problem, so connect
+  // again on the next visit; otherwise forget it, and what was played here.
+  function appleOff(why, keep) {
+    if (!apple.on) return;
+    apple.on = false;
+    if (!keep) {
+      localStorage.removeItem(APPLE_SOURCE_KEY);
+      localStorage.removeItem(APPLE_PLAYED_KEY);
+      apple.played = [];
+      apple.last = null;
+    }
+    if (why && why !== apple.failed) toast(why);
+    apple.failed = why || "";
+    layout = null;
+    pollNow();
+  }
+
+  async function disconnectApple() {
+    const mk = apple.mk;
+    appleOff("");
+    setSide(false);
+    if (mk) {
+      try { await mk.stop(); } catch (err) { /* nothing playing */ }
+      try { await mk.unauthorize(); } catch (err) { /* already signed out */ }
+    }
+  }
+
+  els.appleBtn.addEventListener("click", connectApple);
+  els.appleSideBtn.addEventListener("click", () => (apple.on ? disconnectApple() : connectApple()));
+
+  // Play a song from the map: it, then the rest of the queue as it was.
+  async function applePlay(tid) {
+    const t = snap.tracks[tid];
+    try {
+      const mk = await appleKit();
+      const rest = snap.queue.filter((q) => q !== tid).map((q) => snap.tracks[q] && snap.tracks[q].uri).filter(Boolean);
+      mk.autoplayEnabled = true;
+      await mk.setQueue({ songs: [t.uri].concat(rest), startPlaying: true });
+      apple.picked = { id: t.uri, until: Date.now() + 8000 };
+      pollNow();
+      return true;
+    } catch (err) {
+      toast(appleMessage(err, "Couldn't play that song."));
+      return false;
+    }
+  }
+
+  async function appleQueue(tid) {
+    const t = snap.tracks[tid];
+    try {
+      await (await appleKit()).playLater({ song: t.uri });
+      toast(`Queued: ${t.name}`, "ok");
+      pollNow();
+    } catch (err) {
+      toast(appleMessage(err, "Couldn't queue that song."));
+    }
+  }
+
+  // Put the queue in a new order without touching the song playing: the
+  // songs after it are swapped for the same songs in the new order.
+  async function appleReorder(ids) {
+    try {
+      const mk = await appleKit();
+      const q = mk.queue;
+      const pos = q.position;
+      const upcoming = q.items.slice(pos + 1);
+      const idOf = (i) => { const s = appleSong(i); return s ? "am:" + s.id : ""; };
+      const first = [];
+      for (const id of ids) {
+        const item = upcoming.find((i) => idOf(i) === id && !first.includes(i));
+        if (item) first.push(item);
+      }
+      const order = first.concat(upcoming.filter((i) => !first.includes(i)));
+      if (typeof q.splice === "function") {
+        q.splice(pos + 1, upcoming.length, order);
+      } else {
+        // an older MusicKit: start the queue again, from where the song is
+        const cur = appleSong(mk.nowPlayingItem);
+        await mk.setQueue({
+          songs: [cur.id].concat(order.map((i) => appleSong(i)).filter(Boolean).map((s) => s.id)),
+          startTime: mk.currentPlaybackTime, startPlaying: mk.isPlaying,
+        });
+      }
+    } catch (err) {
+      toast(appleMessage(err, "Couldn't reorder the queue."));
+    }
+    setTimeout(pollNow, 300);
+  }
+
   async function poll() {
     polling = true;
     try {
-      const q = new URLSearchParams();
-      if (layout) q.set("have", layout.version);
-      if (forceDemo) q.set("demo", "1");
-      const res = await fetch("/api/state?" + q.toString(), { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      receive(await res.json());
+      let data = apple.on ? await appleState() : null;
+      if (!data) {
+        const q = new URLSearchParams();
+        if (layout) q.set("have", layout.version);
+        if (forceDemo) q.set("demo", "1");
+        const res = await fetch("/api/state?" + q.toString(), { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        data = await res.json();
+      }
+      receive(data);
     } catch (err) {
       els.pill.className = "pill warn";
       els.pill.textContent = "Offline";
@@ -386,19 +703,29 @@
   // ---------- header ----------
 
   function updateHeader() {
-    if (snap.mode === "spotify") {
+    if (snap.mode !== "demo") {
       // live: no chip, unless something's wrong
       els.pill.className = "pill warn";
-      els.pill.textContent = "Spotify error";
+      els.pill.textContent = snap.mode === "apple" ? "Apple Music error" : "Spotify error";
       els.pill.title = snap.error || "";
       els.pill.hidden = !snap.error;
     } else {
       els.pill.className = "pill demo";
       els.pill.textContent = "Demo";
-      els.pill.title = "An invented listening session. Connect Spotify to see yours.";
+      els.pill.title = `An invented listening session. Connect Spotify${snap.apple ? " or Apple Music" : ""} to see yours.`;
       els.pill.hidden = false;
     }
-    els.auth.hidden = snap.authed;
+    // Apple Music: offered when the server has a key (MusicKit loads early,
+    // so its sign-in window opens straight from the click)
+    const appleOn = snap.mode === "apple";
+    els.appleBtn.hidden = !snap.apple || snap.mode !== "demo" || forceDemo;
+    els.appleLabel.hidden = els.appleNote.hidden = els.appleSideBtn.hidden = !snap.apple || forceDemo;
+    els.appleNote.textContent = appleOn ? "Connected: playing in this tab" : "Not connected";
+    els.appleSideBtn.textContent = appleOn ? "Disconnect Apple Music" : "Connect Apple Music";
+    if (snap.apple && !forceDemo && !apple.mk && !apple.loading && !apple.failed) appleKit().catch(() => {});
+    els.emptyText.textContent = appleOn ? "Nothing played yet — songs you play on Apple Music show up here."
+      : "Play something on Spotify — stations appear as you listen.";
+    els.auth.hidden = snap.authed || appleOn;
     els.logout.hidden = !snap.authed;
     els.sideNote.textContent = !snap.authed ? "Not connected: showing the demo"
       : snap.me && snap.me.name ? `Connected as ${snap.me.name}` : "Connected";
@@ -1173,6 +1500,16 @@
     snap.now.progress_ms = Math.round(ms);   // show it there straight away
     received = performance.now();
     drift = 0;
+    if (snap.mode === "apple") {
+      try {
+        await (await appleKit()).seekToTime(ms / 1000);
+      } catch (err) {
+        snap.now.progress_ms = backup.progress;
+        received = backup.at;
+        toast(appleMessage(err, "Couldn't move playback."));
+      }
+      return;
+    }
     try {
       const res = await fetch("/api/seek", {
         method: "POST",
@@ -1339,7 +1676,7 @@
     if (href) {
       box.dataset.href = href;
       box.classList.add("linked");
-      box.title = "Open in Spotify";
+      box.title = `Open in ${serviceName()}`;
     } else {
       delete box.dataset.href;
       box.classList.remove("linked");
@@ -2275,7 +2612,7 @@
       els.badge.dataset.tid = "";
       els.badge.style.setProperty("--c", "#d0d0d0");
       const last = snap && snap.history.length ? snap.tracks[snap.history[0]] : null;
-      setMarquee(els.artist, last ? `Last stop: ${last.name}` : "Start playing on Spotify");
+      setMarquee(els.artist, last ? `Last stop: ${last.name}` : snap && snap.mode === "apple" ? "Pick a song on the map to play it" : "Start playing on Spotify");
       setMarquee(els.album, last ? last.artists.join(", ") : "");
     }
 
@@ -2320,10 +2657,10 @@
       if (!snap || !snap.queue.length) closeQueue();
       else renderQueueRows();
     }
-    // Spotify paused: say so by the time, and offer Play beside Follow
+    // paused: say so by the time, and offer Play beside Follow
     const paused = !!(t && snap.now && !snap.now.is_playing);
     els.paused.hidden = !paused;
-    els.play.hidden = !paused || snap.mode !== "spotify";
+    els.play.hidden = !paused || snap.mode === "demo";
     tickCard();
     heroAfter(before);
     slideRows(rowsBefore);
@@ -2769,6 +3106,7 @@
     snap.queue.forEach((tid, i) => { if (snap.tracks[tid]) snap.tracks[tid].queue_pos = i; });
     qsheet.stale = false;
     updateCard();
+    if (snap.mode === "apple") return appleReorder(snap.queue);
     try {
       const res = await fetch("/api/queue/order", {
         method: "POST",
@@ -2925,7 +3263,7 @@
   // ---------- a song's card, opened ----------
   let sheetOpen = false;
 
-  // The card's buttons, always there: Play now (P), Queue (Q), Spotify (S).
+  // The card's buttons, always there: Play now (P), Queue (Q), Spotify or Apple Music (S).
   // A card following the pointer can't be clicked, but the keys work on it;
   // a clicked (pinned) card takes clicks too.
   const SONG_ACTIONS = [
@@ -2933,7 +3271,7 @@
       run: (tid) => playSong(tid), primary: true },
     { key: "q", label: (t) => (t.status === "queued" ? "Queued" : "Queue"), off: (t) => t.status === "now" || t.status === "queued",
       run: (tid) => queueSong(tid) },
-    { key: "s", label: () => "Spotify", off: (t) => !t.url,
+    { key: "s", label: () => (snap && snap.mode === "apple" ? "Music" : "Spotify"), off: (t) => !t.url,   // "Apple Music" won't fit
       run: (tid) => { const t = snap.tracks[tid]; if (t && t.url) window.open(t.url, "_blank", "noopener"); } },
   ];
 

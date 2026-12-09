@@ -26,6 +26,9 @@
       <p class="side-label">Spotify account</p>
       <p class="side-note" id="side-note">Not connected</p>
       <button class="btn ghost" id="logout-btn" type="button" hidden>Disconnect Spotify</button>
+      <p class="side-label side-next" id="apple-label" hidden>Apple Music</p>
+      <p class="side-note" id="apple-note" hidden>Not connected</p>
+      <button class="btn ghost" id="apple-side-btn" type="button" hidden>Connect Apple Music</button>
       <button class="btn ghost" id="reset-stations" type="button" hidden>Put stations back</button>
     </div>
     <section class="side-host" aria-labelledby="host-title">
@@ -50,7 +53,7 @@
       <svg id="map" role="img" aria-label="Metro map of your listening: each song is a stretch of track. Scroll or pinch to zoom, drag (left or middle button) to move, hover a line for its song." preserveAspectRatio="xMidYMid meet"></svg>
       <div class="empty" id="empty" hidden>
         <p class="empty-title">No service yet</p>
-        <p>Play something on Spotify — stations appear as you listen.</p>
+        <p id="empty-text">Play something on Spotify — stations appear as you listen.</p>
       </div>
     </div>
   </main>
@@ -89,6 +92,7 @@
     <button class="map-btn follow-btn tucked" id="follow-btn" type="button" tabindex="-1" aria-hidden="true">Follow</button>
     <button class="map-btn play-btn" id="play-btn" type="button" hidden>Play</button>
     <a class="map-btn connect-btn" id="auth-btn" href="/login" hidden>Connect Spotify</a>
+    <button class="map-btn connect-btn" id="apple-btn" type="button" hidden>Connect Apple Music</button>
   </div>
 
   <section class="np" id="np" aria-label="Now playing and queue">

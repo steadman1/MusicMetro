@@ -1,4 +1,4 @@
-"""Music Metro: your Spotify listening, drawn as a live metro map.
+"""Music Metro: your Spotify or Apple Music listening, drawn as a live metro map.
 
 Run:  python app.py   then open http://127.0.0.1:5000
 """
@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
+from musicmetro.apple import AppleMusic
 from musicmetro.listening import Listening
 from musicmetro.spotify import PlaybackError, SpotifyClient, SpotifyError, make_pkce_pair
 
@@ -47,6 +48,12 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 
 client = SpotifyClient(CLIENT_ID, os.path.join(ROOT, ".spotify_token.json"))
 listening = Listening(client)
+# Apple Music: a MusicKit key from your Apple Developer account (the .p8 file)
+apple = AppleMusic(
+    os.environ.get("APPLE_TEAM_ID", ""),
+    os.environ.get("APPLE_KEY_ID", ""),
+    os.path.join(ROOT, os.environ.get("APPLE_PRIVATE_KEY_PATH", "")) if os.environ.get("APPLE_PRIVATE_KEY_PATH") else "",
+)
 
 
 def redirect_uri_for(host: str) -> str:
@@ -203,13 +210,50 @@ def api_state():
     snap["authed"] = client.authed
     snap["configured"] = bool(CLIENT_ID)
     snap["me"] = client.profile() if snap["mode"] == "spotify" else None   # name and picture
+    return jsonify(_finish(snap, request.args.get("have")))
+
+
+def _finish(snap: dict, have: str | None) -> dict:
+    snap["apple"] = apple.configured
     # the map only changes when stations do; skip it if the page already has it
-    if request.args.get("have") == snap["layout"]["version"]:
+    if have and have == snap["layout"]["version"]:
         snap["layout"] = {"version": snap["layout"]["version"], "unchanged": True}
-    return jsonify(snap)
+    return snap
+
+
+@app.get("/api/apple/token")
+def api_apple_token():
+    """The developer token MusicKit needs on the page (signed here, so the
+    private key never leaves the server)."""
+    if not apple.configured:
+        return jsonify(ok=False, error="Apple Music isn't set up on this server."), 404
+    try:
+        token, expires = apple.developer_token()
+    except (OSError, ValueError) as exc:
+        return jsonify(ok=False, error=f"Couldn't sign an Apple Music token: {exc}"), 500
+    resp = jsonify(ok=True, token=token, expires=expires)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.post("/api/apple/state")
+def api_apple_state():
+    """The map for a page playing Apple Music: the page says what its player
+    has (song, place, queue, history) and gets the map back. JSON only."""
+    if not request.is_json:
+        return jsonify(ok=False, error="Send JSON."), 415
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(ok=False, error="Send the player's state."), 400
+    snap = listening.snapshot_apple(str(body.get("page") or ""), body)
+    snap["authed"] = client.authed
+    snap["configured"] = bool(CLIENT_ID)
+    snap["me"] = None
+    return jsonify(_finish(snap, body.get("have")))
 
 
 if __name__ == "__main__":
     print(f"Music Metro running at http://{HOST}:{PORT}")
     print("Spotify callbacks: " + ", ".join(REDIRECT_URIS))
+    print("Apple Music: " + ("ready" if apple.configured else "not set up (see .env.example)"))
     app.run(host=HOST, port=PORT, debug=os.environ.get("FLASK_DEBUG") == "1")
