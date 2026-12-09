@@ -24,7 +24,7 @@ OFF = 4                  # cells of grid past each edge of the window
 PAD = 10                 # MusicRenderer's padding, in px
 HALF = CELL_SIZE / 2     # px a cell
 LINES = (5, 6)           # how many lines, at random
-SLOTS = 9                # the map's colours
+SLOTS = 10               # the map's colours
 TRIES = 40               # fresh networks tried before settling for the best
 
 

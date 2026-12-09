@@ -6,10 +6,14 @@
   // The mockup's yellow, red and blue first, then five more in the same key.
   // the New York subway's colours (MTA): N Q R W yellow, 1 2 3 red, A C E blue,
   // 4 5 6 green, 7 purple, B D F M orange, J Z brown, G lime (a little
-  // lighter) and L silver
-  const COLORS = ["#fccc0a", "#ee352e", "#0039a6", "#00933c", "#b933ad", "#ff6319", "#996633", "#7dcb55", "#a7a9ac"];
+  // lighter), L silver and T light blue
+  const COLORS = ["#fccc0a", "#ee352e", "#0039a6", "#00933c", "#b933ad", "#ff6319", "#996633", "#7dcb55", "#a7a9ac", "#00add0"];
   // as on the subway's signs, white text, but black on the yellow and the lime
   const TEXT_ON = { "#fccc0a": "#000", "#7dcb55": "#000" };
+  // the train car is shaded with that text colour, except on the silver and
+  // light blue lines, whose white text would make the car paler than its
+  // track: there it's darker
+  const CAR_ON = { "#a7a9ac": "#000", "#00add0": "#000" };
   const POLL_MS = 3000;
   // The car on the map: the design's tag (an 8-unit-tall outline, corners of
   // radius 1 at the back and 3 at the front shoulders), 4.5px in from each
@@ -2097,7 +2101,7 @@
   function showCar(car, pose, now) {
     const dt = Math.min(100, now - (carTickAt || now));
     carTickAt = now;
-    car.g.style.setProperty("--k", textOn(pose.color));   // black on light lines, white on dark ones
+    car.g.style.setProperty("--k", CAR_ON[pose.color] || textOn(pose.color));   // a deeper shade of its line (see CAR_ON)
     // drawn just above its own line, so lines drawn over that one cover it
     // too; off the tracks, over everything
     if (!pose.path) {
