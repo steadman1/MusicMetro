@@ -228,7 +228,7 @@ body.side-open .side { transform: none; }
   position: absolute; left: 0; top: 0; width: 50.4px; height: 38.4px; overflow: visible;
   transform-origin: 19.2px 19.2px;   /* the middle of the round end */
 }
-.me-tag-fill { fill: var(--bg); }
+.me-tag-fill { fill: #000; }
 /* the design's triangle: a sharp point, its back corners rounded */
 .me-tag-mark { fill: var(--c, #fccc0a); transition: fill 0.4s ease; }
 .me-tag-pic {

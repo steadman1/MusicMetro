@@ -3613,13 +3613,6 @@
       tag.dataset.fill = fill;
       tag.style.setProperty("--c", fill);
     }
-    // outlined as thick as the Now Playing card's 2px borders look at the card's scale
-    // (the outline is drawn outside the edge, half its width, in the design's units)
-    const line = ((2 * (parseFloat(els.np.style.zoom) || 1)) * 2 / ME_SCALE).toFixed(3);
-    if (tag.dataset.line !== line) {
-      tag.dataset.line = line;
-      tag.querySelector(".me-tag-line").setAttribute("stroke-width", line);
-    }
     // the train on screen, and how far it reaches either side of its middle
     const m = els.map.getScreenCTM();
     if (!m) return;
