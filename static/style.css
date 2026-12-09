@@ -207,6 +207,7 @@ body.side-open .side { transform: none; }
   position: fixed; left: 0; top: 0; width: 38.4px; height: 38.4px; margin: -19.2px 0 0 -19.2px; z-index: 7;   /* over the header and its logo */
   padding: 0; border: 0; background: none; cursor: pointer; will-change: transform;
   transition: opacity 0.3s ease;
+  touch-action: none;   /* the map's gestures go through it (app.js) */
 }
 .me-tag.off, body.side-open .me-tag { opacity: 0; pointer-events: none; }
 .me-tag-shape {

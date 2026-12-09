@@ -83,7 +83,7 @@ DIRS8 = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
 SONGS_ALL = 400   # the song count slider's top: as many songs as there's track for
 # name: (lowest, highest, at first). Read whenever a network is made.
 SETTING_RANGES = {
-    "magnetism": (-2.0, 6.0, MAGNETISM),  # how strongly lines share track (below 0, how hard they avoid it)
+    "magnetism": (-2.0, 20.0, MAGNETISM),  # how strongly lines share track (below 0, how hard they avoid it)
     "diagonals": (0.0, 1.0, 0.0),         # how much lines prefer a 45 degree cut to a square corner
     "density": (0.25, 4.0, 1.0),          # how many stations, and how close (x the defaults)
     "songs": (20, SONGS_ALL, SONGS_ALL),  # songs on the map at most (SONGS_ALL: no limit)
@@ -94,6 +94,7 @@ _PF = metrokit.MagnetismPathfinder
 _PF_BASE = {"DIAGONAL_PENALTY": _PF.DIAGONAL_PENALTY, "BEND_45_PENALTY": _PF.BEND_45_PENALTY,
             "BEND_90_PENALTY": _PF.BEND_90_PENALTY}
 _DENSITY_BASE = (CLUSTER_STATIONS, CLUSTER_SPREAD, CLUSTER_GAP, MIN_GAP)
+_SHARE_BASE = (SHARED_STOPS, SHARE_REACH)
 # Keeping to the shortest track run may cost a route this much more (about a
 # grid step each) than it would otherwise; past that, that one stretch is laid
 # as if any length would do. Unbounded, long runs take MetroKit seconds a map
@@ -116,7 +117,7 @@ def update_settings(values: dict) -> dict:
 
 
 def _apply_settings() -> None:
-    global CLUSTER_STATIONS, CLUSTER_SPREAD, CLUSTER_GAP, MIN_GAP
+    global CLUSTER_STATIONS, CLUSTER_SPREAD, CLUSTER_GAP, MIN_GAP, SHARED_STOPS, SHARE_REACH
     # diagonals: MetroKit's router charges every diagonal step extra (except
     # straight between two diagonally lined-up stations) and a 90 degree bend
     # more than a 45; preferring diagonals drops that charge and makes square
@@ -125,6 +126,19 @@ def _apply_settings() -> None:
     _PF.DIAGONAL_PENALTY = _PF_BASE["DIAGONAL_PENALTY"] * (1 - p)
     _PF.BEND_90_PENALTY = _PF_BASE["BEND_90_PENALTY"] + 3.0 * p
     _PF.BEND_45_PENALTY = _PF_BASE["BEND_45_PENALTY"] * (1 - 0.5 * p)
+    # magnetism, past what MetroKit's router can do (shared track that's
+    # nearly free is all the same to it): each line also stops at more of
+    # the other lines' stations, reaching further for them, so more of its
+    # track runs beside theirs (4 at 1, up to 20 at 20). Below 0, fewer:
+    # none at -2, so lines meet only where they must.
+    m = _settings["magnetism"]
+    stops, reach = _SHARE_BASE
+    if m > 1:
+        SHARED_STOPS = round(stops + (m - 1) * 16 / 19)
+        SHARE_REACH = round(reach + (m - 1) * 13 / 19)
+    else:
+        SHARED_STOPS = max(0, round(stops * min(1.0, 1 + m / 2)))
+        SHARE_REACH = reach
     # density: more stations to a line's group, the groups tighter and nearer
     # one another, and (when dense) stations a cell closer
     d = _settings["density"]
@@ -141,14 +155,17 @@ def magnetism_factor() -> float:
     """The magnetism to hand MetroKit. Its router charges a step along another
     line's track 1 - 0.94 x magnetism of a fresh one (0.06 at magnetism 1).
     Past 1, each whole step of the setting makes shared track ten times
-    cheaper again (never free, which would break the search); below 0, ten
-    times dearer than fresh track."""
+    cheaper again, down to a millionth (never free, which would break the
+    search); below 0, ten times dearer than fresh track. (Past about 2 the
+    router can't tell the difference: see SHARED_STOPS in _apply_settings.)"""
     m = _settings["magnetism"]
     if 0 <= m <= 1:
         return m
     # past 1, shared track ten times cheaper each step; below 0, ten times
     # dearer than fresh track each step, so lines keep apart
-    ratio = 0.06 * 10 ** -(m - 1) if m > 1 else 10 ** -m
+    # (no cheaper than a millionth: any less is all the same to the router,
+    # and would round to free)
+    ratio = max(1e-6, 0.06 * 10 ** -(m - 1)) if m > 1 else 10 ** -m
     return (1 - ratio) / 0.94
 
 

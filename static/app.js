@@ -1588,7 +1588,7 @@
     if (!notch) fineWheelAt = e.timeStamp;
     return notch && e.timeStamp - fineWheelAt > 400;
   };
-  els.map.addEventListener("wheel", (e) => {
+  function onMapWheel(e) {
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
     const pinching = e.ctrlKey && !e.metaKey;
@@ -1598,16 +1598,19 @@
     }
     const dy = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * unit;
     zoomAt(e.clientX, e.clientY, Math.exp(-dy * (pinching ? 0.012 : 0.0022)));
-  }, { passive: false });
+  }
+  els.map.addEventListener("wheel", onMapWheel, { passive: false });
 
   // Safari's trackpad pinch
   let gestureScale = 1;
-  els.map.addEventListener("gesturestart", (e) => { e.preventDefault(); gestureScale = 1; });
-  els.map.addEventListener("gesturechange", (e) => {
+  const onGestureStart = (e) => { e.preventDefault(); gestureScale = 1; };
+  const onGestureChange = (e) => {
     e.preventDefault();
     zoomAt(e.clientX, e.clientY, e.scale / gestureScale);
     gestureScale = e.scale;
-  });
+  };
+  els.map.addEventListener("gesturestart", onGestureStart);
+  els.map.addEventListener("gesturechange", onGestureChange);
 
   // Drag (left or middle mouse button, or one finger) moves the map; two
   // fingers pinch-zoom it.
@@ -1615,15 +1618,17 @@
   let pinch = null;
   // the middle button would otherwise start the browser's autoscroll
   els.map.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
-  els.map.addEventListener("pointerdown", (e) => {
-    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
+  function onMapPointerDown(e) {
+    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return false;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) dragged = false;
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     }
-  });
+    return true;
+  }
+  els.map.addEventListener("pointerdown", onMapPointerDown);
   els.map.addEventListener("pointermove", (e) => {
     const prev = pointers.get(e.pointerId);
     if (!prev) return;
@@ -1653,6 +1658,11 @@
     }
   });
   function endPointer(e) {
+    // a press on your picture that didn't move the map: follow your train
+    if (tagPress === e.pointerId) {
+      tagPress = null;
+      if (e.type === "pointerup" && !dragged) setFollow(true);
+    }
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
     if (!pointers.size) els.map.classList.remove("dragging");
@@ -1660,6 +1670,21 @@
   els.map.addEventListener("pointerup", endPointer);
   els.map.addEventListener("pointercancel", endPointer);
   els.map.addEventListener("dblclick", resetView);
+
+  // Your picture by the train floats over the map, but the map's gestures go
+  // through it: the wheel and trackpad pinch zoom and pan, and a drag (or a
+  // pinch with a finger on it) moves the map, the map taking the pointer from
+  // there. A press that doesn't move follows your train.
+  let tagPress = null;   // the pointer pressing your picture
+  els.meTag.addEventListener("wheel", onMapWheel, { passive: false });
+  els.meTag.addEventListener("gesturestart", onGestureStart);
+  els.meTag.addEventListener("gesturechange", onGestureChange);
+  els.meTag.addEventListener("pointerdown", (e) => {
+    if (!onMapPointerDown(e)) return;
+    e.preventDefault();   // no focus ring or text selection from the press
+    tagPress = e.pointerId;
+    try { els.map.setPointerCapture(e.pointerId); } catch (_) { /* pointer already gone */ }
+  });
   window.addEventListener("resize", () => {
     clearMemo = null;
     scaleCard();
@@ -3563,7 +3588,8 @@
     tag.firstElementChild.style.transform = `rotate(${((a * 180) / Math.PI).toFixed(1)}deg)`;
   }
 
-  els.meTag.addEventListener("click", () => setFollow(true));
+  // (a press is handled with the map's gestures, above; this is Enter or Space)
+  els.meTag.addEventListener("click", (e) => { if (e.detail === 0) setFollow(true); });
 
   // ---------- keep the screen on ----------
   // So a screen left showing the map (a smart display, a tablet on a stand)
