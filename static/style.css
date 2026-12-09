@@ -211,9 +211,11 @@ body.side-open .side { transform: none; }
 .terrain-park { fill: var(--park); }
 #map.focus .terrain { filter: grayscale(1); opacity: 0.55; }
 
-.line { fill: none; stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; }
+/* corners as MetroKit draws them: square ones keep their point, sharper ones
+   (a line doubling back under its station) are cut off flat */
+.line { fill: none; stroke-linecap: butt; stroke-linejoin: miter; stroke-miterlimit: 1.5; pointer-events: none; }
 /* with spacing on: a casing in the paper's colour under each line (app.js) */
-.casing { fill: none; stroke: var(--bg); stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; transition: opacity 0.6s ease; }
+.casing { fill: none; stroke: var(--bg); stroke-linecap: butt; stroke-linejoin: miter; stroke-miterlimit: 1.5; pointer-events: none; transition: opacity 0.6s ease; }
 .casing.fresh, .casing.gone { opacity: 0; }
 /* route dots in a station: grey with the rest of the map while something else is hovered */
 .station .dots { pointer-events: none; transition: opacity 0.25s ease, filter 0.25s ease; }

@@ -46,7 +46,7 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
   - **Songs** (20 to All): how many songs are on the map. Your recent plays give way first and the older songs fill the track nearest your trail; the queue (up to 20) and the song playing always show.
   - **Spacing** (None to 24 px, starting at 5 px): one gap for two things. Lines side by side on shared track are that far apart (MetroKit's lane spacing), each drawn on a casing in the paper's colour so the gap carries on where lines cross; and a line going round a station it skips keeps that far from it, easing on and off with curves (at None it runs flush round the outline).
   - **Go round stations a line skips** (on to start): where a line runs through a station it doesn't stop at (straight past or turning a corner there), it bends round the station's outline and back, like a border; off, it runs straight under the station.
-  - **Route dots in stations** (off to start): a dot inside each station for every line that stops there, in that line's colour (one per artist's colour: MetroKit draws one per line, and here an artist's colour is one line, though every song's stretch is handed to MetroKit separately) (a round station several lines share gets one dot split in diagonal stripes); a station grows to hold them. The station the train is heading for blinks its incoming line's dot, in place of the separate signal light.
+  - **Route dots in stations** (off to start): a dot inside each station for every line that stops there, in that line's colour (one per artist's colour: MetroKit draws one per line, and here an artist's colour is one line, though every song's stretch is handed to MetroKit separately) (a round station several lines share gets one dot split in diagonal stripes); a station grows to hold them (in a square or oblong station, the dots sit on the grid its lanes make, corners first, and are half as big again). The station the train is heading for blinks its incoming line's dot, in place of the separate signal light.
 - **Scroll** with two fingers on a trackpad to move the camera around the map (like dragging, it stops following the train).
 - **Drag** to move around the map; it stops at the map's edges, with room to bring any station out from under the Now Playing card. The view frames the train: the song playing and the track joined to it without a break, back through your last few plays and on through the queue (a flight ends it, so the view never zooms out to the whole map).
 - **Move around** by dragging the map (hold the left or middle mouse button, or one finger).
@@ -168,7 +168,7 @@ The server polls Spotify (the queue and recent plays are cached for a few second
 
 ### MetroKit
 
-MetroKit is installed from GitHub, pinned to a commit in `requirements.txt` (`steadman1/MetroKit.py` at `a050d2f`, `main`); Music Metro doesn't change it. It uses:
+MetroKit is installed from GitHub, pinned to a commit in `requirements.txt` (`steadman1/MetroKit.py` at `a5f5f10`, `main`); Music Metro doesn't change it. It uses:
 
 - `MetroMap.generate` to design and route the network from the scattered stations (magnetism 2.5 to start, so lines share track where they run together; the side bar's sliders change it, and how much diagonals cost).
 - MetroKit's `Line`, `Segment` and `Edge` to hand each edge's routed track back for drawing, including the short straight pieces the trail lays.

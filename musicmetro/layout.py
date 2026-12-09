@@ -1427,15 +1427,30 @@ class MusicRenderer(Renderer):
     def _slot(colour):
         return int(colour[1:], 16)   # a line's colour here is its slot's number (_build_layout)
 
-    def _station_dots(self, shape, points):
+    @staticmethod
+    def _once(points):
+        """Each colour's first entry only (on its lane), in order."""
         once = {}
-        for colour, p in points:
-            once.setdefault(colour, (colour, p))   # each colour's first, on its lane
-        once = list(once.values())
-        found = super()._station_dots(shape, once)
+        for entry in points:
+            once.setdefault(entry[0], entry)
+        return list(once.values())
+
+    def _note_dots(self, shape, found):
         self._dots[self._shape_key[id(shape)]] = [
             {"tag": "circle", "attrs": {"cx": round(c[0], 2), "cy": round(c[1], 2), "r": round(r, 2)},
              "slot": self._slot(colour)} for colour, c, r in found]
+
+    def _station_dots(self, shape, points):
+        found = super()._station_dots(shape, self._once(points))
+        self._note_dots(shape, found)
+        return found
+
+    def _box_dots(self, key, shape, entries):
+        # a square or oblong station: dots on the grid its lanes make (None:
+        # MetroKit falls back to _station_dots)
+        found = super()._box_dots(key, shape, self._once(entries))
+        if found is not None:
+            self._note_dots(shape, found)
         return found
 
     def _draw_split_dot(self, dwg, shape, colours):
