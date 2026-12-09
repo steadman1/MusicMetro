@@ -167,8 +167,13 @@ body.side-open .side { transform: none; }
 .play-btn::before { content: ""; width: 8px; height: 9px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .play-btn[hidden] { display: none; }
 .connect-btn[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
-.follow-btn { pointer-events: auto; transition: transform 0.45s cubic-bezier(.2, .8, .2, 1); }
-.follow-btn.tucked { transform: translateY(calc(100% + 16px)); pointer-events: none; }
+.follow-btn { pointer-events: auto; transition: transform 0.45s cubic-bezier(.2, .8, .2, 1), margin-right 0.45s cubic-bezier(.2, .8, .2, 1); }
+/* tucked under the card, it gives up its place in the row too (its width and
+   the gap, --follow-w from app.js), so the buttons still showing stay centred */
+.follow-btn.tucked {
+  transform: translateY(calc(100% + 16px)); pointer-events: none;
+  margin-right: calc(-1 * var(--follow-w, 0px) - 8px);
+}
 
 .empty {
   position: absolute; inset: 0; display: grid; place-content: center; text-align: center;

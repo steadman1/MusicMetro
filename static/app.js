@@ -1477,11 +1477,13 @@
   let trainShown = false;
   function updateFollowBtn() {
     const tucked = following || !trainShown;
+    els.follow.style.setProperty("--follow-w", `${els.follow.offsetWidth}px`);   // the place it gives up when tucked
     if (els.follow.classList.contains("tucked") === tucked) return;
     els.follow.classList.toggle("tucked", tucked);
     els.follow.setAttribute("aria-hidden", String(tucked));
     els.follow.tabIndex = tucked ? -1 : 0;
   }
+  updateFollowBtn();   // measured from the start, so a tucked Follow takes no room
   // the dock sits on the card's top edge, wherever the card's scale puts it
   function placeFollowDock() {
     const top = els.np.getBoundingClientRect().top;
