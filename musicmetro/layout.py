@@ -1220,6 +1220,9 @@ class Planner:
         for k in keys:
             e = self.edges[k]
             line = Line([vertex[e.a], vertex[e.b]])
+            # its artist's colour, as MetroKit's colour: the page has the palette,
+            # so it's handed the slot's number (MusicRenderer._line_color)
+            line.color = f"#{e.slot:06x}"
             track = [TrackEdge(Point(*p), Point(*q)) for p, q in zip(e.pts, e.pts[1:])]
             line.add_segment(Segment.from_chain(track, [vertex[e.a], vertex[e.b]]))
             lines.append(line)
@@ -1261,9 +1264,8 @@ class Planner:
 
         stations = [{k: st[k] for k in ("key", "tag", "attrs", "center")} for st in geometry["stations"]]
         for st, drawn in zip(stations, geometry["stations"]):
-            # route dots, in the colour of the line each is for (the page colours by slot)
-            st["dots"] = [{"tag": dot["tag"], "attrs": dot["attrs"], "line": dot["line"],
-                           "slot": self.edges[keys[dot["line"]]].slot} for dot in drawn["dots"]]
+            # route dots, one for each artist's colour stopping there (the page colours by slot)
+            st["dots"] = drawn["dots"]
         self._keep_look(out_lines, stations)
 
         # dashed links from the end of the queue to a queued song's own line: a
@@ -1415,22 +1417,32 @@ class MusicRenderer(Renderer):
         if self._drawn is not None:
             self._paths[index] = self._drawn
             self._drawn = None
-        # the page colours lines itself (by artist), so MetroKit is handed the
-        # line's number as a colour, and a route dot drawn in it says whose it is
-        return f"#{index:06x}"
+        return super()._line_color(line, index)
+
+    # Route dots. MetroKit draws one for every line stopping at a station; here
+    # every song's stretch of track is a line of its own, and an artist's
+    # colour is what MetroKit would call one line, so a station gets one dot
+    # per colour, as MetroKit draws for one line, not one per song.
+    @staticmethod
+    def _slot(colour):
+        return int(colour[1:], 16)   # a line's colour here is its slot's number (_build_layout)
 
     def _station_dots(self, shape, points):
-        found = super()._station_dots(shape, points)
+        once = {}
+        for colour, p in points:
+            once.setdefault(colour, (colour, p))   # each colour's first, on its lane
+        once = list(once.values())
+        found = super()._station_dots(shape, once)
         self._dots[self._shape_key[id(shape)]] = [
             {"tag": "circle", "attrs": {"cx": round(c[0], 2), "cy": round(c[1], 2), "r": round(r, 2)},
-             "line": int(colour[1:], 16)} for colour, c, r in found]
+             "slot": self._slot(colour)} for colour, c, r in found]
         return found
 
     def _draw_split_dot(self, dwg, shape, colours):
         before = len(dwg.elements)
-        super()._draw_split_dot(dwg, shape, colours)
+        super()._draw_split_dot(dwg, shape, list(dict.fromkeys(colours)))
         self._dots[self._shape_key[id(shape)]] = [
-            {"tag": "path", "attrs": {"d": x.attrib["d"]}, "line": int(x.attrib["fill"][1:], 16)}
+            {"tag": "path", "attrs": {"d": x.attrib["d"]}, "slot": self._slot(x.attrib["fill"])}
             for x in (el.get_xml() for el in dwg.elements[before:])]
 
     def _draw_station(self, dwg, shape):

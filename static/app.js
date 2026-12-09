@@ -1355,7 +1355,7 @@
     if (s.dots.dataset.sig !== sig) {
       s.dots.dataset.sig = sig;
       s.dots.replaceChildren();
-      for (const dot of dots) el(dot.tag, Object.assign({ fill: lineColor(dot.slot), "data-line": dot.line }, dot.attrs), s.dots);
+      for (const dot of dots) el(dot.tag, Object.assign({ fill: lineColor(dot.slot), "data-slot": dot.slot }, dot.attrs), s.dots);
     }
     const o = st.dotShift;
     s.dots.setAttribute("transform", o ? `translate(${o[0]} ${o[1]})` : "");
@@ -1934,11 +1934,11 @@
     return [cx + along(dx, bx), cy + Math.sign(dy) * by];     // from the top or bottom
   }
 
-  // The route dot (or striped dot's stripe) for line ln in the station it's heading for, if dots are on.
+  // The route dot (or striped dot's stripe) in line ln's colour in the station it's heading for, if dots are on.
   function routeDot(ln) {
     const st = layout.stations.find((t) => Math.hypot(t.center[0] - ln.to[0], t.center[1] - ln.to[1]) < 1);
     const s = st && scene.stations.get(st.key.join(","));
-    return (s && s.dots && s.dots.querySelector(`[data-line="${ln.id}"]`)) || null;
+    return (s && s.dots && s.dots.querySelector(`[data-slot="${ln.slot}"]`)) || null;
   }
 
   function updatePulse() {
