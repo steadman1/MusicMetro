@@ -75,20 +75,23 @@ h1 { margin: 0 0 11px; font: 700 24px/1.1 var(--font); letter-spacing: -0.005em;
   background: var(--c); color: #fff; font: 700 11px/1 var(--font); letter-spacing: -0.02em;
 }
 .row-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.row-title, .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* overflow is hidden for the ellipsis: room below the baseline (taken back by the
+   margin) keeps descenders like g and y from being cut off */
+.row-title, .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 0.25em; margin-bottom: -0.25em; }
 .row-title { font: 500 16px/1.05 var(--font); }
 .row-sub { font: 600 11px/1.1 var(--font); }
 .row-go { flex: none; width: var(--row); display: grid; place-items: center; border-left: var(--rule) solid #000; }
-/* the Now Playing card's Next up arrow, at the same size for the row (64px in its 78px row) */
-.row-go svg { width: calc(var(--row) * 64 / 78); height: calc(var(--row) * 64 / 78); fill: #000; display: block; transition: transform 0.2s ease; }
+/* the Now Playing card's Next up arrow, at the same size for the row (64px in its 78px row),
+   turned to point up and on (as the history card's now-playing arrow is) */
+.row-go svg { width: calc(var(--row) * 64 / 78); height: calc(var(--row) * 64 / 78); fill: #000; display: block; rotate: -90deg; transition: translate 0.2s ease; }
 
-.row:hover:not(:disabled) .row-go svg { transform: translate(2px, 2px); }
+.row:hover:not(:disabled) .row-go svg { translate: 2px -2px; }
 .row:active:not(:disabled) .row-go { background: #000; }
 .row:active:not(:disabled) .row-go svg { fill: #fff; }
 .row:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .row:disabled { cursor: default; }
 .row.waiting .row-go svg { animation: nudge 0.9s ease-in-out infinite; }
-@keyframes nudge { 50% { transform: translate(3px, 3px); } }
+@keyframes nudge { 50% { translate: 3px -3px; } }
 /* not set up on this server: greyed out */
 .row.off { border-color: #c8c8c8; color: var(--muted); }
 .row.off .row-icon, .row.off .row-go { border-color: #c8c8c8; }
