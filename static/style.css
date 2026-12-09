@@ -90,7 +90,8 @@ body.side-open .side { transform: none; }
 .side-host-toggle:focus-visible { outline: 2px solid #000; outline-offset: -4px; }
 .side-host-chev { width: 12px; height: 8px; flex: none; transition: transform 0.2s ease; }
 .side-host[open] .side-host-chev { transform: rotate(180deg); }
-.side-host-body { padding: 0 22px 16px; display: flex; flex-direction: column; gap: 8px; }
+.side-host.closing .side-host-chev { transform: none; }   /* turning back as it shuts */
+.side-host-body { padding: 0 22px 16px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .side-host p { margin: 0; }
 .side-host a { color: #000; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; word-break: break-word; }
 .side-steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 5px; color: #333; }

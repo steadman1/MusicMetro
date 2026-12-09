@@ -765,6 +765,45 @@
   els.sideBackdrop.addEventListener("click", () => setSide(false));
   addEventListener("keydown", (e) => { if (e.key === "Escape") setSide(false); });
 
+  // Host your own (in the side bar) slides open and shut: its body's height
+  // eases from where it is to where it's going (a click mid-way turns it
+  // round), fading in as it opens. Closing, it stays open until it's shut.
+  (() => {
+    const host = document.querySelector(".side-host");
+    if (!host) return;
+    const toggle = host.querySelector(".side-host-toggle");
+    const body = host.querySelector(".side-host-body");
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    let anim = null;
+    toggle.addEventListener("click", (e) => {
+      if (still.matches) return;   // the plain open and shut
+      e.preventDefault();
+      const opening = !host.open || host.classList.contains("closing");
+      const from = host.open ? body.getBoundingClientRect().height : 0;
+      const now = getComputedStyle(body);
+      const fromOpacity = host.open ? Number(now.opacity) : 0;
+      const fromPad = host.open ? now.paddingBottom : "0px";   // the padding goes too, or it'd stop short
+      if (anim) anim.cancel();
+      host.classList.toggle("closing", !opening);
+      if (opening) host.open = true;
+      const pad = getComputedStyle(body).paddingBottom;   // its own, now no animation holds it
+      const to = opening ? body.scrollHeight : 0;
+      const dist = Math.abs(to - from);
+      anim = body.animate(
+        [{ height: `${from}px`, paddingBottom: fromPad, opacity: fromOpacity },
+         { height: `${to}px`, paddingBottom: opening ? pad : "0px", opacity: opening ? 1 : 0 }],
+        { duration: Math.max(160, Math.min(380, 160 + dist * 0.6)), easing: "cubic-bezier(.2, .8, .2, 1)" });
+      const mine = anim;
+      mine.finished.then(() => {
+        if (anim !== mine) return;
+        anim = null;
+        if (!opening) { host.open = false; host.classList.remove("closing"); }
+        // opened past the bottom of the side bar: bring it into view
+        else if (body.getBoundingClientRect().bottom > innerHeight) host.scrollIntoView({ block: "end", behavior: "smooth" });
+      }, () => {});   // cancelled: a click turned it round
+    });
+  })();
+
   // ---------- map ----------
 
   function drawGrid() {
