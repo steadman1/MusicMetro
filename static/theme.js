@@ -24,10 +24,11 @@
     carOn: { "#a7a9ac": "#000", "#00add0": "#000" },
   };
   // On black, the same ten lines lifted so each reads clearly (the blue, the
-  // green and the brown most); text black or white by how light the colour is
-  // (black on the yellow, lime, silver and light blue), and the car shaded the same.
+  // green and the brown most), then softened a little so none glares; text
+  // black or white by how light the colour is (black on the yellow, lime,
+  // silver and light blue), and the car shaded the same.
   const DARK = {
-    colors: ["#ffd23f", "#ff5a4f", "#4d8dff", "#22c064", "#d860cd", "#ff7a3d", "#c4925a", "#94de6d", "#c3c5c8", "#2fd0ef"],
+    colors: ["#e8c143", "#e95a51", "#4f86e9", "#30a461", "#c65fbc", "#e87641", "#b3895a", "#8ccd6b", "#b7b9bc", "#36bdd7"],
     textOn: {},
     carOn: {},
   };
