@@ -2591,6 +2591,9 @@
   function showSetting(s, v) { s.out.value = s.out.textContent = settingText(s.name, v); }
   function syncSettings() {
     if (!mapSettings || !snap || !snap.settings || settingsSending) return;
+    // Reset to defaults: only when something's been changed
+    const def = snap.settings_default || {};
+    $("reset-settings").disabled = Object.keys(def).every((k) => snap.settings[k] === def[k]);
     for (const s of mapSettings) {
       const v = snap.settings[s.name];
       if (typeof v !== "number" || s.held) continue;
@@ -2600,29 +2603,35 @@
   }
   for (const s of mapSettings) {
     s.input.addEventListener("input", () => { s.held = true; showSetting(s, s.input.value); });
-    s.input.addEventListener("change", async () => {
+    s.input.addEventListener("change", () => {
       s.held = false;
       const value = Number(s.input.value);
       if (snap && snap.settings && snap.settings[s.name] === value) return;
-      settingsSending = true;
-      for (const o of mapSettings) o.input.disabled = true;
-      try {
-        const res = await fetch("/api/settings", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ [s.name]: value }),
-        });
-        const out = await res.json().catch(() => ({}));
-        if (!res.ok || !out.ok) throw new Error(out.error || "Couldn't change the map.");
-        if (snap) snap.settings = out.settings;
-        pollNow();   // the new map
-      } catch (err) {
-        toast(err.message || "Couldn't change the map.");
-      }
-      settingsSending = false;
-      for (const o of mapSettings) o.input.disabled = false;
-      syncSettings();
+      sendSettings({ [s.name]: value });
     });
+  }
+  $("reset-settings").addEventListener("click", () => sendSettings({ reset: true }));
+
+  async function sendSettings(body) {
+    settingsSending = true;
+    for (const o of mapSettings) o.input.disabled = true;
+    $("reset-settings").disabled = true;
+    try {
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) throw new Error(out.error || "Couldn't change the map.");
+      if (snap) snap.settings = out.settings;
+      pollNow();   // the new map
+    } catch (err) {
+      toast(err.message || "Couldn't change the map.");
+    }
+    settingsSending = false;
+    for (const o of mapSettings) o.input.disabled = false;
+    syncSettings();
   }
 
   // the dropped-on song didn't start: the car goes back to where it belongs

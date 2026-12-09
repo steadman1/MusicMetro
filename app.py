@@ -139,12 +139,14 @@ def api_services():
 
 @app.post("/api/settings")
 def api_settings():
-    """Change the map's settings (from the side bar): any of magnetism,
-    diagonals and density (see layout.SETTING_RANGES). Every map is made
-    afresh with them."""
+    """Change the map's settings (from the side bar): any of those in
+    layout.SETTING_RANGES, or {"reset": true} for all of them as they start.
+    Every map is made afresh with them."""
     global _settings_changed
     body = request.get_json(silent=True) or {}
     values = {}
+    if body.get("reset") is True:   # every setting back to how it starts
+        body = {k: v[2] for k, v in SETTING_RANGES.items()}
     for name, (lo, hi, _) in SETTING_RANGES.items():
         if name not in body:
             continue
@@ -328,6 +330,7 @@ def api_state():
 def _finish(snap: dict, have: str | None) -> dict:
     snap["apple"] = apple.configured
     snap["settings"] = settings()
+    snap["settings_default"] = {k: v[2] for k, v in SETTING_RANGES.items()}
     # the map only changes when stations do; skip it if the page already has it
     if have and have == snap["layout"]["version"]:
         snap["layout"] = {"version": snap["layout"]["version"], "unchanged": True}
