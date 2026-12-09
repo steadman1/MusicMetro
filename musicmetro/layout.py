@@ -69,10 +69,11 @@ MAX_DETOUR = 3          # bare edges the trail may ride to reach room for the ne
 MAX_ORDERED_BUNDLE = 5  # lane-order search is factorial; bigger bundles keep their first order
 
 # Line and station sizes from the design mockup, in px at 100% zoom: 28px bars
-# and stations 57px across with a 9px black ring.
+# and stations 59px across with an 11px black ring (the mockup's 9px, a little
+# heavier).
 _rmod.STROKE = 28.0
 _rmod.STATION_R = 24.0
-_rmod.STATION_STROKE_W = 9.0
+_rmod.STATION_STROKE_W = 11.0
 _rmod.TURN_RADIUS = 60.0
 _rmod.LANE_STEP = _rmod.STROKE * _rmod.OFFSET_STEP_FACTOR
 _rmod.TURN_SLACK = _rmod.STATION_R - _rmod.STROKE / 2.0
