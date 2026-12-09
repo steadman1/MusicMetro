@@ -88,7 +88,8 @@ h1 { margin: 0 0 11px; font: 700 24px/1.1 var(--font); letter-spacing: -0.005em;
 .row-go svg { width: calc(var(--row) * 64 / 78); height: calc(var(--row) * 64 / 78); fill: var(--accent); display: block; rotate: -90deg; transition: scale 0.2s ease; }
 
 .row:hover:not(:disabled) .row-go svg { scale: 1.14; }
-.row:active:not(:disabled) .row-go { background: var(--accent); }
+/* pressed: yellow, with the row's black rule still between it and the text */
+.row:active:not(:disabled) .row-go { background: var(--accent); box-shadow: inset var(--rule) 0 #000; }
 .row:active:not(:disabled) .row-go svg { fill: #000; }
 .row:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .row:disabled { cursor: default; }

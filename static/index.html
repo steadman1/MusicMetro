@@ -31,6 +31,16 @@
       <p class="side-note" id="apple-note" hidden>Not connected</p>
       <button class="btn ghost" id="apple-side-btn" type="button" hidden>Connect Apple Music</button>
       <button class="btn ghost" id="reset-stations" type="button" hidden>Put stations back</button>
+      <p class="side-label side-next" id="map-label">Map</p>
+      <div class="side-range">
+        <div class="side-range-top">
+          <label for="magnetism">Magnetism</label>
+          <output id="magnetism-value" for="magnetism">1.00</output>
+        </div>
+        <input type="range" id="magnetism" min="0" max="1" step="0.05" value="1" aria-describedby="magnetism-note">
+        <div class="side-range-ends" aria-hidden="true"><span>Own track</span><span>Shared track</span></div>
+      </div>
+      <p class="side-note" id="magnetism-note">How strongly lines run together on shared track. Letting go draws a new map.</p>
     </div>
     <section class="side-host" aria-labelledby="host-title">
       <p class="side-label" id="host-title">Host your own</p>

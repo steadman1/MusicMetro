@@ -18,7 +18,7 @@ import random
 
 from metrokit import MetroMap
 
-from .layout import CELL_SIZE, DIRS8, MAGNETISM, MusicRenderer, _cheb, _rmod, _rot
+from .layout import CELL_SIZE, DIRS8, MusicRenderer, _cheb, _rmod, _rot, magnetism
 
 OFF = 4                  # cells of grid past each edge of the window
 PAD = 10                 # MusicRenderer's padding, in px
@@ -230,7 +230,7 @@ def scenery(cols: float, rows: float, keep: list, seed: int | None = None) -> di
         routes = scene.lines()
         if not routes:
             continue
-        m = MetroMap(grid_size=grid, cell_size=CELL_SIZE, magnetism=MAGNETISM)
+        m = MetroMap(grid_size=grid, cell_size=CELL_SIZE, magnetism=magnetism())
         names = {}
         for stops in routes:
             for s in stops:

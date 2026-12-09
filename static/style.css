@@ -61,6 +61,21 @@ body.side-open .side { transform: none; }
 .side-note { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
 .side-label.side-next { margin-top: 14px; }
 .side-label[hidden], .side-note[hidden] { display: none; }
+/* a setting with a slider: its name and value over a track in the map's style */
+.side-range { align-self: stretch; display: flex; flex-direction: column; gap: 8px; }
+.side-range-top { display: flex; justify-content: space-between; align-items: baseline; font: 700 15px/1 var(--font); }
+.side-range-top output { font-variant-numeric: tabular-nums; }
+.side-range-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.side-range input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; background: none; cursor: pointer; }
+.side-range input[type="range"]::-webkit-slider-runnable-track { height: 6px; background: #000; }
+.side-range input[type="range"]::-moz-range-track { height: 6px; background: #000; }
+.side-range input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -8px;
+  border-radius: 50%; background: #fff; border: 4.5px solid #000; box-sizing: border-box;
+}
+.side-range input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 4.5px solid #000; box-sizing: border-box; }
+.side-range input[type="range"]:focus-visible { outline: 2px solid #000; outline-offset: 4px; }
+.side-range input[type="range"]:disabled { opacity: 0.5; cursor: progress; }
 /* how to host your own, at the bottom of the side bar, above the credits */
 .side-host {
   margin: auto 0 0; padding: 18px 22px 16px; border-top: 2px solid #000;

@@ -39,6 +39,7 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 - **Zoom** with a trackpad pinch, a mouse's scroll wheel, or two fingers on a touch screen, around the pointer (out as far as the whole network and a margin).
 - **Your picture** (from your Spotify profile; Music Metro's icon in the demo) rides in a small pointer beside your train (a triangle by its tip in the playing song's line colour) whenever you aren't following it, its tip pointing at the train. When the train is off screen the pointer stays at the edge of the view, turned toward it. Click it to follow the train.
 - **Drag a station** to move it: every line that meets it follows, staying square (a line that was one straight run steps across halfway), and on release the station settles onto the nearest half-grid spot. Moves are kept in your browser for that map and survive reloads; **Put stations back** in the side bar undoes them.
+- **Magnetism** (the slider under **Map** in the side bar) sets how strongly lines run together on shared track, from 0 (each line takes its own shortest way) to 1 (lines ride alongside each other wherever they can). Letting go makes every map afresh with it, including the Connect music page's; it's the server's setting, kept in `.musicmetro_settings.json` across restarts, so it changes the map for everyone viewing.
 - **Scroll** with two fingers on a trackpad to move the camera around the map (like dragging, it stops following the train).
 - **Drag** to move around the map; it stops at the map's edges, with room to bring any station out from under the Now Playing card. The view frames the train: the song playing and the track joined to it without a break, back through your last few plays and on through the queue (a flight ends it, so the view never zooms out to the whole map).
 - **Move around** by dragging the map (hold the left or middle mouse button, or one finger).
@@ -94,7 +95,7 @@ SPOTIFY_REDIRECT_URIS=http://127.0.0.1:5000/callback,https://music.example.com/c
 
 Sign-in uses the callback on the address you opened the page on. On an https address that isn't listed it uses that address's own `/callback` (so register that in your Spotify app too); only plain `http` on an unlisted address falls back to the first one. The proxy must pass the original `Host` header through (Cloudflare Tunnel does unless you set `httpHostHeader`). Spotify accepts `http` only for loopback addresses like `127.0.0.1`, so other callbacks must use `https`.
 
-Anyone who can open that address sees your listening and can press **Disconnect Spotify** (in the side bar the logo opens), so keep it somewhere only you use.
+Anyone who can open that address sees your listening and can press **Disconnect Spotify** or change **Magnetism** (in the side bar the logo opens), so keep it somewhere only you use.
 
 Until you connect, the page runs a **demo**: an endless invented playlist with short songs, so you can watch the map change. Add `?demo=1` to the URL to see the demo while signed in.
 
@@ -161,7 +162,7 @@ The server polls Spotify (the queue and recent plays are cached for a few second
 
 MetroKit is installed from GitHub, pinned to a commit in `requirements.txt` (`steadman1/MetroKit.py` at `59b8839`, `main`); Music Metro doesn't change it. It uses:
 
-- `MetroMap.generate` to design and route the network from the scattered stations (magnetism 1, so lines share track where they run together).
+- `MetroMap.generate` to design and route the network from the scattered stations (magnetism 1 to start, so lines share track where they run together; the side bar's **Magnetism** slider changes it).
 - MetroKit's `Line`, `Segment` and `Edge` to hand each edge's routed track back for drawing, including the short straight pieces the trail lays.
 - `Renderer`, subclassed as `MusicRenderer`, which runs the same steps as `Renderer.build_drawing` (lanes, turns, capsule stations) but returns path data, both ways round, instead of an SVG. It also gives lanes only to lines that actually share track and caps the lane-order search on big bundles. The drawing sizes (28px lines, 57px stations) are set on `metrokit.Renderer`'s constants.
 

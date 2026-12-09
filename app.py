@@ -4,13 +4,16 @@ Run:  python app.py   then open http://127.0.0.1:5000
 """
 from __future__ import annotations
 
+import json
 import os
 import secrets
+import time
 from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
 from musicmetro.apple import AppleMusic
+from musicmetro.layout import magnetism, set_magnetism
 from musicmetro.listening import Listening
 from musicmetro.scenery import scenery
 from musicmetro.spotify import PlaybackError, SpotifyClient, SpotifyError, make_pkce_pair
@@ -49,6 +52,30 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 
 client = SpotifyClient(CLIENT_ID, os.path.join(ROOT, ".spotify_token.json"))
 listening = Listening(client)
+
+# Map settings changed from the side bar, kept across restarts (not in git)
+SETTINGS_PATH = os.path.join(ROOT, ".musicmetro_settings.json")
+
+
+def load_settings() -> None:
+    try:
+        with open(SETTINGS_PATH, encoding="utf-8") as f:
+            saved = json.load(f)
+        if isinstance(saved.get("magnetism"), (int, float)):
+            set_magnetism(saved["magnetism"])
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def save_settings() -> None:
+    tmp = SETTINGS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"magnetism": magnetism()}, f)
+    os.replace(tmp, SETTINGS_PATH)
+
+
+load_settings()
+_settings_changed = 0.0   # when the map was last made afresh from the side bar
 # Apple Music: a MusicKit key from your Apple Developer account (the .p8 file)
 apple = AppleMusic(
     os.environ.get("APPLE_TEAM_ID", ""),
@@ -108,6 +135,27 @@ def api_services():
         spotify={"configured": bool(CLIENT_ID), "connected": client.authed, "name": (me or {}).get("name") or ""},
         apple={"configured": apple.configured},
     )
+
+
+@app.post("/api/settings")
+def api_settings():
+    """Change the map's settings (from the side bar): {"magnetism": 0..1}.
+    Every map is made afresh with them."""
+    global _settings_changed
+    body = request.get_json(silent=True) or {}
+    value = body.get("magnetism")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return jsonify(ok=False, error="magnetism must be a number from 0 to 1"), 400
+    if time.time() - _settings_changed < 1.0:
+        return jsonify(ok=False, error="One change a second, please.", magnetism=magnetism()), 429
+    _settings_changed = time.time()
+    if round(min(1.0, max(0.0, float(value))), 2) != magnetism():
+        listening.set_magnetism(value)
+        try:
+            save_settings()
+        except OSError:
+            pass   # still changed until the next restart
+    return jsonify(ok=True, magnetism=magnetism())
 
 
 @app.get("/api/scenery")
@@ -270,6 +318,7 @@ def api_state():
 
 def _finish(snap: dict, have: str | None) -> dict:
     snap["apple"] = apple.configured
+    snap["magnetism"] = magnetism()
     # the map only changes when stations do; skip it if the page already has it
     if have and have == snap["layout"]["version"]:
         snap["layout"] = {"version": snap["layout"]["version"], "unchanged": True}

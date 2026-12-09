@@ -46,7 +46,7 @@ EPS, _cross = _rmod.EPS, _rmod._cross
 
 GRID_W, GRID_H = 84, 52
 CELL_SIZE = 192         # MetroKit draws one grid cell as CELL_SIZE / 2 px
-MAGNETISM = 1.0         # how strongly MetroKit's lines share track
+MAGNETISM = 1.0         # how strongly MetroKit's lines share track, at first (0..1; see set_magnetism)
 MAX_ARTIST_SLOTS = 9    # colours (one per artist): the page's nine
 NETWORK_LINES = 12      # lines MetroKit designs; colours repeat past nine
 CLUSTER_STATIONS = (8, 11)  # stations per line's group, at random in this range
@@ -78,6 +78,21 @@ _rmod.LANE_STEP = _rmod.STROKE * _rmod.OFFSET_STEP_FACTOR
 _rmod.TURN_SLACK = _rmod.STATION_R - _rmod.STROKE / 2.0
 
 DIRS8 = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
+
+_magnetism = MAGNETISM
+
+
+def magnetism() -> float:
+    """How strongly MetroKit's lines share track (0..1): at 1 a line will
+    ride beside another a long way rather than lay its own; at 0 each takes
+    its own shortest way. Read when a network is made."""
+    return _magnetism
+
+
+def set_magnetism(value: float) -> float:
+    global _magnetism
+    _magnetism = round(min(1.0, max(0.0, float(value))), 2)
+    return _magnetism
 
 
 def _sign(v: float) -> int:
@@ -510,7 +525,7 @@ class Planner:
         lines_wanted = min(NETWORK_LINES, len(stations) // 2)
         m = MetroMap.generate([p for p, _ in stations], line_count=lines_wanted,
                               grid_size=(GRID_W, GRID_H), cell_size=CELL_SIZE,
-                              magnetism=MAGNETISM, seed=self.rng.randrange(2 ** 31))
+                              magnetism=magnetism(), seed=self.rng.randrange(2 ** 31))
         self._interchange(m)
         lines = m.route()
 

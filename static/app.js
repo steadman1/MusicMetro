@@ -702,6 +702,7 @@
   // ---------- header ----------
 
   function updateHeader() {
+    syncMagnetism();
     if (snap.mode !== "demo") {
       // live: no chip, unless something's wrong
       els.pill.className = "pill warn";
@@ -2505,6 +2506,43 @@
     moves = {};
     saveMoves();
     if (baseLayout) showMoves(false);   // every station eases back
+  });
+
+  // ---------- magnetism (side bar) ----------
+  // How strongly MetroKit's lines run together on shared track. It's the
+  // server's: letting go of the slider has it make every map afresh, and
+  // every page then picks up the new one with its next state.
+  // (a var, not a const: updateHeader may run before this part of the file has)
+  var magnet = { input: $("magnetism"), out: $("magnetism-value"), held: false, sending: false };
+  const showMagnet = (v) => { magnet.out.value = magnet.out.textContent = Number(v).toFixed(2); };
+  function syncMagnetism() {
+    if (!magnet || !snap || typeof snap.magnetism !== "number" || magnet.held || magnet.sending) return;
+    magnet.input.value = snap.magnetism;
+    showMagnet(snap.magnetism);
+  }
+  magnet.input.addEventListener("input", () => { magnet.held = true; showMagnet(magnet.input.value); });
+  magnet.input.addEventListener("change", async () => {
+    magnet.held = false;
+    const value = Number(magnet.input.value);
+    if (snap && snap.magnetism === value) return;
+    magnet.sending = true;
+    magnet.input.disabled = true;
+    try {
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ magnetism: value }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) throw new Error(out.error || "Couldn't change the map.");
+      if (snap) snap.magnetism = out.magnetism;
+      pollNow();   // the new map
+    } catch (err) {
+      toast(err.message || "Couldn't change the map.");
+    }
+    magnet.sending = false;
+    magnet.input.disabled = false;
+    syncMagnetism();
   });
 
   // the dropped-on song didn't start: the car goes back to where it belongs
