@@ -1,5 +1,5 @@
 flask>=3.0
 requests>=2.31
 # MetroKit generates and draws the map: pinned to a commit on GitHub (main)
-metrokit @ git+https://github.com/steadman1/MetroKit.py@59b8839c723e1d0b2c4d41607c690754d43f0f80
+metrokit @ git+https://github.com/steadman1/MetroKit.py@7ca612dadaf77888cc1f95d6d35fab334bfe9e1d
 cryptography>=42   # signs Apple Music developer tokens
