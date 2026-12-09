@@ -921,6 +921,10 @@
   function applyFocus() {
     if (!scene) return;
     els.map.classList.toggle("focus", !!focus);
+    if ((focus && focus.flights) !== scene.flightsShown) {
+      scene.flightsShown = focus && focus.flights;
+      drawFlights(scene.flightsShown || []);
+    }
     const lit = (set, key) => !!focus && !!focus[set] && focus[set].has(key);
     for (const [key, ed] of scene.edges) {
       ed.path.classList.toggle("lit", lit("edges", key));
@@ -973,7 +977,33 @@
       edges.add(ln.key);
       for (const st of ends(ln.key)) stations.add(st);
     }
-    setFocus(edges.size ? { edges, stations } : null);
+    setFocus(edges.size ? { edges, stations, flights: queueFlights() } : null);
+  }
+
+  // The queue's flight paths: wherever a queued song's line doesn't start where
+  // the line before it (the song playing's, first) ends, the arc the plane will
+  // fly between them, drawn as a grey dashed line while the queue is hovered.
+  function queueFlights() {
+    const out = [];
+    if (!snap || !layout) return out;
+    const lineOf = (t) => { const so = layout.songs && layout.songs[t]; return so && so.line != null ? layout.lines[so.line] : null; };
+    let at = snap.now ? lineOf(snap.now.track) : null;
+    for (const t of snap.queue || []) {
+      const ln = lineOf(t);
+      if (!ln) continue;
+      if (at && at.to && ln.from && Math.hypot(ln.from[0] - at.to[0], ln.from[1] - at.to[1]) > 1) out.push(flightArc(at.to, ln.from));
+      at = ln;
+    }
+    return out;
+  }
+
+  function drawFlights(arcs) {
+    const g = scene.gFlights;
+    for (const old of [...g.children]) fadeOut(old, () => old.remove());
+    for (const P of arcs) {
+      const d = `M ${P[0].join(",")} C ${P.slice(1).map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ")}`;
+      fadeIn(el("path", { class: "link", d, "stroke-width": (layout.stroke * 0.42).toFixed(1) }, g));
+    }
   }
 
   // the colour circles on the card (the queue's are rebuilt on every update,
@@ -1117,10 +1147,11 @@
       root,
       gLines: el("g", {}, root),
       gHits: el("g", {}, root),     // wider, invisible copies of the lines, for hovering
+      gFlights: el("g", { class: "flights" }, root),   // the queue's flight paths, while it's hovered
       gCar: el("g", { class: "car" }, root),
       gStations: el("g", {}, root),
       gSignal: el("g", {}, root),   // the light in the next station, above the stations
-      gPlane: el("g", { class: "plane" }, root),   // flies the queue's dashed links
+      gPlane: el("g", { class: "plane" }, root),   // flies the train between lines that don't meet
       edges: new Map(),      // key -> {path, ln}
       stations: new Map(),   // key -> {g, shape, tag}
       legs: {},
