@@ -1352,11 +1352,33 @@
     // the view where it is and how far it's zoomed (a double-click or
     // Follow move it; following carries on at its zoom)
     if (cam) return;
-    camTarget = fitTarget.slice();
+    camTarget = firstView(fitTarget);
     if (!cam) {
       cam = camTarget.slice();
       els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
     }
+  }
+
+  // The first view, on load, is closer in than that: at most FIRST_SHARE of
+  // the network's width and height (and FIRST_W map px across), so there's
+  // always more map than fits, centred on the song playing (or where the view
+  // was). Zooming out, a double-click or Follow show the rest.
+  const FIRST_SHARE = 0.5;
+  const FIRST_W = 1800;
+  const FIRST_MIN_W = 700;   // ... but never closer than this
+  function firstView(view) {
+    if (!layout.stations.length) return view.slice();
+    const xs = layout.stations.map((st) => st.center[0]), ys = layout.stations.map((st) => st.center[1]);
+    const netW = Math.max(...xs) - Math.min(...xs), netH = Math.max(...ys) - Math.min(...ys);
+    let k = Math.min(1, FIRST_W / view[2], (FIRST_SHARE * netW) / view[2], (FIRST_SHARE * netH) / view[3]);
+    k = Math.max(k, Math.min(1, FIRST_MIN_W / view[2]));
+    if (k >= 1) return view.slice();
+    const fy = clearArea().fy;
+    let cx = view[0] + view[2] / 2, cy = view[1] + view[3] * fy;
+    const so = snap && snap.now && layout.songs && layout.songs[snap.now.track];
+    const ln = so && so.line != null ? layout.lines[so.line] : null;
+    if (ln && ln.start && ln.end) { cx = (ln.start[0] + ln.end[0]) / 2; cy = (ln.start[1] + ln.end[1]) / 2; }
+    return clampView(centreOn(cx, cy, view[2] * k, view[3] * k));
   }
 
   // ---------- zoom and pan ----------
