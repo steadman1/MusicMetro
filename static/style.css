@@ -64,10 +64,9 @@ body.side-open .side { transform: none; }
 .side-note { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
 .side-label.side-next { margin-top: 14px; }
 .side-label[hidden], .side-note[hidden] { display: none; }
-/* a service's heading with its logo before it (Apple's in place of the word: " Music") */
+/* a service's heading with its logo before it */
 .side-service { display: flex; align-items: center; gap: 7px; }
 .side-logo { width: 14px; height: 14px; flex: none; fill: #000; }
-.side-logo-apple { width: 13px; height: 13px; margin: -2px -3px 0 0; }   /* the apple sits a touch high, close to its word */
 .side-reset { margin-top: 6px; }
 .side-reset:disabled { opacity: 0.4; cursor: default; }
 .side-reset:disabled:hover { background: #fff; color: #000; }
