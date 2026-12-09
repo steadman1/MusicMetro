@@ -37,10 +37,26 @@
           <label for="magnetism">Magnetism</label>
           <output id="magnetism-value" for="magnetism">1.00</output>
         </div>
-        <input type="range" id="magnetism" min="0" max="1" step="0.05" value="1" aria-describedby="magnetism-note">
+        <input type="range" id="magnetism" data-setting="magnetism" min="0" max="3" step="0.05" value="1" aria-describedby="settings-note">
         <div class="side-range-ends" aria-hidden="true"><span>Own track</span><span>Shared track</span></div>
       </div>
-      <p class="side-note" id="magnetism-note">How strongly lines run together on shared track. Letting go draws a new map.</p>
+      <div class="side-range">
+        <div class="side-range-top">
+          <label for="diagonals">Prefer diagonals over corners</label>
+          <output id="diagonals-value" for="diagonals">0.00</output>
+        </div>
+        <input type="range" id="diagonals" data-setting="diagonals" min="0" max="1" step="0.05" value="0" aria-describedby="settings-note">
+        <div class="side-range-ends" aria-hidden="true"><span>Square corners</span><span>45° cuts</span></div>
+      </div>
+      <div class="side-range">
+        <div class="side-range-top">
+          <label for="density">Density</label>
+          <output id="density-value" for="density">1.0×</output>
+        </div>
+        <input type="range" id="density" data-setting="density" min="0.5" max="2" step="0.1" value="1" aria-describedby="settings-note">
+        <div class="side-range-ends" aria-hidden="true"><span>Sparse</span><span>Dense</span></div>
+      </div>
+      <p class="side-note" id="settings-note">Magnetism: how strongly lines run together on shared track. Letting go of a slider draws a new map.</p>
     </div>
     <details class="side-host">
       <summary class="side-host-toggle"><span class="side-label">Host your own</span><svg class="side-host-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="#000" stroke-width="2"/></svg></summary>

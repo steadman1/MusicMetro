@@ -46,7 +46,7 @@ EPS, _cross = _rmod.EPS, _rmod._cross
 
 GRID_W, GRID_H = 84, 52
 CELL_SIZE = 192         # MetroKit draws one grid cell as CELL_SIZE / 2 px
-MAGNETISM = 1.0         # how strongly MetroKit's lines share track, at first (0..1; see set_magnetism)
+MAGNETISM = 1.0         # how strongly MetroKit's lines share track, at first (see SETTING_RANGES)
 MAX_ARTIST_SLOTS = 9    # colours (one per artist): the page's nine
 NETWORK_LINES = 12      # lines MetroKit designs; colours repeat past nine
 CLUSTER_STATIONS = (8, 11)  # stations per line's group, at random in this range
@@ -79,20 +79,68 @@ _rmod.TURN_SLACK = _rmod.STATION_R - _rmod.STROKE / 2.0
 
 DIRS8 = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
 
-_magnetism = MAGNETISM
+# ---------- settings (the side bar's sliders) ----------
+# name: (lowest, highest, at first). Read whenever a network is made.
+SETTING_RANGES = {
+    "magnetism": (0.0, 3.0, MAGNETISM),   # how strongly lines share track
+    "diagonals": (0.0, 1.0, 0.0),         # how much lines prefer a 45 degree cut to a square corner
+    "density": (0.5, 2.0, 1.0),           # how many stations, and how close (x the defaults)
+}
+_settings = {k: v[2] for k, v in SETTING_RANGES.items()}
+_PF = metrokit.MagnetismPathfinder
+_PF_BASE = {"DIAGONAL_PENALTY": _PF.DIAGONAL_PENALTY, "BEND_45_PENALTY": _PF.BEND_45_PENALTY,
+            "BEND_90_PENALTY": _PF.BEND_90_PENALTY}
+_DENSITY_BASE = (CLUSTER_STATIONS, CLUSTER_SPREAD, CLUSTER_GAP, MIN_GAP)
 
 
-def magnetism() -> float:
-    """How strongly MetroKit's lines share track (0..1): at 1 a line will
-    ride beside another a long way rather than lay its own; at 0 each takes
-    its own shortest way. Read when a network is made."""
-    return _magnetism
+def settings() -> dict:
+    return dict(_settings)
 
 
-def set_magnetism(value: float) -> float:
-    global _magnetism
-    _magnetism = round(min(1.0, max(0.0, float(value))), 2)
-    return _magnetism
+def update_settings(values: dict) -> dict:
+    """Set any of the settings (clamped to their ranges); returns them all."""
+    for name, value in values.items():
+        if name in SETTING_RANGES:
+            lo, hi, _ = SETTING_RANGES[name]
+            _settings[name] = round(min(hi, max(lo, float(value))), 2)
+    _apply_settings()
+    return settings()
+
+
+def _apply_settings() -> None:
+    global CLUSTER_STATIONS, CLUSTER_SPREAD, CLUSTER_GAP, MIN_GAP
+    # diagonals: MetroKit's router charges every diagonal step extra (except
+    # straight between two diagonally lined-up stations) and a 90 degree bend
+    # more than a 45; preferring diagonals drops that charge and makes square
+    # corners dearer, so a line cuts a corner with a 45 degree run instead
+    p = _settings["diagonals"]
+    _PF.DIAGONAL_PENALTY = _PF_BASE["DIAGONAL_PENALTY"] * (1 - p)
+    _PF.BEND_90_PENALTY = _PF_BASE["BEND_90_PENALTY"] + 3.0 * p
+    _PF.BEND_45_PENALTY = _PF_BASE["BEND_45_PENALTY"] * (1 - 0.5 * p)
+    # density: more stations to a line's group, the groups tighter and nearer
+    # one another, and (when dense) stations a cell closer
+    d = _settings["density"]
+    (lo, hi), spread, group_gap, gap = _DENSITY_BASE
+    CLUSTER_STATIONS = (max(2, round(lo * d)), max(3, round(hi * d)))
+    CLUSTER_SPREAD = max(4, round(spread / d))
+    CLUSTER_GAP = max(6, round(group_gap / d))
+    MIN_GAP = gap if d < 1.5 else gap - 1
+
+
+def magnetism_factor() -> float:
+    """The magnetism to hand MetroKit. Its router charges a step along another
+    line's track 1 - 0.94 x magnetism of a fresh one (0.06 at magnetism 1).
+    Past 1, each whole step of the setting makes shared track ten times
+    cheaper again (never free, which would break the search)."""
+    m = _settings["magnetism"]
+    if m <= 1:
+        return m
+    ratio = 0.06 * 10 ** -(m - 1)
+    return (1 - ratio) / 0.94
+
+
+def density() -> float:
+    return _settings["density"]
 
 
 def _sign(v: float) -> int:
@@ -525,7 +573,7 @@ class Planner:
         lines_wanted = min(NETWORK_LINES, len(stations) // 2)
         m = MetroMap.generate([p for p, _ in stations], line_count=lines_wanted,
                               grid_size=(GRID_W, GRID_H), cell_size=CELL_SIZE,
-                              magnetism=magnetism(), seed=self.rng.randrange(2 ** 31))
+                              magnetism=magnetism_factor(), seed=self.rng.randrange(2 ** 31))
         self._interchange(m)
         lines = m.route()
 

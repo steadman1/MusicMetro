@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
 from musicmetro.apple import AppleMusic
-from musicmetro.layout import magnetism, set_magnetism
+from musicmetro.layout import SETTING_RANGES, settings, update_settings
 from musicmetro.listening import Listening
 from musicmetro.scenery import scenery
 from musicmetro.spotify import PlaybackError, SpotifyClient, SpotifyError, make_pkce_pair
@@ -61,8 +61,8 @@ def load_settings() -> None:
     try:
         with open(SETTINGS_PATH, encoding="utf-8") as f:
             saved = json.load(f)
-        if isinstance(saved.get("magnetism"), (int, float)):
-            set_magnetism(saved["magnetism"])
+        update_settings({k: v for k, v in saved.items()
+                         if k in SETTING_RANGES and isinstance(v, (int, float)) and not isinstance(v, bool)})
     except (OSError, ValueError, AttributeError):
         pass
 
@@ -70,7 +70,7 @@ def load_settings() -> None:
 def save_settings() -> None:
     tmp = SETTINGS_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"magnetism": magnetism()}, f)
+        json.dump(settings(), f)
     os.replace(tmp, SETTINGS_PATH)
 
 
@@ -139,23 +139,32 @@ def api_services():
 
 @app.post("/api/settings")
 def api_settings():
-    """Change the map's settings (from the side bar): {"magnetism": 0..1}.
-    Every map is made afresh with them."""
+    """Change the map's settings (from the side bar): any of magnetism,
+    diagonals and density (see layout.SETTING_RANGES). Every map is made
+    afresh with them."""
     global _settings_changed
     body = request.get_json(silent=True) or {}
-    value = body.get("magnetism")
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return jsonify(ok=False, error="magnetism must be a number from 0 to 1"), 400
+    values = {}
+    for name, (lo, hi, _) in SETTING_RANGES.items():
+        if name not in body:
+            continue
+        v = body[name]
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            return jsonify(ok=False, error=f"{name} must be a number from {lo:g} to {hi:g}"), 400
+        values[name] = v
+    if not values:
+        return jsonify(ok=False, error="Nothing to change."), 400
     if time.time() - _settings_changed < 1.0:
-        return jsonify(ok=False, error="One change a second, please.", magnetism=magnetism()), 429
+        return jsonify(ok=False, error="One change a second, please.", settings=settings()), 429
     _settings_changed = time.time()
-    if round(min(1.0, max(0.0, float(value))), 2) != magnetism():
-        listening.set_magnetism(value)
+    before = settings()
+    listening.set_settings(values)
+    if settings() != before:
         try:
             save_settings()
         except OSError:
             pass   # still changed until the next restart
-    return jsonify(ok=True, magnetism=magnetism())
+    return jsonify(ok=True, settings=settings())
 
 
 @app.get("/api/scenery")
@@ -318,7 +327,7 @@ def api_state():
 
 def _finish(snap: dict, have: str | None) -> dict:
     snap["apple"] = apple.configured
-    snap["magnetism"] = magnetism()
+    snap["settings"] = settings()
     # the map only changes when stations do; skip it if the page already has it
     if have and have == snap["layout"]["version"]:
         snap["layout"] = {"version": snap["layout"]["version"], "unchanged": True}

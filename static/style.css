@@ -64,6 +64,7 @@ body.side-open .side { transform: none; }
 .side-label[hidden], .side-note[hidden] { display: none; }
 /* a setting with a slider: its name and value over a track in the map's style */
 .side-range { align-self: stretch; display: flex; flex-direction: column; gap: 8px; }
+.side-range + .side-range { margin-top: 8px; }
 .side-range-top { display: flex; justify-content: space-between; align-items: baseline; font: 700 15px/1 var(--font); }
 .side-range-top output { font-variant-numeric: tabular-nums; }
 .side-range-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }

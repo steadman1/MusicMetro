@@ -702,7 +702,7 @@
   // ---------- header ----------
 
   function updateHeader() {
-    syncMagnetism();
+    syncSettings();
     if (snap.mode !== "demo") {
       // live: no chip, unless something's wrong
       els.pill.className = "pill warn";
@@ -2508,42 +2508,53 @@
     if (baseLayout) showMoves(false);   // every station eases back
   });
 
-  // ---------- magnetism (side bar) ----------
-  // How strongly MetroKit's lines run together on shared track. It's the
-  // server's: letting go of the slider has it make every map afresh, and
-  // every page then picks up the new one with its next state.
+  // ---------- map settings (side bar) ----------
+  // Magnetism (how strongly MetroKit's lines run together on shared track),
+  // how much lines prefer 45 degree cuts to square corners, and density.
+  // They're the server's: letting go of a slider has it make every map
+  // afresh, and every page picks up the new one with its next state.
   // (a var, not a const: updateHeader may run before this part of the file has)
-  var magnet = { input: $("magnetism"), out: $("magnetism-value"), held: false, sending: false };
-  const showMagnet = (v) => { magnet.out.value = magnet.out.textContent = Number(v).toFixed(2); };
-  function syncMagnetism() {
-    if (!magnet || !snap || typeof snap.magnetism !== "number" || magnet.held || magnet.sending) return;
-    magnet.input.value = snap.magnetism;
-    showMagnet(snap.magnetism);
-  }
-  magnet.input.addEventListener("input", () => { magnet.held = true; showMagnet(magnet.input.value); });
-  magnet.input.addEventListener("change", async () => {
-    magnet.held = false;
-    const value = Number(magnet.input.value);
-    if (snap && snap.magnetism === value) return;
-    magnet.sending = true;
-    magnet.input.disabled = true;
-    try {
-      const res = await fetch("/api/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ magnetism: value }),
-      });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok || !out.ok) throw new Error(out.error || "Couldn't change the map.");
-      if (snap) snap.magnetism = out.magnetism;
-      pollNow();   // the new map
-    } catch (err) {
-      toast(err.message || "Couldn't change the map.");
+  var mapSettings = [...document.querySelectorAll("input[data-setting]")].map((input) => ({
+    input, name: input.dataset.setting, out: $(`${input.id}-value`), held: false,
+  }));
+  let settingsSending = false;
+  const settingText = (name, v) => (name === "density" ? `${Number(v).toFixed(1)}×` : Number(v).toFixed(2));
+  function showSetting(s, v) { s.out.value = s.out.textContent = settingText(s.name, v); }
+  function syncSettings() {
+    if (!mapSettings || !snap || !snap.settings || settingsSending) return;
+    for (const s of mapSettings) {
+      const v = snap.settings[s.name];
+      if (typeof v !== "number" || s.held) continue;
+      s.input.value = v;
+      showSetting(s, v);
     }
-    magnet.sending = false;
-    magnet.input.disabled = false;
-    syncMagnetism();
-  });
+  }
+  for (const s of mapSettings) {
+    s.input.addEventListener("input", () => { s.held = true; showSetting(s, s.input.value); });
+    s.input.addEventListener("change", async () => {
+      s.held = false;
+      const value = Number(s.input.value);
+      if (snap && snap.settings && snap.settings[s.name] === value) return;
+      settingsSending = true;
+      for (const o of mapSettings) o.input.disabled = true;
+      try {
+        const res = await fetch("/api/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ [s.name]: value }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || !out.ok) throw new Error(out.error || "Couldn't change the map.");
+        if (snap) snap.settings = out.settings;
+        pollNow();   // the new map
+      } catch (err) {
+        toast(err.message || "Couldn't change the map.");
+      }
+      settingsSending = false;
+      for (const o of mapSettings) o.input.disabled = false;
+      syncSettings();
+    });
+  }
 
   // the dropped-on song didn't start: the car goes back to where it belongs
   function releasePark() {

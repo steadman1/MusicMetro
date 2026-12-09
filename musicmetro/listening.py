@@ -8,7 +8,7 @@ from collections import OrderedDict
 from datetime import datetime
 
 from .demo import DemoSession
-from .layout import Planner, set_magnetism
+from .layout import Planner, settings, update_settings
 from .spotify import PlaybackError, SpotifyClient, SpotifyError, normalize_item
 
 HISTORY_STATIONS = 22   # recently played songs kept on the map before they fade out
@@ -212,15 +212,18 @@ class Listening:
         self._upcoming: list = []   # the queue's URIs, to follow a song played on its own
         self._apple: OrderedDict = OrderedDict()   # page id -> AppleRoom
 
-    def set_magnetism(self, value: float) -> float:
-        """Change how strongly the lines share track: every map is made afresh with it."""
+    def set_settings(self, values: dict) -> dict:
+        """Change the map's settings (layout.SETTING_RANGES): every map is made afresh with them."""
         with self._lock:
-            value = set_magnetism(value)
+            before = settings()
+            out = update_settings(values)
+            if out == before:
+                return out
             self.planners = {mode: Planner() for mode in self.planners}
             for room in self._apple.values():
                 room.planner = Planner()
             self._regen.clear()
-        return value
+        return out
 
     def resume(self, demo: bool) -> None:
         """Carry on playing where Spotify was paused. Raises PlaybackError."""
