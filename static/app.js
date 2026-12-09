@@ -726,6 +726,8 @@
       : "Play something on Spotify — stations appear as you listen.";
     // above the Now Playing card: Connect music (a page to pick Spotify or Apple Music)
     els.connect.hidden = snap.authed || appleOn;
+    // Spotify connected with nothing playing: Play music on Spotify (its home page)
+    $("open-spotify-btn").hidden = !(snap.mode === "spotify" && snap.authed && !snap.now && !snap.error);
     // the side bar: each service's own button
     els.spotifySideBtn.hidden = snap.authed || !snap.configured;
     els.logout.hidden = !snap.authed;

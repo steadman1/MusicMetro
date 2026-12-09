@@ -160,6 +160,8 @@ body.side-open .side { transform: none; }
 .connect-btn { pointer-events: auto; text-decoration: none; background: var(--accent); color: #000; }
 .connect-btn:hover { background: #000; color: var(--accent); }
 .connect-btn[hidden] { display: none; }
+/* its arrow: the Next up arrow, turned up and on (as on the Connect music page) */
+.open-spotify-btn svg { width: 10px; height: 10px; fill: currentColor; rotate: -90deg; }
 /* Spotify paused: Play, to the right of Follow */
 .play-btn { pointer-events: auto; }
 .play-btn::before { content: ""; width: 8px; height: 9px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
