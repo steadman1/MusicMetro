@@ -2727,6 +2727,21 @@
   }
   $("reset-settings").addEventListener("click", () => sendSettings({ reset: true }));
 
+  // Redraw metro: the same settings on a new random network, for every page
+  $("redraw-metro").addEventListener("click", async () => {
+    const btn = $("redraw-metro");
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/redraw", { method: "POST" });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) throw new Error(out.error || "Couldn't redraw the metro.");
+      pollNow();   // the new map
+    } catch (err) {
+      toast(err.message || "Couldn't redraw the metro.");
+    }
+    btn.disabled = false;
+  });
+
   async function sendSettings(body) {
     settingsSending = true;
     for (const o of mapSettings) o.input.disabled = true;

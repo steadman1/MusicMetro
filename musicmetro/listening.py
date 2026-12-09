@@ -225,11 +225,20 @@ class Listening:
                     planner._layout = None
                     planner.kept_look = None   # (a song drawn as on an older map would keep the old look)
                 return out
-            self.planners = {mode: Planner() for mode in self.planners}
-            for room in self._apple.values():
-                room.planner = Planner()
-            self._regen.clear()
+            self._new_maps()
         return out
+
+    def redraw(self) -> None:
+        """Every map made afresh, on a new random network (the same settings)."""
+        with self._lock:
+            self._new_maps()
+
+    def _new_maps(self) -> None:
+        # (with the lock held) each Planner draws its own random seed
+        self.planners = {mode: Planner() for mode in self.planners}
+        for room in self._apple.values():
+            room.planner = Planner()
+        self._regen.clear()
 
     def resume(self, demo: bool) -> None:
         """Carry on playing where Spotify was paused. Raises PlaybackError."""

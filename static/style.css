@@ -67,7 +67,10 @@ body.side-open .side { transform: none; }
 /* a service's heading with its logo before it */
 .side-service { display: flex; align-items: center; gap: 7px; }
 .side-logo { width: 14px; height: 14px; flex: none; fill: #000; }
-.side-reset { margin-top: 6px; }
+/* Redraw metro and Reset to defaults, side by side under the settings */
+.side-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.side-redraw:disabled { opacity: 0.4; cursor: progress; }
+.side-redraw:disabled:hover { background: #fff; color: #000; }
 .side-reset:disabled { opacity: 0.4; cursor: default; }
 .side-reset:disabled:hover { background: #fff; color: #000; }
 /* a setting with a slider: its name and value over a track in the map's style */

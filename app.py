@@ -135,6 +135,14 @@ def api_services():
     )
 
 
+@app.post("/api/redraw")
+def api_redraw():
+    """Redraw the metro (from the side bar): every map made afresh on a new
+    random network, with the same settings."""
+    listening.redraw()
+    return jsonify(ok=True)
+
+
 @app.post("/api/settings")
 def api_settings():
     """Change the map's settings (from the side bar): any of those in

@@ -82,7 +82,10 @@
         <span class="side-switch-text">Route dots in stations</span>
         <span class="side-switch-track" aria-hidden="true"></span>
       </label>
-      <button class="btn ghost side-reset" id="reset-settings" type="button" disabled>Reset to defaults</button>
+      <div class="side-actions">
+        <button class="btn ghost side-redraw" id="redraw-metro" type="button">Redraw metro</button>
+        <button class="btn ghost side-reset" id="reset-settings" type="button" disabled>Reset to defaults</button>
+      </div>
       <p class="side-note side-settings-note" id="settings-note">Magnetism: how strongly lines run together on shared track (below 0, how hard they keep apart). Songs: how many are on the map, the queue and the song playing always among them. Spacing: the gap between lines side by side, and round the stations they skip. Letting go of a slider draws a new map; spacing and the switches redraw this one.</p>
     </div>
     <details class="side-host">
