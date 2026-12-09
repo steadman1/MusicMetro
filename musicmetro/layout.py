@@ -80,11 +80,13 @@ _rmod.TURN_SLACK = _rmod.STATION_R - _rmod.STROKE / 2.0
 DIRS8 = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
 
 # ---------- settings (the side bar's sliders) ----------
+SONGS_ALL = 400   # the song count slider's top: as many songs as there's track for
 # name: (lowest, highest, at first). Read whenever a network is made.
 SETTING_RANGES = {
-    "magnetism": (0.0, 3.0, MAGNETISM),   # how strongly lines share track
+    "magnetism": (-2.0, 6.0, MAGNETISM),  # how strongly lines share track (below 0, how hard they avoid it)
     "diagonals": (0.0, 1.0, 0.0),         # how much lines prefer a 45 degree cut to a square corner
-    "density": (0.5, 2.0, 1.0),           # how many stations, and how close (x the defaults)
+    "density": (0.25, 4.0, 1.0),          # how many stations, and how close (x the defaults)
+    "songs": (20, SONGS_ALL, SONGS_ALL),  # songs on the map at most (SONGS_ALL: no limit)
 }
 _settings = {k: v[2] for k, v in SETTING_RANGES.items()}
 _PF = metrokit.MagnetismPathfinder
@@ -122,20 +124,25 @@ def _apply_settings() -> None:
     d = _settings["density"]
     (lo, hi), spread, group_gap, gap = _DENSITY_BASE
     CLUSTER_STATIONS = (max(2, round(lo * d)), max(3, round(hi * d)))
-    CLUSTER_SPREAD = max(4, round(spread / d))
-    CLUSTER_GAP = max(6, round(group_gap / d))
-    MIN_GAP = gap if d < 1.5 else gap - 1
+    # sparser, the groups spread wider (up to most of the grid); denser, they
+    # tighten more slowly than their stations grow, so there's room for them
+    CLUSTER_SPREAD = min(24, round(spread / d)) if d < 1 else max(4, round(spread / math.sqrt(d)))
+    CLUSTER_GAP = max(5, round(group_gap / d))
+    MIN_GAP = gap if d < 1.5 else gap - 1 if d < 2.5 else gap - 2
 
 
 def magnetism_factor() -> float:
     """The magnetism to hand MetroKit. Its router charges a step along another
     line's track 1 - 0.94 x magnetism of a fresh one (0.06 at magnetism 1).
     Past 1, each whole step of the setting makes shared track ten times
-    cheaper again (never free, which would break the search)."""
+    cheaper again (never free, which would break the search); below 0, ten
+    times dearer than fresh track."""
     m = _settings["magnetism"]
-    if m <= 1:
+    if 0 <= m <= 1:
         return m
-    ratio = 0.06 * 10 ** -(m - 1)
+    # past 1, shared track ten times cheaper each step; below 0, ten times
+    # dearer than fresh track each step, so lines keep apart
+    ratio = 0.06 * 10 ** -(m - 1) if m > 1 else 10 ** -m
     return (1 - ratio) / 0.94
 
 
@@ -1118,10 +1125,19 @@ class Planner:
         # of yours runs on it, so lines never appear or vanish on their own.
         first = not getattr(self, "_filled", False)
         self._filled = True
-        for key in sorted(self.edges):
+        order = sorted(self.edges)
+        room = None   # how many more older songs the first map takes (the song count setting)
+        if first and _settings["songs"] < SONGS_ALL:
+            room = max(0, int(_settings["songs"]) - len(self.route) - len(self.past))
+            order = self._nearest_first(order)
+        for key in order:
             e = self.edges[key]
             if e.song is not None or key in self.past or not (e.shown or first):
                 continue
+            if room is not None:
+                if room <= 0:
+                    break
+                room -= 1
             avail = [tid for tid in pool if tid not in used]
             if not avail:
                 break
@@ -1132,6 +1148,32 @@ class Planner:
             used.add(tid)
         for key, e in self.edges.items():
             e.shown = e.song is not None or key in self.past
+
+    def _nearest_first(self, keys: list) -> list:
+        """Edges in order of how many stations they are from your trail, so a
+        smaller map stays in one piece around it (ties in random order)."""
+        dist = {}
+        todo = deque()
+        for tid, (a, b) in self.route.items():
+            for n in (a, b):
+                if n not in dist:
+                    dist[n] = 0
+                    todo.append(n)
+        if not todo and self.nodes:
+            start = min(self.nodes, key=lambda n: (n[0] - self.middle[0]) ** 2 + (n[1] - self.middle[1]) ** 2)
+            dist[start] = 0
+            todo.append(start)
+        while todo:
+            n = todo.popleft()
+            for k in self.nodes.get(n, ()):
+                e = self.edges[k]
+                m = e.b if e.a == n else e.a
+                if m not in dist:
+                    dist[m] = dist[n] + 1
+                    todo.append(m)
+        far = len(self.nodes) + 1
+        jitter = {k: self.rng.random() for k in keys}
+        return sorted(keys, key=lambda k: (min(dist.get(self.edges[k].a, far), dist.get(self.edges[k].b, far)), jitter[k]))
 
     def _build_layout(self, order: list, slot_of: dict) -> dict:
         started = time.perf_counter()

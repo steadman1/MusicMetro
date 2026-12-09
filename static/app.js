@@ -2557,7 +2557,11 @@
     input, name: input.dataset.setting, out: $(`${input.id}-value`), held: false,
   }));
   let settingsSending = false;
-  const settingText = (name, v) => (name === "density" ? `${Number(v).toFixed(1)}×` : Number(v).toFixed(2));
+  const settingText = (name, v) => {
+    if (name === "density") return `${Number(v).toFixed(2)}×`;
+    if (name === "songs") return Number(v) >= Number($("songs").max) ? "All" : String(Math.round(v));
+    return Number(v).toFixed(2);
+  };
   function showSetting(s, v) { s.out.value = s.out.textContent = settingText(s.name, v); }
   function syncSettings() {
     if (!mapSettings || !snap || !snap.settings || settingsSending) return;

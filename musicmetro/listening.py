@@ -8,7 +8,7 @@ from collections import OrderedDict
 from datetime import datetime
 
 from .demo import DemoSession
-from .layout import Planner, settings, update_settings
+from .layout import SONGS_ALL, Planner, settings, update_settings
 from .spotify import PlaybackError, SpotifyClient, SpotifyError, normalize_item
 
 HISTORY_STATIONS = 22   # recently played songs kept on the map before they fade out
@@ -485,9 +485,14 @@ class Listening:
                 break
             if fresh(t):
                 queue.append(t)
+        # the song count setting: your recent plays give way first (the queue,
+        # up to 20, and the song playing always show)
+        songs = settings()["songs"]
+        keep_history = HISTORY_STATIONS if songs >= SONGS_ALL else \
+            min(HISTORY_STATIONS, max(0, int(songs) - len(queue) - (1 if current else 0)))
         history = []
         for t in raw["history"]:
-            if len(history) >= HISTORY_STATIONS:
+            if len(history) >= keep_history:
                 break
             if fresh(t):
                 history.append(t)
