@@ -169,7 +169,7 @@ MetroKit is installed from GitHub, pinned to a commit in `requirements.txt` (`st
 
 - `MetroMap.generate` to design and route the network from the scattered stations (magnetism 1 to start, so lines share track where they run together; the side bar's sliders change it, and how much diagonals cost).
 - MetroKit's `Line`, `Segment` and `Edge` to hand each edge's routed track back for drawing, including the short straight pieces the trail lays.
-- `Renderer`, subclassed as `MusicRenderer`, which runs the same steps as `Renderer.build_drawing` (lanes, turns, capsule stations) but returns path data, both ways round, instead of an SVG. It also gives lanes only to lines that actually share track and caps the lane-order search on big bundles. The drawing sizes (28px lines, 57px stations) are set on `metrokit.Renderer`'s constants.
+- `Renderer`, subclassed as `MusicRenderer`, which draws the map with MetroKit's own `Renderer.build_drawing` (lanes, turns, capsule stations) and notes down what it draws (every line's path, both ways round, and every station's outline) as data for the page instead of an SVG. Every song's stretch of track is a MetroKit line of its own, so two of MetroKit's rules are changed: lanes go only to lines that actually share track (not to a song's line and the next one's, which meet at a station and should join head to tail through a round one), and where more than five lines share a stretch, the search for their lane order (which tries every order) leaves them in their first. The drawing sizes (28px lines, 57px stations) are set on `metrokit.Renderer`'s constants.
 
 ## Ideas for later
 

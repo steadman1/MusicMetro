@@ -19,9 +19,9 @@ Model
   changes where songs arrive or leave. Track laid for songs that have left is
   taken up again.
 
-``MusicRenderer`` runs the same steps as MetroKit's ``Renderer.build_drawing``
-but returns the geometry as data instead of an SVG, so the browser can animate
-it and treat every edge on its own.
+``MusicRenderer`` draws it with MetroKit's own ``Renderer.build_drawing`` and
+hands the page what that draws as data instead of an SVG, so the browser can
+animate it and treat every edge on its own.
 """
 from __future__ import annotations
 
@@ -1306,7 +1306,11 @@ class Planner:
 
 
 class MusicRenderer(Renderer):
-    """Renderer.build_drawing, returning path data and station outlines instead of an SVG file."""
+    """MetroKit's Renderer, drawing the map as data for the page (path data and
+    station outlines) rather than an SVG file: layout() runs MetroKit's own
+    build_drawing and notes down what it draws. Two changes to its rules,
+    both because every song's stretch of track is a MetroKit line of its own:
+    see _conflicts and _order_lanes."""
 
     def __init__(self, GRID_SIZE, CELL_SIZE) -> None:  # noqa: N803 (MetroKit's names)
         # skip Renderer.__init__: it creates an svgs/ folder for output files
@@ -1323,8 +1327,12 @@ class MusicRenderer(Renderer):
         return super()._conflicts(runs, {})
 
     def _order_lanes(self, runs, comps, conflicts) -> None:
-        """Renderer._order_lanes, but bundles of more than MAX_ORDERED_BUNDLE
-        lines skip the (factorial) permutation search."""
+        """MetroKit's Renderer._order_lanes. Its search tries every order of
+        the lines sharing a stretch of track (factorial), so where more than
+        MAX_ORDERED_BUNDLE do, the same search runs but leaves those bundles
+        in their first order."""
+        if all(len({r.line for r in comp}) <= MAX_ORDERED_BUNDLE for comp in comps):
+            return super()._order_lanes(runs, comps, conflicts)
         orders = []
         for comp in comps:
             order = tuple(sorted({r.line for r in comp}))
@@ -1365,127 +1373,63 @@ class MusicRenderer(Renderer):
             if not changed:
                 break
 
-    def _station_outline(self, shape: dict) -> dict:
+    # MetroKit's own drawing (Renderer.build_drawing) does all the layout:
+    # these hooks only note down what it draws, as data for the page.
+
+    def _station_groups(self, lines):
+        self._groups = super()._station_groups(lines)
+        return self._groups
+
+    def _station_shape(self, key, members, at):
+        shape = super()._station_shape(key, members, at)
+        self._shape_key[id(shape)] = key
+        return shape
+
+    def _line_path(self, verts_px, dirs, turns):
+        d = super()._line_path(verts_px, dirs, turns)
+        # the same route drawn the other way, so a label can always read left to right
+        d_rev = super()._line_path(verts_px[::-1], [(-a, -b) for a, b in dirs[::-1]], turns[::-1])
+        self._drawn = {"d": d, "d_rev": d_rev,
+                       "start": [round(verts_px[0][0], 2), round(verts_px[0][1], 2)],
+                       "end": [round(verts_px[-1][0], 2), round(verts_px[-1][1], 2)]}
+        return d
+
+    def _line_color(self, line, index):
+        # called for line `index` right after its path is worked out
+        if self._drawn is not None:
+            self._paths[index] = self._drawn
+            self._drawn = None
+        return super()._line_color(line, index)
+
+    def _draw_station(self, dwg, shape):
+        super()._draw_station(dwg, shape)
+        el = dwg.elements[-1].get_xml()   # the outline MetroKit just drew, as it writes it
+        attrs = {}
+        for k in ("cx", "cy", "r", "x", "y", "width", "height", "rx", "ry", "d"):
+            if k in el.attrib:
+                v = el.attrib[k]
+                attrs[k] = v if k == "d" else round(float(v), 3)
         r = shape["r"]
         e1, e2 = shape["e1"], shape["e2"]
-        a0, a1, b0, b1 = shape["a0"], shape["a1"], shape["b0"], shape["b1"]
-
-        def pt(a, b):
-            return (a * e1[0] + b * e2[0], a * e1[1] + b * e2[1])
-
-        cx, cy = pt((a0 + a1) / 2, (b0 + b1) / 2)
-        centre = [round(cx, 2), round(cy, 2)]
-        if a1 - a0 <= EPS and b1 - b0 <= EPS:
-            return {"tag": "circle", "attrs": {"cx": round(cx, 3), "cy": round(cy, 3), "r": r}, "center": centre}
-        if e1 in ((1.0, 0.0), (0.0, 1.0)):
-            x0, x1, y0, y1 = (a0, a1, b0, b1) if e1 == (1.0, 0.0) else (b0, b1, a0, a1)
-            return {"tag": "rect", "attrs": {
-                "x": round(x0 - r, 3), "y": round(y0 - r, 3),
-                "width": round(x1 - x0 + 2 * r, 3), "height": round(y1 - y0 + 2 * r, 3),
-                "rx": r, "ry": r}, "center": centre}
-        sweep = 1 if _cross(e1, e2) > 0 else 0
-        corners = [
-            (pt(a1, b0 - r), pt(a1 + r, b0)),
-            (pt(a1 + r, b1), pt(a1, b1 + r)),
-            (pt(a0, b1 + r), pt(a0 - r, b1)),
-            (pt(a0 - r, b0), pt(a0, b0 - r)),
-        ]
-        start = pt(a0, b0 - r)
-        parts = [f"M {start[0]:.3f},{start[1]:.3f}"]
-        for side_end, arc_end in corners:
-            parts.append(f"L {side_end[0]:.3f},{side_end[1]:.3f}")
-            parts.append(f"A {r:.3f},{r:.3f} 0 0 {sweep} {arc_end[0]:.3f},{arc_end[1]:.3f}")
-        parts.append("Z")
-        return {"tag": "path", "attrs": {"d": " ".join(parts)}, "center": centre}
+        a, b = (shape["a0"] + shape["a1"]) / 2, (shape["b0"] + shape["b1"]) / 2
+        centre = [round(a * e1[0] + b * e2[0], 2), round(a * e1[1] + b * e2[1], 2)]
+        self._stations.append({"key": self._shape_key[id(shape)], "tag": el.tag,
+                               "attrs": attrs, "center": centre, "r": r})
 
     def layout(self, lines: list) -> dict:
-        """Same steps as Renderer.draw_metro. Returns {"lines": [{"d", "d_rev",
-        "start", "end"}], "stations": [...]}; d_rev is the same route drawn the
-        other way, so a label can always read left to right."""
-        width = self.GRID_SIZE[0] * self.cell_px + 2 * self.PADDING
-        height = self.GRID_SIZE[1] * self.cell_px + 2 * self.PADDING
-        station_groups = self._station_groups(lines)
-
-        line_verts, line_runs, line_leg_run, all_runs = [], [], [], []
-        for i, line in enumerate(lines):
-            own = {(v.location.x, v.location.y) for v in line.stations}
-            verts = self._line_vertices(line, own)
-            runs, leg_run = self._build_runs(verts, i) if len(verts) >= 2 else ([], [])
-            line_verts.append(verts)
-            line_runs.append(runs)
-            line_leg_run.append(leg_run)
-            all_runs.extend(runs)
-
-        conflicts = self._conflicts(all_runs, station_groups)
-        comps = self._components(all_runs, conflicts)
-        self._order_lanes(all_runs, comps, conflicts)
-
-        line_px = []
-        for i, verts in enumerate(line_verts):
-            runs, leg_run = line_runs[i], line_leg_run[i]
-            pxs = []
-            for k, p in enumerate(verts):
-                here = []
-                if k > 0:
-                    here.append(runs[leg_run[k - 1]])
-                if k < len(leg_run):
-                    here.append(runs[leg_run[k]])
-                pxs.append(self._vertex_px(p, here))
-            line_px.append(pxs)
-
-        at_station: dict = {}
-        station_vertex: dict = {}
-        for i, verts in enumerate(line_verts):
-            runs, leg_run = line_runs[i], line_leg_run[i]
-            members = {(v.location.x, v.location.y) for v in lines[i].stations}
-            for k, p in enumerate(verts):
-                if p in members and i not in at_station.setdefault(p, {}):
-                    here = []
-                    if k > 0:
-                        here.append(runs[leg_run[k - 1]])
-                    if k < len(leg_run):
-                        here.append(runs[leg_run[k]])
-                    at_station[p][i] = (line_px[i][k], here)
-                    station_vertex[(p, i)] = k
-        shapes = {key: self._station_shape(key, members, at_station.get(key, {}))
-                  for key, members in station_groups.items()}
-
-        moved: dict = {}
-        for key, shape in shapes.items():
-            for li, pts in shape.get("moves", {}).items():
-                moved[(li, station_vertex[(key, li)])] = pts
-
-        out_lines = []
-        for i, verts in enumerate(line_verts):
-            if len(verts) < 2:
-                out_lines.append({"d": "", "d_rev": "", "start": None, "end": None})
-                continue
-            runs, leg_run = line_runs[i], line_leg_run[i]
-            own = {(v.location.x, v.location.y) for v in lines[i].stations}
-            n = len(verts)
-            pxs, dirs, corner = [], [], []
-            for k in range(n):
-                pts = moved.get((i, k), [line_px[i][k]])
-                if k > 0:
-                    dirs.append(runs[leg_run[k - 1]].dir)
-                for j, q in enumerate(pts):
-                    if j > 0:
-                        dirs.append((0, 0))
-                    pxs.append(q)
-                    if len(pts) > 1 or k in (0, n - 1) or verts[k] in own:
-                        corner.append(0.0)
-                    else:
-                        corner.append(self._turn_radius(runs[leg_run[k - 1]], runs[leg_run[k]]))
-            turns = corner[1:-1]
-            out_lines.append({
-                "d": self._line_path(pxs, dirs, turns),
-                "d_rev": self._line_path(pxs[::-1], [(-a, -b) for a, b in dirs[::-1]], turns[::-1]),
-                "start": [round(pxs[0][0], 2), round(pxs[0][1], 2)],
-                "end": [round(pxs[-1][0], 2), round(pxs[-1][1], 2)],
-            })
-
+        """The map as MetroKit draws it (Renderer.build_drawing), as data:
+        {"lines": [{"d", "d_rev", "start", "end"}], "stations": [...]}, a line
+        for each of `lines`, in order (with an empty "d" where there's nothing
+        to draw)."""
+        self._groups, self._shape_key, self._paths, self._drawn, self._stations = {}, {}, {}, None, []
+        dwg = self.build_drawing(lines)
+        width, height = dwg.attribs["width"], dwg.attribs["height"]
+        out_lines = [self._paths.get(i, {"d": "", "d_rev": "", "start": None, "end": None})
+                     for i in range(len(lines))]
         stations = []
-        for key, members in station_groups.items():
-            outline = self._station_outline(shapes[key])
-            stations.append({"key": (int(key[0]), int(key[1])), "lines": list(members), **outline})
+        for st in self._stations:
+            key = st["key"]
+            stations.append({"key": (int(key[0]), int(key[1])), "lines": list(self._groups.get(key, [])),
+                             "tag": st["tag"], "attrs": st["attrs"], "center": st["center"]})
         return {"lines": out_lines, "stations": stations, "width": width, "height": height}
+
