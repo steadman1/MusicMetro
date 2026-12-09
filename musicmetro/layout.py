@@ -1262,8 +1262,8 @@ class Planner:
         stations = [{k: st[k] for k in ("key", "tag", "attrs", "center")} for st in geometry["stations"]]
         for st, drawn in zip(stations, geometry["stations"]):
             # route dots, in the colour of the line each is for (the page colours by slot)
-            st["dots"] = [{"tag": dot["tag"], "attrs": dot["attrs"], "slot": self.edges[keys[dot["line"]]].slot}
-                          for dot in drawn["dots"]]
+            st["dots"] = [{"tag": dot["tag"], "attrs": dot["attrs"], "line": dot["line"],
+                           "slot": self.edges[keys[dot["line"]]].slot} for dot in drawn["dots"]]
         self._keep_look(out_lines, stations)
 
         # dashed links from the end of the queue to a queued song's own line: a

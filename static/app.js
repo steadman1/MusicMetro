@@ -1355,7 +1355,7 @@
     if (s.dots.dataset.sig !== sig) {
       s.dots.dataset.sig = sig;
       s.dots.replaceChildren();
-      for (const dot of dots) el(dot.tag, Object.assign({ fill: lineColor(dot.slot) }, dot.attrs), s.dots);
+      for (const dot of dots) el(dot.tag, Object.assign({ fill: lineColor(dot.slot), "data-line": dot.line }, dot.attrs), s.dots);
     }
     const o = st.dotShift;
     s.dots.setAttribute("transform", o ? `translate(${o[0]} ${o[1]})` : "");
@@ -1934,10 +1934,26 @@
     return [cx + along(dx, bx), cy + Math.sign(dy) * by];     // from the top or bottom
   }
 
+  // The route dot (or striped dot's stripe) for line ln in the station it's heading for, if dots are on.
+  function routeDot(ln) {
+    const st = layout.stations.find((t) => Math.hypot(t.center[0] - ln.to[0], t.center[1] - ln.to[1]) < 1);
+    const s = st && scene.stations.get(st.key.join(","));
+    return (s && s.dots && s.dots.querySelector(`[data-line="${ln.id}"]`)) || null;
+  }
+
   function updatePulse() {
     if (!view || !snap) return;
     const nowSong = snap.now && byTrack[snap.now.track];
     const ln = nowSong && layout.lines[nowSong.line];
+    // with route dots on, the incoming line's own dot in that station is the
+    // light: it blinks, in place of the separate one
+    for (const d of els.map.querySelectorAll(".dots .blink")) d.classList.remove("blink");
+    const dot = ln && ln.end && routeDot(ln);
+    if (dot) {
+      dot.classList.add("blink");
+      if (view.signal) { const old = view.signal; view.signal = null; fadeOut(old, () => old.remove()); }
+      return;
+    }
     if (!ln || !ln.end) {
       if (view.signal) { const old = view.signal; view.signal = null; fadeOut(old, () => old.remove()); }
       return;

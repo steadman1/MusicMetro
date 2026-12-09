@@ -297,6 +297,8 @@ html.holding, html.holding * { cursor: grabbing !important; }
 .signal { fill: var(--c, #fccc0a); pointer-events: none; animation: signal 1.8s ease-in-out infinite; }
 @keyframes signal { 50% { fill-opacity: 0.15; } }
 .signal.fresh, .signal.gone { opacity: 0; }
+/* with route dots on, the incoming line's own dot in that station blinks instead */
+.station .dots .blink { animation: signal 1.8s ease-in-out infinite; }
 @keyframes signal { 50% { fill-opacity: 0.12; stroke-opacity: 0.12; } }
 
 /* ---------- song card (hovering an edge) ---------- */
