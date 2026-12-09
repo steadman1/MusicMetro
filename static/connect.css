@@ -5,6 +5,7 @@
   --accent: #fbea55;
   --water: #d8e7fb;   /* as on the map */
   --park: #d6efe0;
+  --dot: #ddd;
   --muted: #8a8a8a;
   --rule: 1.5px;
   --row: 34px;
@@ -21,18 +22,22 @@ body {
 }
 button { font-family: var(--font); }
 
-/* ---------- the scenery ---------- */
+/* ---------- the scenery: drawn exactly as the map (style.css) ---------- */
 #scenery { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: hidden; }
-.sc-park { fill: var(--park); }
-.sc-river { fill: none; stroke: var(--water); stroke-linejoin: round; stroke-linecap: butt; }
-.sc-line { fill: none; stroke-linecap: butt; stroke-linejoin: round; }
-.sc-station { fill: #fff; stroke: #000; }
-.sc-car { transition: opacity 0.3s; }
-#scenery g { transition: opacity 0.5s ease; }
-#scenery .fresh { opacity: 0; }
-.sc-line.draw { animation: draw 1.6s cubic-bezier(.6,.1,.2,1) both; }
+#scenery > g { transition: opacity 0.6s ease; }
+#scenery > g.fresh { opacity: 0; }
+.grid-dot { fill: var(--dot); }
+.terrain-water { fill: var(--water); }
+.terrain-river { fill: none; stroke: var(--water); stroke-linejoin: round; stroke-linecap: round; }
+.terrain-park { fill: var(--park); }
+.line { fill: none; stroke-linecap: butt; stroke-linejoin: round; }
+.line.draw { animation: draw 1.8s cubic-bezier(.6,.1,.2,1) both; }
 @keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
-.sc-station.pop { animation: pop 0.6s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
+.car { transition: opacity 0.4s; }
+.car-body { fill: var(--k, #000); fill-opacity: 0.1; }
+.car-tint { fill: var(--k, #000); fill-opacity: 0.6; mix-blend-mode: overlay; }
+.station .shape { fill: #fff; stroke: #000; stroke-width: var(--station-stroke, 4.5); }
+.station.pop { animation: pop 0.7s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
 
 /* ---------- the logo ---------- */
@@ -68,23 +73,22 @@ h1 { margin: 0 0 11px; font: 700 24px/1.1 var(--font); letter-spacing: -0.005em;
 .row-title, .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-title { font: 500 16px/1.05 var(--font); }
 .row-sub { font: 600 11px/1.1 var(--font); }
-.row-go { flex: none; width: var(--row); background: #000; display: grid; place-items: center; }
-.row-go svg { width: 100%; height: 100%; fill: var(--accent); transition: transform 0.2s ease; }
+.row-go { flex: none; width: var(--row); display: grid; place-items: center; border-left: var(--rule) solid #000; }
+/* the Now Playing card's Next up arrow, at the same size for the row (64px in its 78px row) */
+.row-go svg { width: calc(var(--row) * 64 / 78); height: calc(var(--row) * 64 / 78); fill: #000; display: block; transition: transform 0.2s ease; }
 
-.row:hover:not(:disabled) .row-go svg { transform: translate(2px, -2px); }
-.row:active:not(:disabled) .row-go { background: var(--accent); }
-.row:active:not(:disabled) .row-go svg { fill: #000; }
+.row:hover:not(:disabled) .row-go svg { transform: translate(2px, 2px); }
+.row:active:not(:disabled) .row-go { background: #000; }
+.row:active:not(:disabled) .row-go svg { fill: #fff; }
 .row:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .row:disabled { cursor: default; }
 .row.waiting .row-go svg { animation: nudge 0.9s ease-in-out infinite; }
-@keyframes nudge { 50% { transform: translate(3px, -3px); } }
+@keyframes nudge { 50% { transform: translate(3px, 3px); } }
 /* not set up on this server: greyed out */
 .row.off { border-color: #c8c8c8; color: var(--muted); }
-.row.off .row-icon { border-color: #c8c8c8; }
-.row.off .row-icon svg { fill: #c8c8c8; }
+.row.off .row-icon, .row.off .row-go { border-color: #c8c8c8; }
+.row.off .row-icon svg, .row.off .row-go svg { fill: #c8c8c8; }
 .row.off .bullet { background: #d0d0d0; }
-.row.off .row-go { background: #c8c8c8; }
-.row.off .row-go svg { fill: #fff; }
 
 .error { margin: -4px 0 14px; font: 600 12px/1.35 var(--font); color: #e03d33; }
 
@@ -97,5 +101,5 @@ h1 { margin: 0 0 11px; font: 700 24px/1.1 var(--font); letter-spacing: -0.005em;
 .back:focus-visible { outline: 2px solid #000; outline-offset: 3px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-line.draw, .sc-station.pop { animation: none; }
+  .line.draw, .station.pop { animation: none; }
 }

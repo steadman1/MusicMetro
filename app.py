@@ -12,6 +12,7 @@ from flask import Flask, jsonify, redirect, request, send_from_directory, sessio
 
 from musicmetro.apple import AppleMusic
 from musicmetro.listening import Listening
+from musicmetro.scenery import scenery
 from musicmetro.spotify import PlaybackError, SpotifyClient, SpotifyError, make_pkce_pair
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -107,6 +108,30 @@ def api_services():
         spotify={"configured": bool(CLIENT_ID), "connected": client.authed, "name": (me or {}).get("name") or ""},
         apple={"configured": apple.configured},
     )
+
+
+@app.get("/api/scenery")
+def api_scenery():
+    """A made-up MetroKit map for the Connect music page's edges: w and h are
+    the window in cells, keep the boxes (in cells) to leave clear, as
+    x0,y0,x1,y1;x0,y0,x1,y1."""
+    def num(name, lo, hi, default):
+        try:
+            return min(hi, max(lo, float(request.args.get(name, default))))
+        except ValueError:
+            return default
+    keep = []
+    for part in request.args.get("keep", "").split(";")[:4]:
+        try:
+            box = [float(v) for v in part.split(",")]
+        except ValueError:
+            continue
+        if len(box) == 4 and all(abs(v) < 1000 for v in box):
+            keep.append(tuple(box))
+    out = scenery(num("w", 4, 120, 12), num("h", 4, 120, 20), keep)
+    res = jsonify(out)
+    res.headers["Cache-Control"] = "no-store"
+    return res
 
 
 @app.get("/login")

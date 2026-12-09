@@ -110,31 +110,26 @@
   })();
 
   // ---------- the scenery ----------
-  // Five or six lines come in from the edges, bend at their stations at
-  // 45 or 90 degrees and run off again, kept clear of the logo and the
-  // choices; a train runs each, stopping at its stations. Under them, a
-  // river cuts across a corner and a park or two reach in from the sides.
+  // A small MetroKit map made up for this visit (/api/scenery): lines in
+  // from the edges, bending at their stations and running off again, clear
+  // of the logo and the choices, with a river and a park or two under them.
+  // Drawn exactly as the main map draws its own (the same sizes, colours,
+  // stations, ground and dotted grid), with a train on every line that stops
+  // at each station.
 
   const SVGNS = "http://www.w3.org/2000/svg";
   const svg = $("scenery");
-  // the lines' colours, and their trains' (a deeper shade, as on the map)
-  const PALETTE = [
-    { line: "#fbea55", car: "#c7b13c" },
-    { line: "#4793f7", car: "#1e43c4" },
-    { line: "#5eb452", car: "#2f7d27" },
-    { line: "#e03d33", car: "#97211a" },
-    { line: "#f47d06", car: "#a65200" },
-    { line: "#b05fd6", car: "#6c2a93" },
-  ];
-  // the map's car: an 8-unit-tall tag, nose to the right
+  // the map's colours (app.js): the New York subway's
+  const COLORS = ["#fccc0a", "#ee352e", "#0039a6", "#00933c", "#b933ad", "#ff6319", "#996633", "#7dcb55", "#a7a9ac"];
+  const TEXT_ON = { "#fccc0a": "#000", "#7dcb55": "#000" };
+  // the map's car: the design's tag, 4.5px in from each edge of its line
+  const CAR_INSET = 4.5;
   const CAR_D = "M0 1C0 0.447715 0.447715 0 1 0H17.1509C17.7061 0 18.2503 0.154057 18.7232 0.445025L23.1161 3.14834C23.7506 3.53883 23.7506 4.46117 23.1161 4.85166L18.7232 7.55498C18.2503 7.84594 17.7061 8 17.1509 8H1C0.447716 8 0 7.55228 0 7V1Z";
-  const R2 = Math.SQRT1_2;
-  const DIRS = [[1, 0], [R2, R2], [0, 1], [-R2, R2], [-1, 0], [-R2, -R2], [0, -1], [R2, -R2]];   // E, SE, S, ... (y runs down)
+  const SPEED = 280;    // map px a second, at full speed
+  const DWELL = 1400;   // ms at each station
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const rand = (a, b) => a + Math.random() * (b - a);
-  const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
-  const shuffle = (xs) => { for (let i = xs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [xs[i], xs[j]] = [xs[j], xs[i]]; } return xs; };
   const el = (tag, attrs, parent) => {
     const e = document.createElementNS(SVGNS, tag);
     for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -142,266 +137,112 @@
     return e;
   };
 
-  // points near one another, found quickly
-  class Grid {
-    constructor(cell) { this.cell = cell; this.cells = new Map(); }
-    key(i, j) { return i * 100003 + j; }
-    add(o) {
-      const k = this.key(Math.floor(o.x / this.cell), Math.floor(o.y / this.cell));
-      if (!this.cells.has(k)) this.cells.set(k, []);
-      this.cells.get(k).push(o);
-    }
-    near(x, y, r) {
-      const out = [], c = this.cell;
-      for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) {
-        for (let j = Math.floor((y - r) / c); j <= Math.floor((y + r) / c); j++) {
-          for (const o of this.cells.get(this.key(i, j)) || []) if (Math.hypot(o.x - x, o.y - y) < r) out.push(o);
-        }
-      }
-      return out;
-    }
-  }
+  // how big the map is drawn: css px per map px (the map's 28px lines come out 9.5 to 14px)
+  const zoom = (W, H) => Math.max(0.34, Math.min(0.5, Math.min(W, H) / 1300));
 
-  // a polyline with its corners rounded off
-  function roundedPath(pts, radius) {
-    let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
-    for (let i = 1; i < pts.length - 1; i++) {
-      const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]];
-      const la = Math.hypot(b[0] - a[0], b[1] - a[1]), lb = Math.hypot(c[0] - b[0], c[1] - b[1]);
-      const t = Math.min(radius, la / 2, lb / 2);
-      const p1 = [b[0] - ((b[0] - a[0]) / la) * t, b[1] - ((b[1] - a[1]) / la) * t];
-      const p2 = [b[0] + ((c[0] - b[0]) / lb) * t, b[1] + ((c[1] - b[1]) / lb) * t];
-      d += `L${p1[0].toFixed(1)} ${p1[1].toFixed(1)}Q${b[0].toFixed(1)} ${b[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
-    }
-    const z = pts[pts.length - 1];
-    return d + `L${z[0].toFixed(1)} ${z[1].toFixed(1)}`;
-  }
+  let scene = null;   // {W, H, g, trains, map}
+  let asked = 0;      // the latest request (a resize may overtake an earlier one)
 
-  // points every `step` px along a polyline, each with its direction
-  function samples(pts, step) {
-    const out = [];
-    let along = 0;
-    for (let i = 1; i < pts.length; i++) {
-      const [a, b] = [pts[i - 1], pts[i]];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
-      for (let t = 0; t < len; t += step) out.push({ x: a[0] + ux * t, y: a[1] + uy * t, ux, uy, s: along + t });
-      along += len;
-    }
-    return out;
-  }
-
-  const rectGap = (x, y, r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.y0 - y, 0, y - r.y1));
-  const rectsMeet = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-
-  // A route in from one edge and off again: a first run in, a few bends of
-  // 45 (now and then 90) degrees, then straight on off the screen.
-  function route(W, H, out, bends, seg) {
-    const edge = pick([0, 0, 1, 2, 2, 3]);   // top, right, bottom, left (more often top and bottom: there's more room)
-    let p, dir;
-    if (edge === 0) { p = [rand(0.02, 0.98) * W, -out]; dir = 2; }
-    else if (edge === 1) { p = [W + out, rand(0.02, 0.98) * H]; dir = 4; }
-    else if (edge === 2) { p = [rand(0.02, 0.98) * W, H + out]; dir = 6; }
-    else { p = [-out, rand(0.02, 0.98) * H]; dir = 0; }
-    dir = (dir + pick([-1, 0, 1]) + 8) % 8;
-    const pts = [p];
-    const n = bends[0] + Math.floor(Math.random() * (bends[1] - bends[0] + 1));
-    for (let i = 0; i < n; i++) {
-      const len = rand(seg[0], seg[1]) + (i === 0 ? out : 0);
-      p = [p[0] + DIRS[dir][0] * len, p[1] + DIRS[dir][1] * len];
-      pts.push(p);
-      dir = (dir + pick([-1, 1, -1, 1, -1, 1, -2, 2]) + 8) % 8;
-    }
-    // straight on until it's off the screen
-    const [dx, dy] = DIRS[dir];
-    let t = Infinity;
-    if (dx > 0) t = Math.min(t, (W + out - p[0]) / dx);
-    if (dx < 0) t = Math.min(t, (-out - p[0]) / dx);
-    if (dy > 0) t = Math.min(t, (H + out - p[1]) / dy);
-    if (dy < 0) t = Math.min(t, (-out - p[1]) / dy);
-    pts.push([p[0] + dx * t, p[1] + dy * t]);
-    return pts;
-  }
-
-  const inside = (W, H, m) => ([x, y]) => x >= m && x <= W - m && y >= m && y <= H - m;
-  const onScreenLength = (smp, W, H, step) => smp.filter((q) => q.x >= 0 && q.x <= W && q.y >= 0 && q.y <= H).length * step;
-
-  let scene = null;   // {W, H, trains, g}
-
-  function build() {
-    const W = innerWidth, H = innerHeight;
-    const k = Math.max(1, Math.min(1.6, Math.min(W, H) / 560));   // a little bigger on big screens
-    const S = 9 * k;                         // line width
-    const R = 10 * k, RS = 3 * k;            // station radius (to the middle of its ring), ring width
-    const OUT = 40 + 30 * k;                 // how far past the edge lines start and end
-    const step = 4;
-
+  async function build() {
+    const W = innerWidth, H = innerHeight, s = zoom(W, H);
+    const cellPx = 96 * s;
     // keep clear of the logo and the choices (and room under them for an error)
-    const keep = [];
+    const boxes = [];
     const box = (e, pad, extraBottom = 0) => {
       const b = e.getBoundingClientRect();
-      keep.push({ x0: b.left - pad, y0: b.top - pad, x1: b.right + pad, y1: b.bottom + pad + extraBottom });
+      boxes.push([b.left - pad, b.top - pad, b.right + pad, b.bottom + pad + extraBottom].map((v) => (v / cellPx).toFixed(2)).join(","));
     };
-    box($("brand"), 14);
-    box($("connect"), Math.max(30, Math.min(W, H) * 0.06), 34);
-    const clearOf = (smp, gap) => smp.every((q) => keep.every((r) => rectGap(q.x, q.y, r) >= gap));
+    box($("brand"), 10);
+    box($("connect"), Math.max(24, Math.min(W, H) * 0.05), 34);
+    const id = ++asked;
+    let map;
+    try {
+      const q = new URLSearchParams({ w: (W / cellPx).toFixed(2), h: (H / cellPx).toFixed(2), keep: boxes.join(";") });
+      const res = await fetch(`/api/scenery?${q}`, { cache: "no-store" });
+      if (!res.ok) return;
+      map = await res.json();
+    } catch (err) {
+      return;   // just the white page
+    }
+    if (id !== asked) return;
+    draw(map, W, H, s);
+  }
 
+  function draw(map, W, H, s) {
+    const first = !scene;
+    svg.setAttribute("viewBox", [map.origin[0], map.origin[1], W / s, H / s].map((v) => v.toFixed(1)).join(" "));
+    svg.style.setProperty("--station-stroke", map.stationStroke);
     const g = el("g", { class: "fresh" });
-    const gParks = el("g", {}, g), gRivers = el("g", {}, g), gLines = el("g", {}, g), gCars = el("g", {}, g), gStations = el("g", {}, g);
-    const taken = new Grid(32);   // the lines so far: their points and stations
-
-    // a river across a corner or a side
-    const rivers = [];
-    if (Math.random() < 0.85) {
-      for (let tries = 0; tries < 300; tries++) {
-        const w = rand(44, 66) * k;
-        const pts = route(W, H, OUT + w, [1, 2], [120 * k, 320 * k]);
-        const smp = samples(pts, step);
-        if (!pts.slice(1, -1).every(inside(W, H, -w / 2))) continue;
-        if (!clearOf(smp, w / 2 + 10)) continue;
-        if (onScreenLength(smp, W, H, step) < 220 * k) continue;
-        el("path", { class: "sc-river", d: roundedPath(pts, w * 1.6), "stroke-width": w.toFixed(1) }, gRivers);
-        rivers.push({ smp, w });
-        break;
+    const terrain = el("g", { class: "terrain" }, g);
+    for (const t of map.terrain) {
+      if (t.kind === "river") el("path", { class: "terrain-river", d: t.d, "stroke-width": t.width }, terrain);
+      else el("path", { class: `terrain-${t.kind}`, d: t.d }, terrain);
+    }
+    // the map's dotted grid, a dot every cell
+    const grid = el("g", { class: "grid" }, g);
+    for (let x = 0; x * map.cell <= W / s + map.cell; x++) {
+      for (let y = 0; y * map.cell <= H / s + map.cell; y++) {
+        el("circle", { class: "grid-dot", cx: map.origin[0] + x * map.cell, cy: map.origin[1] + y * map.cell, r: 1.6 }, grid);
       }
     }
-
-    // parks reaching in from an edge, with their corners cut
-    const parks = Math.random() < 0.4 ? 2 : 1;
-    let placed = 0;
-    const parkBoxes = [];
-    for (let tries = 0; tries < 300 && placed < parks; tries++) {
-      const w = rand(120, 250) * k, h = rand(90, 200) * k, out = 30;
-      const side = pick([0, 1, 2, 3]);
-      let x0, y0;
-      if (side === 0) { x0 = rand(-out, W - w + out); y0 = -out; }
-      else if (side === 1) { x0 = W - w + out; y0 = rand(-out, H - h + out); }
-      else if (side === 2) { x0 = rand(-out, W - w + out); y0 = H - h + out; }
-      else { x0 = -out; y0 = rand(-out, H - h + out); }
-      const r = { x0, y0, x1: x0 + w, y1: y0 + h };
-      const pad = { x0: r.x0 - 16, y0: r.y0 - 16, x1: r.x1 + 16, y1: r.y1 + 16 };
-      if (keep.some((q) => rectsMeet(pad, q)) || parkBoxes.some((q) => rectsMeet(pad, q))) continue;
-      if (rivers.some((rv) => rv.smp.some((q) => rectGap(q.x, q.y, r) < rv.w / 2 + 6))) continue;
-      const c = Math.min(w, h) * rand(0.22, 0.36);
-      const oct = [[x0 + c, y0], [x0 + w - c, y0], [x0 + w, y0 + c], [x0 + w, y0 + h - c], [x0 + w - c, y0 + h], [x0 + c, y0 + h], [x0, y0 + h - c], [x0, y0 + c]];
-      el("path", { class: "sc-park", d: roundedPath([...oct, oct[0], oct[1]], 10 * k) + "Z" }, gParks);
-      parkBoxes.push(pad);
-      placed++;
-    }
-
-    // the lines
-    const colours = shuffle(PALETTE.slice());
-    const want = Math.random() < 0.5 ? 5 : 6;
-    const lines = [];
-    for (let tries = 0; tries < 900 && lines.length < want; tries++) {
-      const pts = route(W, H, OUT, [1, 3], [70 * k, 230 * k]);
-      const bendsAt = pts.slice(1, -1);
-      if (!bendsAt.every(inside(W, H, 22 * k))) continue;
-      const smp = samples(pts, step);
-      if (!clearOf(smp, S / 2 + 8)) continue;
-      const shown = onScreenLength(smp, W, H, step);
-      if (shown < 130 * k || shown > 0.75 * (W + H)) continue;
-
-      // its stations: at each bend, and now and then halfway along a long run
-      const stations = bendsAt.map(([x, y]) => ({ x, y }));
-      for (let i = 1; i < pts.length - 2; i++) {
-        const [a, b] = [pts[i], pts[i + 1]];
-        if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 190 * k && Math.random() < 0.6) {
-          const f = rand(0.4, 0.6);
-          stations.push({ x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f });
-        }
-      }
-      // a run that comes in or goes off past the screen's corner, long enough, gets a station of its own
-      for (const [a, b] of [[pts[0], pts[1]], [pts[pts.length - 1], pts[pts.length - 2]]]) {
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (Math.random() < 0.35 && len > 160 * k) {
-          const f = 1 - rand(70, 110) * k / len;
-          const s = { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f };
-          if (inside(W, H, 26 * k)([s.x, s.y])) stations.push(s);
-        }
-      }
-      if (!stations.every((s) => keep.every((r) => rectGap(s.x, s.y, r) >= R + 8))) continue;
-
-      // no running alongside another line, no stations on another line, and not looping back on itself
-      let ok = true;
-      for (const q of smp) {
-        for (const o of taken.near(q.x, q.y, Math.max(2.6 * S, 3 * R))) {
-          if (o.station) { ok = false; break; }   // not through (or right by) another line's station
-          if (Math.hypot(o.x - q.x, o.y - q.y) < 2.6 * S && Math.abs(q.ux * o.uy - q.uy * o.ux) < 0.6) { ok = false; break; }
-        }
-        if (!ok) break;
-      }
-      if (!ok) continue;
-      for (const s of stations) {
-        if (taken.near(s.x, s.y, R * 3.4).length) { ok = false; break; }
-      }
-      if (!ok) continue;
-      const mine = new Grid(32);
-      for (const q of smp) {
-        if (mine.near(q.x, q.y, 2.2 * S).some((o) => q.s - o.s > 4 * S)) { ok = false; break; }
-        mine.add(q);
-      }
-      if (!ok) continue;
-
-      for (const q of smp) taken.add(q);
-      for (const s of stations) taken.add({ x: s.x, y: s.y, station: true });
-      lines.push({ pts, stations, colour: colours[lines.length % colours.length] });
-    }
-
-    // draw them: lines, then the trains, then the stations over both
+    const gLines = el("g", {}, g), gStations = el("g", {}, g);
     const trains = [];
-    lines.forEach((ln, i) => {
-      const path = el("path", { class: "sc-line", d: roundedPath(ln.pts, 16 * k), stroke: ln.colour.line, "stroke-width": S.toFixed(1) }, gLines);
+    map.lines.forEach((ln, i) => {
+      const colour = COLORS[ln.slot % COLORS.length];
+      const path = el("path", { class: "line", d: ln.d, stroke: colour, "stroke-width": map.stroke }, gLines);
+      // its train, just over its line (as on the map)
+      const car = el("g", { class: "car" }, gLines);
+      car.style.setProperty("--k", TEXT_ON[colour] || "#fff");
+      const body = el("polygon", { class: "car-body" }, car);
+      const tint = el("polygon", { class: "car-tint" }, car);
       const len = path.getTotalLength();
-      const delay = i * 0.12;
-      if (!scene && !still) {
+      if (first && !still) {
         path.style.setProperty("--len", len.toFixed(1));
         path.style.strokeDasharray = `${len.toFixed(1)} ${len.toFixed(1)}`;
-        path.style.animationDelay = `${delay}s`;
+        path.style.animationDelay = `${i * 0.12}s`;
         path.classList.add("draw");
         path.addEventListener("animationend", () => { path.style.strokeDasharray = ""; path.classList.remove("draw"); }, { once: true });
       }
-      // the path, sampled every px, for the train
+      // the path, sampled every map px, for the train
       const n = Math.ceil(len);
       const xy = new Float32Array((n + 1) * 2);
       for (let j = 0; j <= n; j++) {
         const p = path.getPointAtLength(Math.min(len, j));
         xy[2 * j] = p.x; xy[2 * j + 1] = p.y;
       }
-      // where along it each station is
-      const stops = ln.stations.map((s) => {
+      // where along it each of its stations is
+      const stops = ln.stops.map(([x, y]) => {
         let best = 0, bd = Infinity;
         for (let j = 0; j <= n; j += 2) {
-          const d = Math.hypot(xy[2 * j] - s.x, xy[2 * j + 1] - s.y);
+          const d = Math.hypot(xy[2 * j] - x, xy[2 * j + 1] - y);
           if (d < bd) { bd = d; best = j; }
         }
         return best;
       }).sort((a, b) => a - b);
-      for (const s of ln.stations) {
-        const c = el("circle", { class: "sc-station", cx: s.x.toFixed(1), cy: s.y.toFixed(1), r: R.toFixed(1), "stroke-width": RS.toFixed(1) }, gStations);
-        if (!scene && !still) { c.classList.add("pop"); c.style.animationDelay = `${0.9 + delay}s`; }
-      }
-      const car = el("polygon", { class: "sc-car", fill: ln.colour.car }, gCars);
-      trains.push({ xy, len: n, stops, car, H: S * (19 / 28), trip: null });
+      trains.push({ xy, len: n, stops, car, body, tint, trip: null });
+    });
+    map.stations.forEach((st, i) => {
+      const sg = el("g", { class: "station" }, gStations);
+      el(st.tag, Object.assign({ class: "shape" }, st.attrs), sg);
+      if (first && !still) { sg.classList.add("pop"); sg.style.animationDelay = `${0.9 + (i % 6) * 0.08}s`; }
     });
 
     svg.appendChild(g);
-    requestAnimationFrame(() => g.classList.remove("fresh"));
+    requestAnimationFrame(() => requestAnimationFrame(() => g.classList.remove("fresh")));
     if (scene) {
       const old = scene.g;
       old.classList.add("fresh");
       setTimeout(() => old.remove(), 600);
     }
-    scene = { W, H, g, trains, R: R + RS / 2, t0: performance.now() + (scene || still ? 0 : 1600 + lines.length * 120) };
+    scene = { W, H, g, trains, map, t0: performance.now() + (first && !still ? 1600 + map.lines.length * 120 : 0) };
     for (const tr of trains) planTrip(tr, scene.t0, true);
+    if (still) frame(performance.now());
   }
 
   // ---------- the trains ----------
-  // A train runs the whole line, edge to edge, easing into each station,
-  // waiting there, then easing away; after a while off screen it comes back
-  // the other way.
-  const SPEED = 95;     // px a second, at full speed
-  const DWELL = 1400;   // ms at each station
+  // A train runs its whole line, edge to edge, easing into each station,
+  // waiting there, then easing away; after a while out of sight it comes
+  // back the other way.
 
   let carShape = null;   // the car's outline in units of its height: x 0..length, y -0.5..0.5
   function carUnits() {
@@ -409,22 +250,23 @@
     const p = el("path", { d: CAR_D }, svg);
     const b = p.getBBox(), L = p.getTotalLength();
     const pts = [];
-    for (let i = 0; i < 64; i++) {
-      const q = p.getPointAtLength((L * i) / 64);
+    for (let i = 0; i < 96; i++) {
+      const q = p.getPointAtLength((L * i) / 96);
       pts.push([(q.x - b.x) / b.height, (q.y - b.y) / b.height - 0.5]);
     }
     p.remove();
     return (carShape = { pts, length: b.width / b.height });
   }
+  const carHeight = () => scene.map.stroke - 2 * CAR_INSET;
 
   function planTrip(tr, start, midway) {
-    const way = tr.trip ? -tr.trip.way : pick([1, -1]);
-    const half = (carUnits().length * tr.H) / 2;
+    const way = tr.trip ? -tr.trip.way : (Math.random() < 0.5 ? 1 : -1);
+    const half = (carUnits().length * carHeight()) / 2;
     const from = way > 0 ? half : tr.len - half, to = way > 0 ? tr.len - half : half;
     // stop with the nose just short of each station's ring
-    const gap = scene.R + 2 + half;
+    const gap = scene.map.stationRadius + scene.map.stationStroke / 2 + 4 + half;
     const stops = (way > 0 ? tr.stops : tr.stops.slice().reverse()).map((s) => s - way * gap)
-      .filter((s) => (s - from) * way > 4 && (to - s) * way > 4);
+      .filter((s) => (s - from) * way > 8 && (to - s) * way > 8);
     const marks = [from, ...stops, to];
     const legs = [];
     let t = start;
@@ -439,7 +281,7 @@
     // on the page's first frame, trains are already somewhere along their lines
     if (midway) {
       const shift = rand(0, t - start);
-      for (const l of tr.trip.legs) { l.t0 -= shift; l.t1 -= shift; }
+      for (const l of legs) { l.t0 -= shift; l.t1 -= shift; }
       tr.trip.end -= shift;
       tr.trip.next -= shift;
     }
@@ -461,9 +303,10 @@
     return legs[legs.length - 1].b;
   }
 
-  // the car's outline bent along its line, its middle at s, nose toward `way`
+  // The car's outline bent along its line (as on the map): each point of the
+  // design's outline carried to its place along the track and out along its normal.
   function carOutline(tr, s, way) {
-    const shape = carUnits(), H = tr.H, L = shape.length * H, xy = tr.xy, n = tr.len;
+    const shape = carUnits(), H = carHeight(), L = shape.length * H, xy = tr.xy, n = tr.len;
     const at = (t) => {
       const c = Math.max(0, Math.min(n, t));
       const j = Math.min(n - 1, Math.floor(c)), r = c - j;
@@ -491,24 +334,23 @@
       for (const tr of scene.trains) {
         while (now >= tr.trip.next) planTrip(tr, tr.trip.next, false);
         tr.car.style.opacity = now < scene.t0 || now > tr.trip.end ? 0 : 1;
-        tr.car.setAttribute("points", carOutline(tr, where(tr, now), tr.trip.way));
+        const pts = carOutline(tr, where(tr, now), tr.trip.way);
+        tr.body.setAttribute("points", pts);
+        tr.tint.setAttribute("points", pts);
       }
     }
     if (!still) requestAnimationFrame(frame);
   }
 
   build();
-  requestAnimationFrame(frame);
+  if (!still) requestAnimationFrame(frame);
 
   // a new map when the window changes size by much (not for a phone's address bar coming and going)
   let resizing = 0;
   addEventListener("resize", () => {
     clearTimeout(resizing);
     resizing = setTimeout(() => {
-      if (Math.abs(innerWidth - scene.W) > 40 || Math.abs(innerHeight - scene.H) > 140) {
-        build();
-        if (still) frame(performance.now());
-      }
+      if (!scene || Math.abs(innerWidth - scene.W) > 40 || Math.abs(innerHeight - scene.H) > 140) build();
     }, 250);
   });
 })();
