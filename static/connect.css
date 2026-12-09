@@ -25,8 +25,8 @@ html.dark {
   --dot: #1f1f1f;
 }
 /* the rows' line bullets in the map's dark colours (theme.js) */
-html.dark #spotify-btn .bullet { --c: #30a461 !important; }
-html.dark #apple-btn .bullet { --c: #e95a51 !important; }
+html.dark #spotify-btn .bullet { --c: #29b362 !important; }
+html.dark #apple-btn .bullet { --c: #f6594e !important; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
