@@ -87,7 +87,6 @@ SETTING_RANGES = {
     "diagonals": (0.0, 1.0, 0.0),         # how much lines prefer a 45 degree cut to a square corner
     "density": (0.25, 4.0, 1.0),          # how many stations, and how close (x the defaults)
     "songs": (20, SONGS_ALL, SONGS_ALL),  # songs on the map at most (SONGS_ALL: no limit)
-    "track": (1, 5, 1),                   # the shortest straight run of track before a bend (grid steps)
 }
 _settings = {k: v[2] for k, v in SETTING_RANGES.items()}
 _PF = metrokit.MagnetismPathfinder
@@ -95,11 +94,6 @@ _PF_BASE = {"DIAGONAL_PENALTY": _PF.DIAGONAL_PENALTY, "BEND_45_PENALTY": _PF.BEN
             "BEND_90_PENALTY": _PF.BEND_90_PENALTY}
 _DENSITY_BASE = (CLUSTER_STATIONS, CLUSTER_SPREAD, CLUSTER_GAP, MIN_GAP)
 _SHARE_BASE = (SHARED_STOPS, SHARE_REACH)
-# Keeping to the shortest track run may cost a route this much more (about a
-# grid step each) than it would otherwise; past that, that one stretch is laid
-# as if any length would do. Unbounded, long runs take MetroKit seconds a map
-# (and loop round stations that are close together).
-_PF.MIN_SEGMENT_DETOUR = 20.0
 
 
 def settings() -> dict:
@@ -172,12 +166,6 @@ def magnetism_factor() -> float:
 def density() -> float:
     return _settings["density"]
 
-
-def min_track() -> int:
-    """The shortest straight run of track MetroKit lays before a bend, in grid
-    steps (1: any). Where keeping to it would mean too long a detour (see
-    MIN_SEGMENT_DETOUR above), that stretch is laid as if it were 1."""
-    return int(round(_settings["track"]))
 
 
 def _sign(v: float) -> int:
@@ -610,8 +598,7 @@ class Planner:
         lines_wanted = min(NETWORK_LINES, len(stations) // 2)
         m = MetroMap.generate([p for p, _ in stations], line_count=lines_wanted,
                               grid_size=(GRID_W, GRID_H), cell_size=CELL_SIZE,
-                              magnetism=magnetism_factor(), seed=self.rng.randrange(2 ** 31),
-                              min_segment_length=min_track())
+                              magnetism=magnetism_factor(), seed=self.rng.randrange(2 ** 31))
         self._interchange(m)
         lines = m.route()
 

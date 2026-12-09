@@ -2585,7 +2585,6 @@
   const settingText = (name, v) => {
     if (name === "density") return `${Number(v).toFixed(2)}×`;
     if (name === "songs") return Number(v) >= Number($("songs").max) ? "All" : String(Math.round(v));
-    if (name === "track") return Number(v) <= 1 ? "Any" : `${Math.round(v)} cells`;
     return Number(v).toFixed(2);
   };
   function showSetting(s, v) { s.out.value = s.out.textContent = settingText(s.name, v); }

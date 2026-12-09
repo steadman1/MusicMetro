@@ -64,14 +64,6 @@
         <input type="range" id="songs" data-setting="songs" min="20" max="400" step="5" value="400" aria-describedby="settings-note">
         <div class="side-range-ends" aria-hidden="true"><span>20 (the queue)</span><span>All</span></div>
       </div>
-      <div class="side-range">
-        <div class="side-range-top">
-          <label for="track">Shortest track</label>
-          <output id="track-value" for="track">Any</output>
-        </div>
-        <input type="range" id="track" data-setting="track" min="1" max="5" step="1" value="1" aria-describedby="settings-note">
-        <div class="side-range-ends" aria-hidden="true"><span>Any length</span><span>5 cells before a bend</span></div>
-      </div>
       <button class="btn ghost side-reset" id="reset-settings" type="button" disabled>Reset to defaults</button>
       <p class="side-note side-settings-note" id="settings-note">Magnetism: how strongly lines run together on shared track (below 0, how hard they keep apart). Songs: how many are on the map, the queue and the song playing always among them. Letting go of a slider draws a new map.</p>
     </div>
