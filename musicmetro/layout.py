@@ -1442,9 +1442,32 @@ class MusicRenderer(Renderer):
              "slot": self._slot(colour)} for colour, c, r in found]
 
     def _station_dots(self, shape, points):
-        found = super()._station_dots(shape, self._once(points))
+        found = self._end_to_end(shape, super()._station_dots(shape, self._once(points)))
         self._note_dots(shape, found)
         return found
+
+    @staticmethod
+    def _end_to_end(shape, found):
+        """In a capsule, the dots reach from one round end to the other: the
+        first and last centred in its ends (as a round station's dot is), any
+        others evenly between, in the order MetroKit put them. MetroKit spaces
+        them about the middle of the lines' lanes, which can leave a gap at
+        one end or both of a capsule stretched past them (where lines turn or
+        end along it)."""
+        wide = shape["a1"] - shape["a0"] > EPS
+        tall = shape["b1"] - shape["b0"] > EPS
+        if len(found) < 2 or wide == tall:
+            return found
+        along, across = (shape["e1"], shape["e2"]) if wide else (shape["e2"], shape["e1"])
+        lo, hi = (shape["a0"], shape["a1"]) if wide else (shape["b0"], shape["b1"])
+        dot = lambda p, e: p[0] * e[0] + p[1] * e[1]
+        order = sorted(range(len(found)), key=lambda k: dot(found[k][1], along))
+        out = list(found)
+        for rank, k in enumerate(order):
+            colour, c, r = found[k]
+            t, s = lo + (hi - lo) * rank / (len(found) - 1), dot(c, across)
+            out[k] = (colour, (t * along[0] + s * across[0], t * along[1] + s * across[1]), r)
+        return out
 
     def _box_dots(self, key, shape, entries):
         # a square or oblong station: dots on the grid its lanes make (None:
