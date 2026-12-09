@@ -1105,12 +1105,15 @@
       const len = ed.len || ed.path.getTotalLength();
       const p0 = ed.path.getPointAtLength(0), c = stationCentre(near);
       const fromStart = !c || Math.hypot(p0.x - c[0], p0.y - c[1]) < len / 2;
-      const anim = ed.path.animate(
-        [{ strokeDasharray: `${len} ${len}`, strokeDashoffset: fromStart ? len : -len },
-         { strokeDasharray: `${len} ${len}`, strokeDashoffset: 0 }],
-        { duration: Math.max(180, len * msPerPx), delay: springDelay + Math.min(da, db) * msPerPx,
-          easing: intro ? "linear" : "cubic-bezier(.3, 0, .2, 1)", fill: "backwards" });
-      anim.onfinish = () => anim.cancel();
+      // drawn on from its nearer station (its casing, if any, with it)
+      for (const node of [ed.path, ed.casing]) {
+        const anim = node.animate(
+          [{ strokeDasharray: `${len} ${len}`, strokeDashoffset: fromStart ? len : -len },
+           { strokeDasharray: `${len} ${len}`, strokeDashoffset: 0 }],
+          { duration: Math.max(180, len * msPerPx), delay: springDelay + Math.min(da, db) * msPerPx,
+            easing: intro ? "linear" : "cubic-bezier(.3, 0, .2, 1)", fill: "backwards" });
+        anim.onfinish = () => anim.cancel();
+      }
     }
     for (const key of fresh.stations) {
       const st = scene.stations.get(key);
@@ -1180,10 +1183,13 @@
   }
 
   function edgeEl(ln) {
+    // with spacing on, each line sits on a casing in the paper's colour, a gap
+    // wide on each side, so the gaps between lines carry on where they cross
+    const casing = el("path", { class: "casing", d: ln.draw }, scene.gLines);
     const path = el("path", { class: "line", d: ln.draw, "stroke-width": layout.stroke }, scene.gLines);
     // the hover target: the same line, wider and invisible (see updateHitWidth)
     const hit = el("path", { class: "line-hit", d: ln.draw }, scene.gHits);
-    const ed = { path, hit, ln };
+    const ed = { path, hit, casing, ln };
     const hover = (e) => {
       if (!hoverAllowed(e)) return;
       if (ed.ln.track) showTip(ed.ln.track, e);
@@ -1243,6 +1249,8 @@
         fresh.edges.push(ln.key);   // drawn on below, spreading from the train's station
       } else {
         ed.path.classList.remove("gone");
+        ed.casing.classList.remove("gone");
+        tweenAttr(ed.casing, "d", ln.draw);
         if (!tweenAttr(ed.path, "d", ln.draw)) {
           // can't blend these two shapes: fade the new one in over the old
           const ghost = ed.path.cloneNode();
@@ -1255,6 +1263,8 @@
         }
       }
       ed.prevDraw = ln.draw;
+      if (layout.casing) ed.casing.setAttribute("stroke-width", layout.casing);
+      ed.casing.style.display = layout.casing ? "" : "none";
       ed.hit.setAttribute("d", ln.draw);
       ed.hit.classList.toggle("song", !!ln.track);
       ed.hit.classList.remove("gone");
@@ -1277,6 +1287,7 @@
     for (const [key, ed] of scene.edges) {
       if (seen.has(key) || ed.path.classList.contains("gone")) continue;
       ed.hit.classList.add("gone");
+      fadeOut(ed.casing, () => ed.casing.remove());
       fadeOut(ed.path, () => { ed.path.remove(); ed.hit.remove(); if (scene.edges.get(key) === ed) scene.edges.delete(key); });
     }
 
@@ -1291,6 +1302,7 @@
         const shape = el(st.tag, Object.assign({ class: "shape" }, st.attrs), g);
         s = { g, shape, tag: st.tag };
         scene.stations.set(key, s);
+        drawDots(s, st);
         g.addEventListener("mouseenter", (e) => { if (hoverAllowed(e)) focusStation(key); });
         g.addEventListener("mouseleave", () => { if (!sheetOpen && !stationDrag) setFocus(null); });
         g.addEventListener("pointerdown", (e) => grabStation(e, key));
@@ -1314,6 +1326,7 @@
         fadeIn(s.shape);
         fadeOut(old, () => old.remove());
       }
+      drawDots(s, st);
     });
     for (const [key, s] of scene.stations) {
       if (seenSt.has(key) || s.g.classList.contains("gone")) continue;
@@ -1327,6 +1340,26 @@
     applyFocus();
     frameContent(trail);
     firstRender = false;
+  }
+
+  // A station's route dots (when they're on): a dot for each line stopping
+  // there in that line's colour, or one dot split in stripes in a round
+  // station several lines share. Over the station's outline; moved with it.
+  function drawDots(s, st) {
+    const dots = st.dots || [];
+    if (!s.dots) {
+      if (!dots.length) return;
+      s.dots = el("g", { class: "dots" }, s.g);
+    }
+    const sig = JSON.stringify(dots);
+    if (s.dots.dataset.sig !== sig) {
+      s.dots.dataset.sig = sig;
+      s.dots.replaceChildren();
+      for (const dot of dots) el(dot.tag, Object.assign({ fill: lineColor(dot.slot) }, dot.attrs), s.dots);
+    }
+    const o = st.dotShift;
+    s.dots.setAttribute("transform", o ? `translate(${o[0]} ${o[1]})` : "");
+    if (s.dots !== s.g.lastChild) s.g.appendChild(s.dots);   // over the outline, even a new one
   }
 
   // Fit the camera to the stretch of trail around the train, so it fills the
@@ -2401,7 +2434,7 @@
       if (!o) return st;
       const a = Object.assign({}, st.attrs);
       if (st.tag === "circle") { a.cx += o[0]; a.cy += o[1]; } else { a.x += o[0]; a.y += o[1]; }
-      return Object.assign({}, st, { attrs: a, center: shift(st.center, o) });
+      return Object.assign({}, st, { attrs: a, center: shift(st.center, o), dotShift: o });
     });
     const lines = base.lines.map((ln) => {
       if (!ln.key) return ln;
@@ -2570,6 +2603,7 @@
         const ed = ln.key && scene.edges.get(ln.key);
         if (ed && ln.draw && ed.path.getAttribute("d") !== ln.draw) {
           ed.path.setAttribute("d", ln.draw);
+          ed.casing.setAttribute("d", ln.draw);
           ed.hit.setAttribute("d", ln.draw);
           ed.prevDraw = ln.draw;
         }
@@ -2577,6 +2611,7 @@
       for (const st of layout.stations) {
         const s = scene.stations.get(st.key.join(","));
         if (s && s.tag === st.tag) for (const [k, v] of Object.entries(st.attrs)) s.shape.setAttribute(k, v);
+        if (s) drawDots(s, st);
       }
     }
     centres = Object.fromEntries(layout.stations.map((st) => [st.key.join(","), st.center]));
@@ -2639,16 +2674,19 @@
   // They're the server's: letting go of a slider has it make every map
   // afresh, and every page picks up the new one with its next state.
   // (a var, not a const: updateHeader may run before this part of the file has)
+  // (the switches, for drawing choices, send 1 for on and 0 for off)
   var mapSettings = [...document.querySelectorAll("input[data-setting]")].map((input) => ({
-    input, name: input.dataset.setting, out: $(`${input.id}-value`), held: false,
+    input, name: input.dataset.setting, out: $(`${input.id}-value`), held: false, toggle: input.type === "checkbox",
   }));
+  const settingValue = (s) => (s.toggle ? (s.input.checked ? 1 : 0) : Number(s.input.value));
   let settingsSending = false;
   const settingText = (name, v) => {
     if (name === "density") return `${Number(v).toFixed(2)}×`;
     if (name === "songs") return Number(v) >= Number($("songs").max) ? "All" : String(Math.round(v));
+    if (name === "spacing") return Number(v) > 0 ? `${Math.round(v)} px` : "None";
     return Number(v).toFixed(2);
   };
-  function showSetting(s, v) { s.out.value = s.out.textContent = settingText(s.name, v); }
+  function showSetting(s, v) { if (s.out) s.out.value = s.out.textContent = settingText(s.name, v); }
   function syncSettings() {
     if (!mapSettings || !snap || !snap.settings || settingsSending) return;
     // Reset to defaults: only when something's been changed
@@ -2657,7 +2695,8 @@
     for (const s of mapSettings) {
       const v = snap.settings[s.name];
       if (typeof v !== "number" || s.held) continue;
-      s.input.value = v;
+      if (s.toggle) s.input.checked = v >= 0.5;
+      else s.input.value = v;
       showSetting(s, v);
     }
   }
@@ -2665,7 +2704,7 @@
     s.input.addEventListener("input", () => { s.held = true; showSetting(s, s.input.value); });
     s.input.addEventListener("change", () => {
       s.held = false;
-      const value = Number(s.input.value);
+      const value = settingValue(s);
       if (snap && snap.settings && snap.settings[s.name] === value) return;
       sendSettings({ [s.name]: value });
     });

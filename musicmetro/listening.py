@@ -8,7 +8,7 @@ from collections import OrderedDict
 from datetime import datetime
 
 from .demo import DemoSession
-from .layout import SONGS_ALL, Planner, settings, update_settings
+from .layout import DRAWING_SETTINGS, SONGS_ALL, Planner, settings, update_settings
 from .spotify import PlaybackError, SpotifyClient, SpotifyError, normalize_item
 
 HISTORY_STATIONS = 22   # recently played songs kept on the map before they fade out
@@ -218,6 +218,12 @@ class Listening:
             before = settings()
             out = update_settings(values)
             if out == before:
+                return out
+            if all(out[k] == before[k] for k in out if k not in DRAWING_SETTINGS):
+                # only how it's drawn: the same maps, drawn again
+                for planner in [*self.planners.values(), *(room.planner for room in self._apple.values())]:
+                    planner._layout = None
+                    planner.kept_look = None   # (a song drawn as on an older map would keep the old look)
                 return out
             self.planners = {mode: Planner() for mode in self.planners}
             for room in self._apple.values():

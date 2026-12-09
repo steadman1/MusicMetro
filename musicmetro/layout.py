@@ -76,6 +76,11 @@ _rmod.STATION_STROKE_W = 9.0
 _rmod.TURN_RADIUS = 60.0
 _rmod.LANE_STEP = _rmod.STROKE * _rmod.OFFSET_STEP_FACTOR
 _rmod.TURN_SLACK = _rmod.STATION_R - _rmod.STROKE / 2.0
+# MetroKit's sizes for going round skipped stations and for route dots, scaled
+# up from its 5px lines to these 28px ones
+_rmod.SKIRT_TURN_RADIUS = 4.0 * _rmod.STROKE / 5.0
+_rmod.STATION_DOT_R = 10.0
+_rmod.STATION_DOT_GAP = 6.0
 
 DIRS8 = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
 
@@ -87,7 +92,12 @@ SETTING_RANGES = {
     "diagonals": (0.0, 1.0, 0.0),         # how much lines prefer a 45 degree cut to a square corner
     "density": (0.25, 4.0, 1.0),          # how many stations, and how close (x the defaults)
     "songs": (20, SONGS_ALL, SONGS_ALL),  # songs on the map at most (SONGS_ALL: no limit)
+    # drawing only (the same network, redrawn):
+    "spacing": (0.0, 24.0, 0.0),          # px of paper between side-by-side lines, and round skipped stations
+    "avoid": (0.0, 1.0, 1.0),             # lines go round stations they skip (1) or straight under them (0)
+    "dots": (0.0, 1.0, 0.0),              # a dot in each station for every line that stops there
 }
+DRAWING_SETTINGS = ("spacing", "avoid", "dots")
 _settings = {k: v[2] for k, v in SETTING_RANGES.items()}
 _PF = metrokit.MagnetismPathfinder
 _PF_BASE = {"DIAGONAL_PENALTY": _PF.DIAGONAL_PENALTY, "BEND_45_PENALTY": _PF.BEND_45_PENALTY,
@@ -143,6 +153,13 @@ def _apply_settings() -> None:
     CLUSTER_SPREAD = min(24, round(spread / d)) if d < 1 else max(4, round(spread / math.sqrt(d)))
     CLUSTER_GAP = max(5, round(group_gap / d))
     MIN_GAP = gap if d < 1.5 else gap - 1 if d < 2.5 else gap - 2
+    # spacing: the same gap between side-by-side lines (MetroKit's lane step,
+    # past the lines' width) and between a skipped station and the line going
+    # round it
+    gap_px = _settings["spacing"]
+    _rmod.OFFSET_STEP_FACTOR = 1.0 + gap_px / _rmod.STROKE
+    _rmod.LANE_STEP = _rmod.STROKE * _rmod.OFFSET_STEP_FACTOR
+    _rmod.SKIRT_GAP = gap_px
 
 
 def magnetism_factor() -> float:
@@ -1243,6 +1260,10 @@ class Planner:
                 songs[past] = {"code": letter.get(e.slot, "?"), "slot": e.slot, "line": i}
 
         stations = [{k: st[k] for k in ("key", "tag", "attrs", "center")} for st in geometry["stations"]]
+        for st, drawn in zip(stations, geometry["stations"]):
+            # route dots, in the colour of the line each is for (the page colours by slot)
+            st["dots"] = [{"tag": dot["tag"], "attrs": dot["attrs"], "slot": self.edges[keys[dot["line"]]].slot}
+                          for dot in drawn["dots"]]
         self._keep_look(out_lines, stations)
 
         # dashed links from the end of the queue to a queued song's own line: a
@@ -1272,7 +1293,8 @@ class Planner:
                           "d": "M {:.1f},{:.1f} C {:.1f},{:.1f} {:.1f},{:.1f} {:.1f},{:.1f}".format(
                               *p, *c1, *c2, *q)})
         return {
-            "version": hashlib.sha1((self.network + repr(self._signature)).encode()).hexdigest()[:12],
+            "version": hashlib.sha1((self.network + repr(self._signature) + repr(
+                [_settings[k] for k in DRAWING_SETTINGS])).encode()).hexdigest()[:12],
             "network": self.network,
             "grid": [GRID_W, GRID_H],
             "width": geometry["width"],
@@ -1282,6 +1304,9 @@ class Planner:
             "stroke": _rmod.STROKE,
             "stationRadius": _rmod.STATION_R,
             "stationStroke": _rmod.STATION_STROKE_W,
+            # with spacing, each line is drawn over a paper-coloured casing this
+            # wide, so the gaps between lines carry on where they cross
+            "casing": round(2 * _rmod.LANE_STEP - _rmod.STROKE, 2) if _rmod.LANE_STEP > _rmod.STROKE + EPS else 0,
             "artists": {i: s.artists for i, s in enumerate(self.slots) if s is not None},
             "lines": out_lines,
             "stations": stations,
@@ -1305,6 +1330,8 @@ class MusicRenderer(Renderer):
         self.CELL_SIZE = CELL_SIZE
         self.PADDING = 10
         self.cell_px = CELL_SIZE / 2.0
+        self.station_dots = _settings["dots"] >= 0.5
+        self.avoid_other_stations = _settings["avoid"] >= 0.5
 
     def _conflicts(self, runs, station_groups):
         """Only lines that share track need separate lanes. MetroKit also
@@ -1372,10 +1399,12 @@ class MusicRenderer(Renderer):
         self._shape_key[id(shape)] = key
         return shape
 
-    def _line_path(self, verts_px, dirs, turns):
-        d = super()._line_path(verts_px, dirs, turns)
-        # the same route drawn the other way, so a label can always read left to right
-        d_rev = super()._line_path(verts_px[::-1], [(-a, -b) for a, b in dirs[::-1]], turns[::-1])
+    def _line_path(self, verts_px, dirs, turns, raw=None):
+        d = super()._line_path(verts_px, dirs, turns, raw)
+        # the same route drawn the other way, so a label can always read left to
+        # right (with ways round stations in it, the path itself turned round)
+        d_rev = (_reverse_path(d) if raw else
+                 super()._line_path(verts_px[::-1], [(-a, -b) for a, b in dirs[::-1]], turns[::-1]))
         self._drawn = {"d": d, "d_rev": d_rev,
                        "start": [round(verts_px[0][0], 2), round(verts_px[0][1], 2)],
                        "end": [round(verts_px[-1][0], 2), round(verts_px[-1][1], 2)]}
@@ -1386,7 +1415,23 @@ class MusicRenderer(Renderer):
         if self._drawn is not None:
             self._paths[index] = self._drawn
             self._drawn = None
-        return super()._line_color(line, index)
+        # the page colours lines itself (by artist), so MetroKit is handed the
+        # line's number as a colour, and a route dot drawn in it says whose it is
+        return f"#{index:06x}"
+
+    def _station_dots(self, shape, points):
+        found = super()._station_dots(shape, points)
+        self._dots[self._shape_key[id(shape)]] = [
+            {"tag": "circle", "attrs": {"cx": round(c[0], 2), "cy": round(c[1], 2), "r": round(r, 2)},
+             "line": int(colour[1:], 16)} for colour, c, r in found]
+        return found
+
+    def _draw_split_dot(self, dwg, shape, colours):
+        before = len(dwg.elements)
+        super()._draw_split_dot(dwg, shape, colours)
+        self._dots[self._shape_key[id(shape)]] = [
+            {"tag": "path", "attrs": {"d": x.attrib["d"]}, "line": int(x.attrib["fill"][1:], 16)}
+            for x in (el.get_xml() for el in dwg.elements[before:])]
 
     def _draw_station(self, dwg, shape):
         super()._draw_station(dwg, shape)
@@ -1409,6 +1454,7 @@ class MusicRenderer(Renderer):
         for each of `lines`, in order (with an empty "d" where there's nothing
         to draw)."""
         self._groups, self._shape_key, self._paths, self._drawn, self._stations = {}, {}, {}, None, []
+        self._dots = {}   # station key -> its route dots, each with the line it's for
         dwg = self.build_drawing(lines)
         width, height = dwg.attribs["width"], dwg.attribs["height"]
         out_lines = [self._paths.get(i, {"d": "", "d_rev": "", "start": None, "end": None})
@@ -1417,6 +1463,38 @@ class MusicRenderer(Renderer):
         for st in self._stations:
             key = st["key"]
             stations.append({"key": (int(key[0]), int(key[1])), "lines": list(self._groups.get(key, [])),
-                             "tag": st["tag"], "attrs": st["attrs"], "center": st["center"]})
+                             "tag": st["tag"], "attrs": st["attrs"], "center": st["center"],
+                             "dots": self._dots.get(key, [])})
         return {"lines": out_lines, "stations": stations, "width": width, "height": height}
 
+
+
+def _reverse_path(d: str) -> str:
+    """An SVG path of M, L and A commands (as MetroKit writes them), travelled
+    the other way: the same points in reverse, each arc swept the other way."""
+    toks = d.replace(",", " ").split()
+    start, segs, i = None, [], 0
+    while i < len(toks):
+        cmd = toks[i]
+        if cmd == "M":
+            start = (toks[i + 1], toks[i + 2])
+            i += 3
+        elif cmd == "L":
+            segs.append(("L", None, (toks[i + 1], toks[i + 2])))
+            i += 3
+        elif cmd == "A":
+            segs.append(("A", toks[i + 1:i + 6], (toks[i + 6], toks[i + 7])))
+            i += 8
+        else:
+            raise ValueError(f"unexpected path command {cmd!r}")
+    points = [start] + [s[2] for s in segs]
+    out = [f"M {points[-1][0]},{points[-1][1]}"]
+    for k in range(len(segs) - 1, -1, -1):
+        kind, arc, _ = segs[k]
+        to = points[k]
+        if kind == "L":
+            out.append(f"L {to[0]},{to[1]}")
+        else:
+            rx, ry, rot, large, sweep = arc
+            out.append(f"A {rx},{ry} {rot} {large} {1 - int(sweep)} {to[0]},{to[1]}")
+    return " ".join(out)

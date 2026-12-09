@@ -141,7 +141,7 @@ def api_services():
 def api_settings():
     """Change the map's settings (from the side bar): any of those in
     layout.SETTING_RANGES, or {"reset": true} for all of them as they start.
-    Every map is made afresh with them."""
+    Every map is made afresh with them (or, for the drawing settings, redrawn)."""
     global _settings_changed
     body = request.get_json(silent=True) or {}
     values = {}

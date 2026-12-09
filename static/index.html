@@ -64,8 +64,26 @@
         <input type="range" id="songs" data-setting="songs" min="20" max="400" step="5" value="400" aria-describedby="settings-note">
         <div class="side-range-ends" aria-hidden="true"><span>20 (the queue)</span><span>All</span></div>
       </div>
+      <div class="side-range">
+        <div class="side-range-top">
+          <label for="spacing">Spacing</label>
+          <output id="spacing-value" for="spacing">None</output>
+        </div>
+        <input type="range" id="spacing" data-setting="spacing" min="0" max="24" step="1" value="0" aria-describedby="settings-note">
+        <div class="side-range-ends" aria-hidden="true"><span>Touching</span><span>Wide gaps</span></div>
+      </div>
+      <label class="side-switch">
+        <input type="checkbox" role="switch" id="avoid" data-setting="avoid" checked aria-describedby="settings-note">
+        <span class="side-switch-text">Go round stations a line skips</span>
+        <span class="side-switch-track" aria-hidden="true"></span>
+      </label>
+      <label class="side-switch">
+        <input type="checkbox" role="switch" id="dots" data-setting="dots" aria-describedby="settings-note">
+        <span class="side-switch-text">Route dots in stations</span>
+        <span class="side-switch-track" aria-hidden="true"></span>
+      </label>
       <button class="btn ghost side-reset" id="reset-settings" type="button" disabled>Reset to defaults</button>
-      <p class="side-note side-settings-note" id="settings-note">Magnetism: how strongly lines run together on shared track (below 0, how hard they keep apart). Songs: how many are on the map, the queue and the song playing always among them. Letting go of a slider draws a new map.</p>
+      <p class="side-note side-settings-note" id="settings-note">Magnetism: how strongly lines run together on shared track (below 0, how hard they keep apart). Songs: how many are on the map, the queue and the song playing always among them. Spacing: the gap between lines side by side, and round the stations they skip. Letting go of a slider draws a new map; spacing and the switches redraw this one.</p>
     </div>
     <details class="side-host">
       <summary class="side-host-toggle"><span class="side-label">Host your own</span><svg class="side-host-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="#000" stroke-width="2"/></svg></summary>
