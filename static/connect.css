@@ -60,7 +60,8 @@ button { font-family: var(--font); }
 h1 { margin: 0 0 11px; font: 700 24px/1.1 var(--font); letter-spacing: -0.005em; }
 
 .row {
-  display: flex; align-items: stretch; width: 100%; height: calc(var(--row) + 2 * var(--rule));
+  /* --row high inside its rule, however thick the rule comes out on screen */
+  display: flex; align-items: stretch; box-sizing: content-box; align-self: stretch; height: var(--row);
   padding: 0; margin: 0 0 14px; border: var(--rule) solid #000; background: #fff; color: #000;
   cursor: pointer; text-align: left;
 }
@@ -80,22 +81,25 @@ h1 { margin: 0 0 11px; font: 700 24px/1.1 var(--font); letter-spacing: -0.005em;
 .row-title, .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 0.25em; margin-bottom: -0.25em; }
 .row-title { font: 500 16px/1.05 var(--font); }
 .row-sub { font: 600 11px/1.1 var(--font); }
-.row-go { flex: none; width: var(--row); display: grid; place-items: center; border-left: var(--rule) solid #000; }
+/* a black square as tall as the row inside its rule, the arrow inset by the same on every side */
+.row-go { flex: none; box-sizing: content-box; width: var(--row); padding: 0; display: grid; place-items: center; background: #000; }
 /* the Now Playing card's Next up arrow, at the same size for the row (64px in its 78px row),
    turned to point up and on (as the history card's now-playing arrow is) */
-.row-go svg { width: calc(var(--row) * 64 / 78); height: calc(var(--row) * 64 / 78); fill: #000; display: block; rotate: -90deg; transition: translate 0.2s ease; }
+.row-go svg { width: calc(var(--row) * 64 / 78); height: calc(var(--row) * 64 / 78); fill: var(--accent); display: block; rotate: -90deg; transition: scale 0.2s ease; }
 
-.row:hover:not(:disabled) .row-go svg { translate: 2px -2px; }
-.row:active:not(:disabled) .row-go { background: #000; }
-.row:active:not(:disabled) .row-go svg { fill: #fff; }
+.row:hover:not(:disabled) .row-go svg { scale: 1.14; }
+.row:active:not(:disabled) .row-go { background: var(--accent); }
+.row:active:not(:disabled) .row-go svg { fill: #000; }
 .row:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .row:disabled { cursor: default; }
 .row.waiting .row-go svg { animation: nudge 0.9s ease-in-out infinite; }
-@keyframes nudge { 50% { translate: 3px -3px; } }
+@keyframes nudge { 50% { scale: 1.14; } }
 /* not set up on this server: greyed out */
 .row.off { border-color: #c8c8c8; color: var(--muted); }
-.row.off .row-icon, .row.off .row-go { border-color: #c8c8c8; }
-.row.off .row-icon svg, .row.off .row-go svg { fill: #c8c8c8; }
+.row.off .row-icon { border-color: #c8c8c8; }
+.row.off .row-icon svg { fill: #c8c8c8; }
+.row.off .row-go { background: #c8c8c8; }
+.row.off .row-go svg { fill: #fff; }
 .row.off .bullet { background: #d0d0d0; }
 
 .error { margin: -4px 0 14px; font: 600 12px/1.35 var(--font); color: #e03d33; }
