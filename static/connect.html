@@ -2,51 +2,53 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Connect music · Music Metro</title>
 <link rel="icon" type="image/png" sizes="64x64" href="/static/icons/favicon-64.png">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="/static/connect.css">
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="Back to the map">
-      <img class="brand-mark" src="/static/icons/icon-128.png" width="44" height="44" alt="">
-      <span class="brand-name">Music Metro</span>
-    </a>
-  </header>
+  <!-- lines, rivers and parks round the edges, made up afresh each visit (connect.js) -->
+  <svg id="scenery" aria-hidden="true"></svg>
 
-  <main class="connect">
-    <p class="label">Connect music</p>
+  <a class="brand" id="brand" href="/" aria-label="Back to the map">
+    <img src="/static/icons/icon-128.png" width="48" height="48" alt="">
+  </a>
+
+  <main class="connect" id="connect">
     <h1>Where do you listen?</h1>
 
-    <section class="service" id="spotify" aria-labelledby="spotify-name">
-      <div class="service-bar"><span id="spotify-name">Spotify</span><span class="service-state" id="spotify-state" hidden></span></div>
-      <div class="service-body">
-        <span class="bullet" style="--c:#00933c">S</span>
-        <div class="service-text">
-          <p class="service-lead">Follows what you play on any phone, computer or speaker.</p>
-          <p class="service-note">Playing songs from the map needs Spotify Premium.</p>
-          <p class="service-error" id="spotify-error" hidden></p>
-        </div>
-      </div>
-      <button class="service-btn" id="spotify-btn" type="button" disabled>Connect Spotify</button>
-    </section>
+    <button class="row" id="spotify-btn" type="button" disabled>
+      <span class="row-icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.160 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
+      </span>
+      <span class="row-main">
+        <span class="bullet" style="--c:#5eb452">S1</span>
+        <span class="row-text">
+          <span class="row-title" id="spotify-title">Connect Spotify</span>
+          <span class="row-sub" id="spotify-sub">Watch songs play from any device.</span>
+        </span>
+      </span>
+      <span class="row-go"><svg viewBox="0 0 34 34" aria-hidden="true"><polygon points="12,4 30,4 30,22 24.2,16.2 9.6,30.8 3.2,24.4 17.8,9.8"/></svg></span>
+    </button>
 
-    <section class="service" id="apple" aria-labelledby="apple-name">
-      <div class="service-bar"><span id="apple-name">Apple Music</span><span class="service-state" id="apple-state" hidden></span></div>
-      <div class="service-body">
-        <span class="bullet" style="--c:#ee352e">A</span>
-        <div class="service-text">
-          <p class="service-lead">Music Metro becomes the player: songs play in this tab.</p>
-          <p class="service-note">Needs an Apple Music subscription. Apple doesn't share what plays on your other devices.</p>
-          <p class="service-error" id="apple-error" hidden></p>
-        </div>
-      </div>
-      <button class="service-btn" id="apple-btn" type="button" disabled>Connect Apple Music</button>
-    </section>
+    <button class="row" id="apple-btn" type="button" disabled>
+      <span class="row-icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.960-1.040-2.040.027-3.910 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.090 1.013 1.454 2.208 3.090 3.792 3.039 1.520-.065 2.090-.987 3.935-.987 1.831 0 2.350.987 3.960.948 1.637-.026 2.676-1.480 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.220-4.857-.026-3.040 2.480-4.494 2.597-4.559-1.429-2.090-3.623-2.324-4.390-2.376-2-.156-3.675 1.090-4.610 1.090zM15.530 3.830c.843-1.012 1.400-2.427 1.245-3.830-1.207.052-2.662.805-3.532 1.818-.780.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>
+      </span>
+      <span class="row-main">
+        <span class="bullet" style="--c:#e03d33">A2</span>
+        <span class="row-text">
+          <span class="row-title" id="apple-title">Connect Apple Music</span>
+          <span class="row-sub" id="apple-sub">Music plays from this tab only.</span>
+        </span>
+      </span>
+      <span class="row-go"><svg viewBox="0 0 34 34" aria-hidden="true"><polygon points="12,4 30,4 30,22 24.2,16.2 9.6,30.8 3.2,24.4 17.8,9.8"/></svg></span>
+    </button>
 
-    <a class="back" href="/">Back to the map</a>
+    <p class="error" id="error" role="alert" hidden></p>
+    <a class="back" id="back" href="/">Return to demo</a>
   </main>
 
   <script src="/static/connect.js"></script>

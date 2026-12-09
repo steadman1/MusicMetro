@@ -1,65 +1,101 @@
-/* The Connect music page: pick Spotify or Apple Music. In the map's style:
-   2px black rules, the line bullets, the yellow accent. */
+/* The Connect music page: pick Spotify or Apple Music, on rows like a
+   station's signs (the service, its line bullet, a yellow arrow on black),
+   with made-up lines, rivers and parks round the edges. */
 :root {
-  --bg: #fff;
-  --muted: #777;
-  --accent: #fccc0a;
+  --accent: #fbea55;
+  --water: #d8e7fb;   /* as on the map */
+  --park: #d6efe0;
+  --muted: #8a8a8a;
+  --rule: 1.5px;
+  --row: 34px;
   --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html, body { height: 100%; }
 body {
-  margin: 0; min-height: 100vh; background: var(--bg); color: #000;
-  font-family: var(--font);
-  /* the map's dotted grid, faintly */
-  background-image: radial-gradient(#ddd 1.5px, transparent 1.6px);
-  background-size: 28px 28px;
+  margin: 0; background: #fff; color: #000; font-family: var(--font);
+  overflow: hidden;
+  display: grid; place-items: center;
+  min-height: 100vh; min-height: 100dvh;
 }
 button { font-family: var(--font); }
 
-.topbar { padding: 14px 18px 0; }
-.brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; color: #000; }
-.brand-mark { display: block; width: 44px; height: 44px; transition: transform 0.2s ease; }
-.brand:hover .brand-mark { transform: scale(1.06); }
-.brand-name { font: 700 20px/1 var(--font); letter-spacing: 0.02em; text-transform: uppercase; }
-.brand:focus-visible { outline: 2px solid #000; outline-offset: 3px; }
+/* ---------- the scenery ---------- */
+#scenery { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: hidden; }
+.sc-park { fill: var(--park); }
+.sc-river { fill: none; stroke: var(--water); stroke-linejoin: round; stroke-linecap: butt; }
+.sc-line { fill: none; stroke-linecap: butt; stroke-linejoin: round; }
+.sc-station { fill: #fff; stroke: #000; }
+.sc-car { transition: opacity 0.3s; }
+#scenery g { transition: opacity 0.5s ease; }
+#scenery .fresh { opacity: 0; }
+.sc-line.draw { animation: draw 1.6s cubic-bezier(.6,.1,.2,1) both; }
+@keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
+.sc-station.pop { animation: pop 0.6s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
+@keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
 
+/* ---------- the logo ---------- */
+.brand { position: fixed; z-index: 2; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); display: block; }
+.brand img { display: block; width: 48px; height: 48px; transition: transform 0.2s ease; }
+.brand:hover img { transform: scale(1.06); }
+.brand:focus-visible { outline: 2px solid #000; outline-offset: 3px; border-radius: 12px; }
+
+/* ---------- the choices ---------- */
 .connect {
-  width: min(560px, calc(100vw - 32px)); margin: 0 auto; padding: 36px 0 48px;
-  display: flex; flex-direction: column; gap: 18px;
+  position: relative; z-index: 1;
+  width: min(400px, calc(100vw - 94px));
+  display: flex; flex-direction: column;
 }
-.label { margin: 0; font: 700 11px/1 var(--font); letter-spacing: 0.12em; text-transform: uppercase; }
-h1 { margin: -6px 0 6px; font: 700 clamp(30px, 7vw, 44px)/1.05 var(--font); letter-spacing: -0.01em; }
+h1 { margin: 0 0 11px; font: 700 24px/1.1 var(--font); letter-spacing: -0.005em; }
 
-/* each service is a card like Now Playing: a black status bar over a white body */
-.service { background: #000; padding: 0 2px 2px; display: flex; flex-direction: column; gap: 2px; }
-.service-bar {
-  height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px;
-  color: var(--accent); font: 700 15px/1 var(--font); letter-spacing: 0.08em; text-transform: uppercase;
+.row {
+  display: flex; align-items: stretch; width: 100%; height: calc(var(--row) + 2 * var(--rule));
+  padding: 0; margin: 0 0 14px; border: var(--rule) solid #000; background: #fff; color: #000;
+  cursor: pointer; text-align: left;
 }
-.service-state { color: #fff; font-size: 11px; letter-spacing: 0.12em; }
-.service-body { background: #fff; display: flex; gap: 16px; align-items: flex-start; padding: 16px; }
+.row-icon {
+  flex: none; width: var(--row); display: grid; place-items: center;
+  border-right: var(--rule) solid #000;
+}
+.row-icon svg { width: 23px; height: 23px; fill: #000; }
+.row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 0 6px 0 5px; }
 .bullet {
-  flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%;
-  background: var(--c); color: #fff; font: 700 30px/1 var(--font);
+  flex: none; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%;
+  background: var(--c); color: #fff; font: 700 11px/1 var(--font); letter-spacing: -0.02em;
 }
-.service-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.service-text p { margin: 0; }
-.service-lead { font: 700 19px/1.2 var(--font); }
-.service-note { font-size: 14px; line-height: 1.4; color: var(--muted); }
-.service-error { font-size: 14px; line-height: 1.4; color: #ee352e; font-weight: 700; }
+.row-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.row-title, .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-title { font: 500 16px/1.05 var(--font); }
+.row-sub { font: 600 11px/1.1 var(--font); }
+.row-go { flex: none; width: var(--row); background: #000; display: grid; place-items: center; }
+.row-go svg { width: 100%; height: 100%; fill: var(--accent); transition: transform 0.2s ease; }
 
-.service-btn {
-  height: 52px; cursor: pointer; border: 0; background: var(--accent); color: #000;
-  font: 700 15px/1 var(--font); letter-spacing: 0.1em; text-transform: uppercase;
-}
-.service-btn:hover:not(:disabled) { background: #fff; }
-.service-btn:active:not(:disabled) { background: #000; color: var(--accent); }
-.service-btn:disabled { background: #fff; color: #000; opacity: 1; cursor: default; }
-.service-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: -6px; }
+.row:hover:not(:disabled) .row-go svg { transform: translate(2px, -2px); }
+.row:active:not(:disabled) .row-go { background: var(--accent); }
+.row:active:not(:disabled) .row-go svg { fill: #000; }
+.row:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.row:disabled { cursor: default; }
+.row.waiting .row-go svg { animation: nudge 0.9s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translate(3px, -3px); } }
 /* not set up on this server: greyed out */
-.service.off .bullet { background: #d0d0d0; }
-.service.off .service-btn { color: var(--muted); }
+.row.off { border-color: #c8c8c8; color: var(--muted); }
+.row.off .row-icon { border-color: #c8c8c8; }
+.row.off .row-icon svg { fill: #c8c8c8; }
+.row.off .bullet { background: #d0d0d0; }
+.row.off .row-go { background: #c8c8c8; }
+.row.off .row-go svg { fill: #fff; }
 
-.back { align-self: flex-start; color: #000; font: 700 13px/1 var(--font); letter-spacing: 0.1em; text-transform: uppercase; }
+.error { margin: -4px 0 14px; font: 600 12px/1.35 var(--font); color: #e03d33; }
+
+.back {
+  align-self: flex-start; margin-top: -1px; color: #000;
+  font: 700 12px/1 var(--font); letter-spacing: 0.02em; text-transform: uppercase;
+  text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 2px;
+}
 .back:hover { text-decoration: none; }
+.back:focus-visible { outline: 2px solid #000; outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-line.draw, .sc-station.pop { animation: none; }
+}
