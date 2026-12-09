@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import os
 import secrets
-import time
 from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
@@ -75,7 +74,6 @@ def save_settings() -> None:
 
 
 load_settings()
-_settings_changed = 0.0   # when the map was last made afresh from the side bar
 # Apple Music: a MusicKit key from your Apple Developer account (the .p8 file)
 apple = AppleMusic(
     os.environ.get("APPLE_TEAM_ID", ""),
@@ -142,7 +140,6 @@ def api_settings():
     """Change the map's settings (from the side bar): any of those in
     layout.SETTING_RANGES, or {"reset": true} for all of them as they start.
     Every map is made afresh with them (or, for the drawing settings, redrawn)."""
-    global _settings_changed
     body = request.get_json(silent=True) or {}
     values = {}
     if body.get("reset") is True:   # every setting back to how it starts
@@ -156,9 +153,6 @@ def api_settings():
         values[name] = v
     if not values:
         return jsonify(ok=False, error="Nothing to change."), 400
-    if time.time() - _settings_changed < 1.0:
-        return jsonify(ok=False, error="One change a second, please.", settings=settings()), 429
-    _settings_changed = time.time()
     before = settings()
     listening.set_settings(values)
     if settings() != before:
