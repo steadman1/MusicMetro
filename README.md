@@ -42,7 +42,7 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 - **Scroll** with two fingers on a trackpad to move the camera around the map (like dragging, it stops following the train).
 - **Drag** to move around the map; it stops at the map's edges, with room to bring any station out from under the Now Playing card. The view frames the train: the song playing and the track joined to it without a break, back through your last few plays and on through the queue (a flight ends it, so the view never zooms out to the whole map).
 - **Move around** by dragging the map (hold the left or middle mouse button, or one finger).
-- **Follow** (just above the Now Playing card; until you connect, **Connect Spotify** sits beside it), or a click on the car in the progress bar, keeps the camera on the train car as it moves. The button tucks away under the card while you're following and slides back up when you stop. You can still zoom in and out; dragging the map stops following.
+- **Follow** (just above the Now Playing card; until you connect, **Connect music** sits beside it: it opens a page where you pick Spotify or Apple Music), or a click on the car in the progress bar, keeps the camera on the train car as it moves. The button tucks away under the card while you're following and slides back up when you stop. You can still zoom in and out; dragging the map stops following.
 - **Double-click** the map to bring the view back to the train.
 - **Play**: while Spotify is paused, the progress bar says **Paused** by the time, and a **Play** button to the right of Follow carries on where it stopped.
 - **Click the logo** (top left) to open the side bar (the name Music Metro appears beside the logo), with **Disconnect Spotify** in it (and **Connect** or **Disconnect Apple Music**, when the server has an Apple Music key); click the logo again, outside the bar or press Esc to close it.
@@ -82,7 +82,7 @@ You need Python 3.10+ and a Spotify account.
    python app.py
    ```
 
-   Open <http://127.0.0.1:5000> and press **Connect Spotify** (above the Now Playing card, beside Follow). Use `127.0.0.1`, not `localhost`: Spotify only accepts the redirect on the exact address you registered.
+   Open <http://127.0.0.1:5000> and press **Connect music** (above the Now Playing card, beside Follow), then **Connect Spotify**. The side bar the logo opens has a **Connect Spotify** button too. Use `127.0.0.1`, not `localhost`: Spotify only accepts the redirect on the exact address you registered.
 
 ### Reaching it from another address
 
@@ -122,7 +122,7 @@ Music Metro can play Apple Music too. Apple's web API can't see what's playing o
    APPLE_PRIVATE_KEY_PATH=AuthKey_XYZ9876543.p8
    ```
 
-3. Restart Music Metro. **Connect Apple Music** appears beside Connect Spotify (and in the side bar the logo opens); it opens Apple's sign-in. Connecting is per browser and takes over from Spotify in that browser; **Disconnect Apple Music** in the side bar goes back.
+3. Restart Music Metro. **Connect Apple Music** appears on the Connect music page (and in the side bar the logo opens); it opens Apple's sign-in. Connecting is per browser and takes over from Spotify in that browser; **Disconnect Apple Music** in the side bar goes back.
 
 The server only signs the **developer token** MusicKit needs (ES256, a week at a time), so the private key never leaves it; your Apple Music sign-in stays in your browser. The page sends the server what its player has (the song, where it is, the queue, your recently played songs and your library's latest 200 songs for the spare lines) and gets the map back. Songs played in the page are remembered in the browser with when they were played; Apple's own recently played list (from any device) fills in after them.
 

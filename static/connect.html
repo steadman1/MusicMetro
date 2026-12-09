@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect music · Music Metro</title>
+<link rel="icon" type="image/png" sizes="64x64" href="/static/icons/favicon-64.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/connect.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Back to the map">
+      <img class="brand-mark" src="/static/icons/icon-128.png" width="44" height="44" alt="">
+      <span class="brand-name">Music Metro</span>
+    </a>
+  </header>
+
+  <main class="connect">
+    <p class="label">Connect music</p>
+    <h1>Where do you listen?</h1>
+
+    <section class="service" id="spotify" aria-labelledby="spotify-name">
+      <div class="service-bar"><span id="spotify-name">Spotify</span><span class="service-state" id="spotify-state" hidden></span></div>
+      <div class="service-body">
+        <span class="bullet" style="--c:#00933c">S</span>
+        <div class="service-text">
+          <p class="service-lead">Follows what you play on any phone, computer or speaker.</p>
+          <p class="service-note">Playing songs from the map needs Spotify Premium.</p>
+          <p class="service-error" id="spotify-error" hidden></p>
+        </div>
+      </div>
+      <button class="service-btn" id="spotify-btn" type="button" disabled>Connect Spotify</button>
+    </section>
+
+    <section class="service" id="apple" aria-labelledby="apple-name">
+      <div class="service-bar"><span id="apple-name">Apple Music</span><span class="service-state" id="apple-state" hidden></span></div>
+      <div class="service-body">
+        <span class="bullet" style="--c:#ee352e">A</span>
+        <div class="service-text">
+          <p class="service-lead">Music Metro becomes the player: songs play in this tab.</p>
+          <p class="service-note">Needs an Apple Music subscription. Apple doesn't share what plays on your other devices.</p>
+          <p class="service-error" id="apple-error" hidden></p>
+        </div>
+      </div>
+      <button class="service-btn" id="apple-btn" type="button" disabled>Connect Apple Music</button>
+    </section>
+
+    <a class="back" href="/">Back to the map</a>
+  </main>
+
+  <script src="/static/connect.js"></script>
+</body>
+</html>

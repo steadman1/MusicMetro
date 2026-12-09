@@ -79,7 +79,7 @@
   const $ = (id) => document.getElementById(id);
   const els = {
     map: $("map"), tip: $("tip"), empty: $("empty"),
-    pill: $("mode-pill"), auth: $("auth-btn"), logout: $("logout-btn"), toast: $("toast"),
+    pill: $("mode-pill"), connect: $("connect-btn"), spotifySideBtn: $("spotify-side-btn"), logout: $("logout-btn"), toast: $("toast"),
     np: $("np"), bar: $("np-bar"), elapsed: $("np-elapsed"), track: $("np-track"),
     hatch: $("np-hatch"), carEdge: $("np-car-edge"), car: $("np-car"), title: $("np-title"), badge: $("np-badge"),
     play: $("play-btn"), paused: $("np-paused"), length: $("np-length"),
@@ -88,7 +88,7 @@
     artist: $("np-artist"), album: $("np-album"), nextBadge: $("next-badge"), nextTitle: $("next-title"),
     nextArtist: $("next-artist"), arr: $("np-arr"), later: $("np-later"),
     npQueue: $("np-queue"), sheetBackdrop: $("sheet-backdrop"), nextHandle: $("next-handle"), nextRow: document.querySelector(".np-next"),
-    appleBtn: $("apple-btn"), appleSideBtn: $("apple-side-btn"), appleLabel: $("apple-label"), appleNote: $("apple-note"),
+    appleSideBtn: $("apple-side-btn"), appleLabel: $("apple-label"), appleNote: $("apple-note"),
     emptyText: $("empty-text"),
   };
 
@@ -615,7 +615,6 @@
     }
   }
 
-  els.appleBtn.addEventListener("click", connectApple);
   els.appleSideBtn.addEventListener("click", () => (apple.on ? disconnectApple() : connectApple()));
 
   // Play a song from the map: it, then the rest of the queue as it was.
@@ -712,28 +711,29 @@
     } else {
       els.pill.className = "pill demo";
       els.pill.textContent = "Demo";
-      els.pill.title = `An invented listening session. Connect Spotify${snap.apple ? " or Apple Music" : ""} to see yours.`;
+      els.pill.title = "An invented listening session. Connect your music to see yours.";
       els.pill.hidden = false;
     }
     // Apple Music: offered when the server has a key (MusicKit loads early,
     // so its sign-in window opens straight from the click)
     const appleOn = snap.mode === "apple";
-    els.appleBtn.hidden = !snap.apple || snap.mode !== "demo" || forceDemo;
     els.appleLabel.hidden = els.appleNote.hidden = els.appleSideBtn.hidden = !snap.apple || forceDemo;
     els.appleNote.textContent = appleOn ? "Connected: playing in this tab" : "Not connected";
     els.appleSideBtn.textContent = appleOn ? "Disconnect Apple Music" : "Connect Apple Music";
     if (snap.apple && !forceDemo && !apple.mk && !apple.loading && !apple.failed) appleKit().catch(() => {});
     els.emptyText.textContent = appleOn ? "Nothing played yet — songs you play on Apple Music show up here."
       : "Play something on Spotify — stations appear as you listen.";
-    els.auth.hidden = snap.authed || appleOn;
+    // above the Now Playing card: Connect music (a page to pick Spotify or Apple Music)
+    els.connect.hidden = snap.authed || appleOn;
+    // the side bar: each service's own button
+    els.spotifySideBtn.hidden = snap.authed || !snap.configured;
     els.logout.hidden = !snap.authed;
-    els.sideNote.textContent = !snap.authed ? "Not connected: showing the demo"
+    els.sideNote.textContent = !snap.authed ? (appleOn ? "Not connected" : "Not connected: showing the demo")
       : snap.me && snap.me.name ? `Connected as ${snap.me.name}` : "Connected";
-    if (!snap.configured) {
-      els.auth.setAttribute("aria-disabled", "true");
-      els.auth.title = "Set SPOTIFY_CLIENT_ID in .env and restart the server";
-    }
   }
+
+  // connecting Spotify from the side bar: this browser stops playing Apple Music
+  els.spotifySideBtn.addEventListener("click", () => localStorage.removeItem(APPLE_SOURCE_KEY));
 
   els.logout.addEventListener("click", async () => {
     await fetch("/logout", { method: "POST" });
@@ -3519,6 +3519,10 @@
 
   // ---------- start ----------
 
+  if (params.get("connected") === "apple" && apple.on) {   // back from the Connect music page
+    toast("Apple Music connected: pick a song on the map to play it here.", "ok");
+    history.replaceState(null, "", location.pathname);
+  }
   const authError = params.get("auth_error");
   if (authError) {
     toast(`Spotify sign-in failed (${authError}). Try again.`);

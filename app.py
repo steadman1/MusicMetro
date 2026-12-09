@@ -69,7 +69,7 @@ def redirect_uri_for(host: str) -> str:
 def no_stale_pages(resp):
     """Have the browser check for a newer page, script or stylesheet every
     time, so changes show up on a plain reload."""
-    if request.path == "/" or request.path.startswith("/static/"):
+    if request.path in ("/", "/connect") or request.path.startswith("/static/"):
         resp.headers["Cache-Control"] = "no-cache"
     return resp
 
@@ -77,6 +77,23 @@ def no_stale_pages(resp):
 @app.get("/")
 def index():
     return send_from_directory(os.path.join(ROOT, "static"), "index.html")
+
+
+@app.get("/connect")
+def connect():
+    """Pick a music service: Spotify or Apple Music."""
+    return send_from_directory(os.path.join(ROOT, "static"), "connect.html")
+
+
+@app.get("/api/services")
+def api_services():
+    """Which services this server is set up for, and whether Spotify is
+    connected (Apple Music is connected per browser, so the page knows)."""
+    me = client.profile() if client.authed else None
+    return jsonify(
+        spotify={"configured": bool(CLIENT_ID), "connected": client.authed, "name": (me or {}).get("name") or ""},
+        apple={"configured": apple.configured},
+    )
 
 
 @app.get("/login")
