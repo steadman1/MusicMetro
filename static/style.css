@@ -52,6 +52,7 @@ body.side-open .side-backdrop { opacity: 1; }
 .side {
   position: fixed; top: 0; bottom: 0; left: 0; z-index: 5; width: min(320px, 86vw);
   display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #000 transparent;   /* as the queue's */
   background: #fff; border-right: 2px solid #000;
   transform: translateX(-102%); transition: transform 0.35s cubic-bezier(.2, .8, .2, 1);
 }
@@ -77,10 +78,18 @@ body.side-open .side { transform: none; }
 .side-range input[type="range"]:focus-visible { outline: 2px solid #000; outline-offset: 4px; }
 .side-range input[type="range"]:disabled { opacity: 0.5; cursor: progress; }
 /* how to host your own, at the bottom of the side bar, above the credits */
-.side-host {
-  margin: auto 0 0; padding: 18px 22px 16px; border-top: 2px solid #000;
-  display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45;
+/* Host your own: a section that opens from its heading (closed at first) */
+.side-host { margin: auto 0 0; border-top: 2px solid #000; font-size: 13px; line-height: 1.45; }
+.side-host-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 18px 22px 16px; cursor: pointer; list-style: none; user-select: none;
 }
+.side-host-toggle::-webkit-details-marker { display: none; }
+.side-host-toggle:hover { background: #f4f4f4; }
+.side-host-toggle:focus-visible { outline: 2px solid #000; outline-offset: -4px; }
+.side-host-chev { width: 12px; height: 8px; flex: none; transition: transform 0.2s ease; }
+.side-host[open] .side-host-chev { transform: rotate(180deg); }
+.side-host-body { padding: 0 22px 16px; display: flex; flex-direction: column; gap: 8px; }
 .side-host p { margin: 0; }
 .side-host a { color: #000; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; word-break: break-word; }
 .side-steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 5px; color: #333; }
