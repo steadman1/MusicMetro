@@ -7,6 +7,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="/static/icons/favicon-64.png">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="/static/connect.css">
+<script src="/static/theme.js"></script>
 </head>
 <body>
   <!-- lines, rivers and parks round the edges, made up afresh each visit (connect.js) -->
@@ -15,6 +16,11 @@
   <a class="brand" id="brand" href="/" aria-label="Back to the map">
     <img src="/static/icons/icon-128.png" width="48" height="48" alt="">
   </a>
+
+  <!-- light or dark mode, as on the map (theme.js) -->
+  <button class="theme-btn" id="theme-btn" type="button" aria-label="Dark mode" aria-pressed="false" title="Dark mode">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 3.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg>
+  </button>
 
   <main class="connect" id="connect">
     <h1>Where do you listen?</h1>

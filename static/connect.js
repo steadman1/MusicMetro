@@ -119,10 +119,20 @@
 
   const SVGNS = "http://www.w3.org/2000/svg";
   const svg = $("scenery");
-  // the map's colours (app.js): the New York subway's, ten of them
-  const COLORS = ["#fccc0a", "#ee352e", "#0039a6", "#00933c", "#b933ad", "#ff6319", "#996633", "#7dcb55", "#a7a9ac", "#00add0"];
-  const TEXT_ON = { "#fccc0a": "#000", "#7dcb55": "#000" };
-  const CAR_ON = { "#a7a9ac": "#000", "#00add0": "#000" };   // the car darker on these lines (app.js)
+  // the map's colours, the light mode's or the dark mode's (theme.js)
+  const palette = () => window.MMTheme.palette();
+  // the car's shade on a line: a deeper one (as on the map, app.js)
+  function carShade(colour) {
+    const p = palette();
+    if (p.carOn[colour] || p.textOn[colour]) return p.carOn[colour] || p.textOn[colour];
+    if (!window.MMTheme.dark) return "#fff";   // the subway's white text
+    const n = parseInt(colour.slice(1), 16);
+    const lum = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+      v /= 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    return lum > 0.4 ? "#000" : "#fff";
+  }
   // the map's car: the design's tag, 4.5px in from each edge of its line
   const CAR_INSET = 4.5;
   const CAR_D = "M0 1C0 0.447715 0.447715 0 1 0H17.1509C17.7061 0 18.2503 0.154057 18.7232 0.445025L23.1161 3.14834C23.7506 3.53883 23.7506 4.46117 23.1161 4.85166L18.7232 7.55498C18.2503 7.84594 17.7061 8 17.1509 8H1C0.447716 8 0 7.55228 0 7V1Z";
@@ -169,6 +179,16 @@
     draw(map, W, H, s);
   }
 
+  // light or dark mode switched (theme.js): the lines and their trains in its colours
+  window.addEventListener("themechange", () => {
+    const colours = palette().colors;
+    for (const node of svg.querySelectorAll("[data-slot]")) {
+      const colour = colours[Number(node.dataset.slot) % colours.length];
+      if (node.classList.contains("car")) node.style.setProperty("--k", carShade(colour));
+      else node.setAttribute("stroke", colour);
+    }
+  });
+
   function draw(map, W, H, s) {
     const first = !scene;
     svg.setAttribute("viewBox", [map.origin[0], map.origin[1], W / s, H / s].map((v) => v.toFixed(1)).join(" "));
@@ -189,11 +209,12 @@
     const gLines = el("g", {}, g), gStations = el("g", {}, g);
     const trains = [];
     map.lines.forEach((ln, i) => {
-      const colour = COLORS[ln.slot % COLORS.length];
-      const path = el("path", { class: "line", d: ln.d, stroke: colour, "stroke-width": map.stroke }, gLines);
+      const colours = palette().colors;
+      const colour = colours[ln.slot % colours.length];
+      const path = el("path", { class: "line", d: ln.d, stroke: colour, "stroke-width": map.stroke, "data-slot": ln.slot }, gLines);
       // its train, just over its line (as on the map)
-      const car = el("g", { class: "car" }, gLines);
-      car.style.setProperty("--k", CAR_ON[colour] || TEXT_ON[colour] || "#fff");
+      const car = el("g", { class: "car", "data-slot": ln.slot }, gLines);
+      car.style.setProperty("--k", carShade(colour));
       const body = el("polygon", { class: "car-body" }, car);
       const tint = el("polygon", { class: "car-tint" }, car);
       const len = path.getTotalLength();

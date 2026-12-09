@@ -2,6 +2,9 @@
    station's signs (the service, its line bullet, a yellow arrow on black),
    with made-up lines, rivers and parks round the edges. */
 :root {
+  --ink: #000;
+  --paper: #fff;
+  --off: #c8c8c8;     /* a choice not set up on this server */
   --accent: #fbea55;
   --water: #d8e7fb;   /* as on the map */
   --park: #d6efe0;
@@ -11,11 +14,24 @@
   --row: 34px;
   --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
+/* dark mode, as on the map (style.css, theme.js) */
+html.dark {
+  color-scheme: dark;
+  --ink: #fff;
+  --paper: #000;
+  --off: #444;
+  --water: #0f2240;
+  --park: #0c2a19;
+  --dot: #2e2e2e;
+}
+/* the rows' line bullets in the map's dark colours (theme.js) */
+html.dark #spotify-btn .bullet { --c: #22c064 !important; }
+html.dark #apple-btn .bullet { --c: #ff5a4f !important; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
-  margin: 0; background: #fff; color: #000; font-family: var(--font);
+  margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font);
   overflow: hidden;
   display: grid; place-items: center;
   min-height: 100vh; min-height: 100dvh;
@@ -36,7 +52,7 @@ button { font-family: var(--font); }
 .car { transition: opacity 0.4s; }
 .car-body { fill: var(--k, #000); fill-opacity: 0.1; }
 .car-tint { fill: var(--k, #000); fill-opacity: 0.6; mix-blend-mode: overlay; }
-.station .shape { fill: #fff; stroke: #000; stroke-width: var(--station-stroke, 4.5); }
+.station .shape { fill: var(--paper); stroke: var(--ink); stroke-width: var(--station-stroke, 4.5); }
 .station.pop { animation: pop 0.7s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
 @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
 
@@ -45,8 +61,19 @@ button { font-family: var(--font); }
 .brand { position: fixed; z-index: 2; top: 14px; left: 18px; display: block; }
 .brand img { display: block; width: 44px; height: 44px; transition: transform 0.2s ease; }
 .brand:hover img { transform: scale(1.06); }
-.brand:focus-visible { outline: 2px solid #000; outline-offset: 3px; }
+.brand:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* light or dark mode: the map's square button, at the top right (style.css: .theme-btn) */
+.theme-btn {
+  position: fixed; z-index: 2; top: 20.5px; right: 18px;
+  display: grid; place-items: center; width: 31px; height: 31px; padding: 0; cursor: pointer;
+  background: var(--paper); color: var(--ink); border: 2px solid var(--ink);
+}
+.theme-btn svg { width: 18px; height: 18px; display: block; transition: transform 0.3s cubic-bezier(.2, .8, .2, 1); }
+html.dark .theme-btn svg { transform: rotate(180deg); }
+.theme-btn:hover { background: var(--ink); color: var(--paper); }
+.theme-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 @media (max-width: 820px) {
+  .theme-btn { top: 13.5px; right: 12px; }
   .brand { top: 10px; left: 12px; }
   .brand img { width: 38px; height: 38px; }
 }
@@ -62,14 +89,14 @@ h1 { margin: 0 0 11px; font: 700 24px/1.1 var(--font); letter-spacing: -0.005em;
 .row {
   /* --row high inside its rule, however thick the rule comes out on screen */
   display: flex; align-items: stretch; box-sizing: content-box; align-self: stretch; height: var(--row);
-  padding: 0; margin: 0 0 14px; border: var(--rule) solid #000; background: #fff; color: #000;
+  padding: 0; margin: 0 0 14px; border: var(--rule) solid var(--ink); background: var(--paper); color: var(--ink);
   cursor: pointer; text-align: left;
 }
 .row-icon {
   flex: none; width: var(--row); display: grid; place-items: center;
-  border-right: var(--rule) solid #000;
+  border-right: var(--rule) solid var(--ink);
 }
-.row-icon svg { width: 23px; height: 23px; fill: #000; }
+.row-icon svg { width: 23px; height: 23px; fill: var(--ink); }
 .row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 0 6px 0 5px; }
 .bullet {
   flex: none; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%;
@@ -89,29 +116,29 @@ h1 { margin: 0 0 11px; font: 700 24px/1.1 var(--font); letter-spacing: -0.005em;
 
 .row:hover:not(:disabled) .row-go svg { scale: 1.14; }
 /* pressed: yellow, with the row's black rule still between it and the text */
-.row:active:not(:disabled) .row-go { background: var(--accent); box-shadow: inset var(--rule) 0 #000; }
+.row:active:not(:disabled) .row-go { background: var(--accent); box-shadow: inset var(--rule) 0 var(--ink); }
 .row:active:not(:disabled) .row-go svg { fill: #000; }
 .row:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .row:disabled { cursor: default; }
 .row.waiting .row-go svg { animation: nudge 0.9s ease-in-out infinite; }
 @keyframes nudge { 50% { scale: 1.14; } }
 /* not set up on this server: greyed out */
-.row.off { border-color: #c8c8c8; color: var(--muted); }
-.row.off .row-icon { border-color: #c8c8c8; }
-.row.off .row-icon svg { fill: #c8c8c8; }
-.row.off .row-go { background: #c8c8c8; }
-.row.off .row-go svg { fill: #fff; }
-.row.off .bullet { background: #d0d0d0; }
+.row.off { border-color: var(--off); color: var(--muted); }
+.row.off .row-icon { border-color: var(--off); }
+.row.off .row-icon svg { fill: var(--off); }
+.row.off .row-go { background: var(--off); }
+.row.off .row-go svg { fill: var(--paper); }
+.row.off .bullet { background: var(--off); }
 
 .error { margin: -4px 0 14px; font: 600 12px/1.35 var(--font); color: #e03d33; }
 
 .back {
-  align-self: flex-start; margin-top: -1px; color: #000;
+  align-self: flex-start; margin-top: -1px; color: var(--ink);
   font: 700 12px/1 var(--font); letter-spacing: 0.02em; text-transform: uppercase;
   text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 2px;
 }
 .back:hover { text-decoration: none; }
-.back:focus-visible { outline: 2px solid #000; outline-offset: 3px; }
+.back:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 @media (prefers-reduced-motion: reduce) {
   .line.draw, .station.pop { animation: none; }

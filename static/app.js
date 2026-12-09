@@ -3,17 +3,18 @@
   "use strict";
 
   const SVGNS = "http://www.w3.org/2000/svg";
-  // The mockup's yellow, red and blue first, then five more in the same key.
-  // the New York subway's colours (MTA): N Q R W yellow, 1 2 3 red, A C E blue,
-  // 4 5 6 green, 7 purple, B D F M orange, J Z brown, G lime (a little
-  // lighter), L silver and T light blue
-  const COLORS = ["#fccc0a", "#ee352e", "#0039a6", "#00933c", "#b933ad", "#ff6319", "#996633", "#7dcb55", "#a7a9ac", "#00add0"];
-  // as on the subway's signs, white text, but black on the yellow and the lime
-  const TEXT_ON = { "#fccc0a": "#000", "#7dcb55": "#000" };
-  // the train car is shaded with that text colour, except on the silver and
-  // light blue lines, whose white text would make the car paler than its
-  // track: there it's darker
-  const CAR_ON = { "#a7a9ac": "#000", "#00add0": "#000" };
+  // The lines' colours, their text colours and the car's shading: the light
+  // mode's or the dark mode's (theme.js, which also keeps the choice)
+  let COLORS, TEXT_ON, CAR_ON;
+  function usePalette() {
+    const p = window.MMTheme.palette();
+    COLORS = p.colors;
+    TEXT_ON = p.textOn;
+    CAR_ON = p.carOn;
+  }
+  usePalette();
+  // the grey of a song circle with no line (yet)
+  const noLineGrey = () => (window.MMTheme.dark ? "#3a3a3a" : "#d0d0d0");
   const POLL_MS = 3000;
   // The car on the map: the design's tag (an 8-unit-tall outline, corners of
   // radius 1 at the back and 3 at the front shoulders), 4.5px in from each
@@ -137,7 +138,9 @@
   const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
   function textOn(hex) {
-    if (COLORS.includes(hex)) return TEXT_ON[hex] || "#fff";
+    if (TEXT_ON[hex]) return TEXT_ON[hex];
+    // the light lines' text is the subway's: white but where TEXT_ON says
+    if (COLORS.includes(hex) && !window.MMTheme.dark) return "#fff";
     const n = parseInt(hex.slice(1), 16);
     const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
       v /= 255;
@@ -173,7 +176,7 @@
 
   function badge(node, tid) {
     const st = byTrack[tid];
-    const c = st ? lineColor(st.slot) : "#d0d0d0";
+    const c = st ? lineColor(st.slot) : noLineGrey();
     node.textContent = st ? st.code : "—";
     node.dataset.tid = st ? tid : "";
     node.style.setProperty("--c", c);
@@ -1351,7 +1354,7 @@
       if (!dots.length) return;
       s.dots = el("g", { class: "dots" }, s.g);
     }
-    const sig = JSON.stringify(dots);
+    const sig = JSON.stringify(dots) + COLORS.join();   // (redrawn in the other mode's colours)
     if (s.dots.dataset.sig !== sig) {
       s.dots.dataset.sig = sig;
       s.dots.replaceChildren();
@@ -1933,6 +1936,24 @@
     }
     return [cx + along(dx, bx), cy + Math.sign(dy) * by];     // from the top or bottom
   }
+
+  // Light or dark mode switched (theme.js): the lines, the route dots, the
+  // car, the signal and the card's circles take the new mode's colours, in
+  // place (the map isn't redrawn, so nothing moves)
+  window.addEventListener("themechange", () => {
+    usePalette();
+    if (scene) {
+      for (const ed of scene.edges.values()) ed.path.setAttribute("stroke", lineColor(ed.ln.slot));
+      for (const leg of Object.values(scene.legs || {})) leg.color = lineColor(leg.ln.slot);
+      if (layout) {
+        for (const st of layout.stations) {
+          const s = scene.stations.get(st.key.join(","));
+          if (s) drawDots(s, st);
+        }
+      }
+    }
+    if (snap) { updateCard(); updatePulse(); }
+  });
 
   // The route dot (or striped dot's stripe) in line ln's colour in the station it's heading for, if dots are on.
   function routeDot(ln) {
@@ -2867,7 +2888,7 @@
       els.length.textContent = "";
       els.badge.textContent = "—";
       els.badge.dataset.tid = "";
-      els.badge.style.setProperty("--c", "#d0d0d0");
+      els.badge.style.setProperty("--c", noLineGrey());
       const last = snap && snap.history.length ? snap.tracks[snap.history[0]] : null;
       setMarquee(els.artist, last ? `Last stop: ${last.name}` : snap && snap.mode === "apple" ? "Pick a song on the map to play it" : "Start playing on Spotify");
       setMarquee(els.album, last ? last.artists.join(", ") : "");
@@ -2882,7 +2903,7 @@
     } else {
       els.nextBadge.textContent = "—";
       els.nextBadge.dataset.tid = "";
-      els.nextBadge.style.setProperty("--c", "#d0d0d0");
+      els.nextBadge.style.setProperty("--c", noLineGrey());
       setMarquee(els.nextTitle, "End of the line");
       setMarquee(els.nextArtist, t ? "Nothing queued" : "");
     }
@@ -2891,7 +2912,7 @@
     // on every update made them flicker)
     const laterIds = snap ? snap.queue.slice(1, 4) : [];
     const more = snap ? snap.queue.length - 4 : 0;
-    const laterKey = laterIds.map((tid) => { const st = byTrack[tid]; return `${tid}:${st ? st.code + st.slot : ""}`; }).join(",") + `|${more}`;
+    const laterKey = laterIds.map((tid) => { const st = byTrack[tid]; return `${tid}:${st ? st.code + st.slot : ""}`; }).join(",") + `|${more}|${COLORS[0]}`;
     if (els.later.dataset.key !== laterKey) {
       els.later.dataset.key = laterKey;
       els.later.replaceChildren();
@@ -2975,7 +2996,7 @@
   // drag it to another place. Spotify can't reorder its queue, so the server
   // restarts the song playing where it is with the new order after it (in the
   // demo, the invented playlist itself is reordered).
-  const HANDLE_SVG = '<svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 1h40M0 8h40M0 15h40" stroke="#000" stroke-width="2"/></svg>';
+  const HANDLE_SVG = '<svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 1h40M0 8h40M0 15h40" stroke="currentColor" stroke-width="2"/></svg>';
   const ORDINALS = ["Next up", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
   const qsheet = { open: false, drag: null, stale: false, moving: false, rowsBefore: null, flights: [] };
 
