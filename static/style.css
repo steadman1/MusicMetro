@@ -13,7 +13,10 @@
   --grey-line: #dcdcdc;
   --grey-station: #c8c8c8;
   --grey-signal: #d4d4d4;
-  /* the progress bar's stretch still to play, and the song's length on it */
+  /* the progress bar: the stretch played (and the car's outline), and the
+     stretch still to play with the song's length on it (the time played is
+     in the line's colour, but in dark mode: --played-ink) */
+  --played: #000;
   --track: #fff;
   --track-ink: #000;
   --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -34,7 +37,9 @@ html.dark {
   --grey-line: #2e2e2e;
   --grey-station: #444;
   --grey-signal: #3a3a3a;
-  --track: #333;
+  --played: #fff;
+  --played-ink: #000;
+  --track: #000;
   --track-ink: #fff;
 }
 
@@ -453,10 +458,10 @@ html.holding, html.holding * { cursor: grabbing !important; }
    time and the car stay easy to see and tap. */
 .np-bar {
   --c: #fccc0a; --bs: 1;
-  display: flex; align-items: center; background: #000; height: calc(18px * var(--bs)); padding-left: calc(3px * var(--bs));
+  display: flex; align-items: center; background: var(--played); height: calc(18px * var(--bs)); padding-left: calc(3px * var(--bs));
 }
 .np-time { font: 700 calc(12px * var(--bs))/1 var(--font); }
-.np-elapsed { color: var(--c); width: calc(30px * var(--bs)); flex: none; position: relative; margin-right: calc(8px * var(--bs)); }
+.np-elapsed { color: var(--played-ink, var(--c)); width: calc(30px * var(--bs)); flex: none; position: relative; margin-right: calc(8px * var(--bs)); }
 /* the song's length, black at the right end of the track, on its white: the
    car runs over it at the end of the song (it's drawn under the car) */
 .np-length {
@@ -465,7 +470,7 @@ html.holding, html.holding * { cursor: grabbing !important; }
 }
 .np-length:empty { display: none; }
 /* next to the time while Spotify is paused */
-.np-paused { color: #fff; flex: none; margin-right: calc(10px * var(--bs)); text-transform: uppercase; letter-spacing: 0.08em; font-size: calc(10px * var(--bs)); }
+.np-paused { color: var(--track); flex: none; margin-right: calc(10px * var(--bs)); text-transform: uppercase; letter-spacing: 0.08em; font-size: calc(10px * var(--bs)); }
 .np-paused[hidden] { display: none; }
 .np-track { position: relative; flex: 1; align-self: stretch; overflow: hidden; }   /* the car slides in from beyond its left edge */
 .np-hatch {
@@ -477,7 +482,7 @@ html.holding, html.holding * { cursor: grabbing !important; }
    18px bar (its nose at the same angle as before) */
 .np-car-edge {
   position: absolute; top: 0; left: 0; width: calc(51px * var(--bs)); height: calc(18px * var(--bs));
-  background: #000; will-change: transform;
+  background: var(--played); will-change: transform;
   clip-path: polygon(0 0, calc(41px * var(--bs)) 0, 100% 50%, calc(41px * var(--bs)) 100%, 0 100%);
 }
 .np-car {
