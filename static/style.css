@@ -382,7 +382,9 @@ html.holding, html.holding * { cursor: grabbing !important; }
 .tip.pinned { pointer-events: auto; z-index: 30; }
 .tip.pinned .hc-btn { height: 40px; font-size: 13px; padding: 0 10px; }
 /* the hover card: Now Playing's Next Up row, under a status bar */
-.hc-bar { background: #000; height: 28px; display: flex; align-items: center; padding: 0 6px; color: var(--accent); font: 700 17px/1 var(--font); white-space: nowrap; }
+/* black with yellow text; in dark mode white with black text (as the progress bar flips) */
+.hc-bar { background: var(--ink); height: 28px; display: flex; align-items: center; padding: 0 6px; color: var(--accent); font: 700 17px/1 var(--font); white-space: nowrap; }
+html.dark .hc-bar { color: #000; }
 .hc-row { display: flex; gap: 2px; height: 82px; }
 .hc-row > * { background: var(--paper); color: var(--ink); flex: none; }
 .hc-vert {
