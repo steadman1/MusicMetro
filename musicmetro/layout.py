@@ -46,7 +46,7 @@ EPS, _cross = _rmod.EPS, _rmod._cross
 
 GRID_W, GRID_H = 84, 52
 CELL_SIZE = 192         # MetroKit draws one grid cell as CELL_SIZE / 2 px
-MAGNETISM = 1.0         # how strongly MetroKit's lines share track, at first (see SETTING_RANGES)
+MAGNETISM = 2.5         # how strongly MetroKit's lines share track, at first (see SETTING_RANGES)
 MAX_ARTIST_SLOTS = 10   # colours (one per artist): the page's ten
 NETWORK_LINES = 12      # lines MetroKit designs; colours repeat past ten
 CLUSTER_STATIONS = (8, 11)  # stations per line's group, at random in this range
@@ -89,11 +89,11 @@ SONGS_ALL = 400   # the song count slider's top: as many songs as there's track 
 # name: (lowest, highest, at first). Read whenever a network is made.
 SETTING_RANGES = {
     "magnetism": (-2.0, 20.0, MAGNETISM),  # how strongly lines share track (below 0, how hard they avoid it)
-    "diagonals": (0.0, 1.0, 0.0),         # how much lines prefer a 45 degree cut to a square corner
+    "diagonals": (0.0, 1.0, 0.4),         # how much lines prefer a 45 degree cut to a square corner
     "density": (0.25, 4.0, 1.0),          # how many stations, and how close (x the defaults)
     "songs": (20, SONGS_ALL, SONGS_ALL),  # songs on the map at most (SONGS_ALL: no limit)
     # drawing only (the same network, redrawn):
-    "spacing": (0.0, 24.0, 0.0),          # px of paper between side-by-side lines, and round skipped stations
+    "spacing": (0.0, 24.0, 5.0),          # px of paper between side-by-side lines, and round skipped stations
     "avoid": (0.0, 1.0, 1.0),             # lines go round stations they skip (1) or straight under them (0)
     "dots": (0.0, 1.0, 0.0),              # a dot in each station for every line that stops there
 }
