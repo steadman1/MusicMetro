@@ -92,7 +92,7 @@ To open Music Metro through a tunnel or your own domain as well (say `https://mu
 SPOTIFY_REDIRECT_URIS=http://127.0.0.1:5000/callback,https://music.example.com/callback
 ```
 
-Sign-in uses the callback on the address you opened the page on; on any other address it sends you to the first one. The proxy must pass the original `Host` header through (Cloudflare Tunnel does unless you set `httpHostHeader`). Spotify accepts `http` only for loopback addresses like `127.0.0.1`, so other callbacks must use `https`.
+Sign-in uses the callback on the address you opened the page on. On an https address that isn't listed it uses that address's own `/callback` (so register that in your Spotify app too); only plain `http` on an unlisted address falls back to the first one. The proxy must pass the original `Host` header through (Cloudflare Tunnel does unless you set `httpHostHeader`). Spotify accepts `http` only for loopback addresses like `127.0.0.1`, so other callbacks must use `https`.
 
 Anyone who can open that address sees your listening and can press **Disconnect Spotify** (in the side bar the logo opens), so keep it somewhere only you use.
 

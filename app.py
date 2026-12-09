@@ -56,13 +56,26 @@ apple = AppleMusic(
 )
 
 
-def redirect_uri_for(host: str) -> str:
-    """The callback URL on this host (host as the browser sent it), else the first one."""
+def redirect_uri_for(host: str, secure: bool = False) -> str:
+    """The callback URL on this host (host as the browser sent it): a listed
+    one, else, over https (a tunnel or your own domain), this host's own
+    /callback, so sign-in never sends you off to another address (Spotify
+    only accepts it once it's registered in your Spotify app). Plain http on
+    an unlisted host falls back to the first listed callback: Spotify takes
+    http only on loopback addresses."""
     host = (host or "").lower()
     for uri in REDIRECT_URIS:
         if urlsplit(uri).netloc.lower() == host:
             return uri
+    if secure and host:
+        return f"https://{host}/callback"
     return REDIRECT_URIS[0]
+
+
+def request_is_https() -> bool:
+    """https as the browser sees it (behind a tunnel, from X-Forwarded-Proto)."""
+    proto = request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower()
+    return request.scheme == "https" or proto == "https"
 
 
 @app.after_request
@@ -100,7 +113,7 @@ def api_services():
 def login():
     if not CLIENT_ID:
         return ("Set SPOTIFY_CLIENT_ID in .env (see .env.example) and restart.", 500)
-    redirect_uri = redirect_uri_for(request.host)
+    redirect_uri = redirect_uri_for(request.host, request_is_https())
     if urlsplit(redirect_uri).netloc.lower() != request.host.lower():
         # Sign-in must start on the callback's host so the session cookie
         # holding the PKCE verifier is there when Spotify sends you back.
@@ -121,7 +134,7 @@ def callback():
     if not state or state != session.pop("oauth_state", None):
         return redirect("/?auth_error=state_mismatch")
     verifier = session.pop("pkce_verifier", None)
-    redirect_uri = session.pop("redirect_uri", None) or redirect_uri_for(request.host)
+    redirect_uri = session.pop("redirect_uri", None) or redirect_uri_for(request.host, request_is_https())
     try:
         client.exchange_code(request.args.get("code", ""), verifier or "", redirect_uri)
     except SpotifyError:
