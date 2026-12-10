@@ -110,6 +110,8 @@
   let camTarget = null;
   let lastFrame = 0;
   let userView = false;     // the user has zoomed or moved the map: stop auto-fitting
+  let fling = null;         // {vx, vy}: the map gliding on after a flick (px/ms on screen; see startFling)
+  let flingTrail = [];      // [t, x, y] of the dragging finger's latest moves
   let dragged = false;      // the last pointer press moved the map (so it isn't a click)
   let arrivedUntil = 0;     // performance.now() until which the card says "Departed"
   let songSeenAt = 0;       // performance.now() when the page first saw the song playing
@@ -1568,6 +1570,7 @@
   // still, or, while following the train, keeping the train in the middle.
   function zoomAt(clientX, clientY, factor) {
     if (!cam) return;
+    if (!pointers.size) fling = null;   // a zoom (not the pinch that just let go) stops a glide
     cameraMoved();
     const maxW = maxViewWidth();
     if (following) {
@@ -1605,6 +1608,7 @@
   function setFollow(on) {
     if (on === following) return;
     following = on;
+    if (on) fling = null;
     updateFollowBtn();
     if (!on || !cam) return;
     userView = true;
@@ -1768,11 +1772,54 @@
   // fingers pinch-zoom it.
   const pointers = new Map();
   let pinch = null;
+
+  // A finger flicked off the map lets it glide on and slow to a stop, as an
+  // iPhone's scrolling and Apple Maps do: it carries on at the speed the
+  // finger was moving as it lifted (over its last few moves), the speed
+  // falling by the same share every millisecond (iOS's normal rate, 0.998),
+  // so it covers about half a second's worth of that speed in all. A finger
+  // that stopped before lifting doesn't fling it. Touching the map again,
+  // zooming or following the train stops it.
+  const FLING_DECAY = 0.998;      // speed kept per millisecond
+  const FLING_WINDOW_MS = 100;    // the finger's speed as it lifts: over its moves in this long
+  const FLING_MIN = 0.12;         // px/ms: slower than this, no fling
+  const FLING_MAX = 8;            // px/ms
+  function startFling(e) {
+    const now = e.timeStamp;
+    const recent = flingTrail.filter(([t]) => now - t <= FLING_WINDOW_MS);
+    flingTrail = [];
+    if (recent.length < 2) return;
+    const [t0, x0, y0] = recent[0], [t1, x1, y1] = recent[recent.length - 1];
+    if (now - t1 > 50 || t1 - t0 < 8) return;   // held still before lifting
+    let vx = (x1 - x0) / (t1 - t0), vy = (y1 - y0) / (t1 - t0);
+    const v = Math.hypot(vx, vy);
+    if (v < FLING_MIN) return;
+    if (v > FLING_MAX) { vx *= FLING_MAX / v; vy *= FLING_MAX / v; }
+    fling = { vx, vy };
+  }
+  function stepFling(dt) {
+    if (!fling || !cam || following) { fling = null; return; }
+    const keep = Math.pow(FLING_DECAY, dt);
+    // the distance covered over this frame, as the speed falls
+    const k = (1 - keep) / -Math.log(FLING_DECAY);
+    const before = cam.slice();
+    const dx = fling.vx * k, dy = fling.vy * k;
+    panBy(dx, dy);
+    // at the edge of the map: stop going that way
+    const r = els.map.getBoundingClientRect();
+    if (Math.abs(dx) > 0.01 && Math.abs((before[0] - cam[0]) * r.width / cam[2] - dx) > Math.abs(dx) * 0.5) fling.vx = 0;
+    if (Math.abs(dy) > 0.01 && Math.abs((before[1] - cam[1]) * r.height / cam[3] - dy) > Math.abs(dy) * 0.5) fling.vy = 0;
+    fling.vx *= keep;
+    fling.vy *= keep;
+    if (Math.hypot(fling.vx, fling.vy) < 0.01) fling = null;
+  }
   // the middle button would otherwise start the browser's autoscroll
   els.map.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
   function onMapPointerDown(e) {
     if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return false;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    fling = null;   // a touch catches the gliding map
+    flingTrail = [];
     if (pointers.size === 1) dragged = false;
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
@@ -1798,7 +1845,12 @@
       }
       panBy(dx, dy);
       pointers.set(e.pointerId, cur);
+      if (e.pointerType === "touch") {
+        flingTrail.push([e.timeStamp, cur.x, cur.y]);
+        if (flingTrail.length > 20) flingTrail.shift();
+      }
     } else if (pointers.size === 2 && pinch) {
+      flingTrail = [];
       pointers.set(e.pointerId, cur);
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -1815,8 +1867,12 @@
       tagPress = null;
       if (e.type === "pointerup" && !dragged) setFollow(true);
     }
+    const wasPinch = !!pinch || pointers.size > 1;
+    // the last finger off a drag (not a pinch, not cancelled): the map glides on
+    if (e.type === "pointerup" && e.pointerType === "touch" && dragged && !wasPinch && pointers.has(e.pointerId)) startFling(e);
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
+    if (wasPinch) flingTrail = [];
     if (!pointers.size) els.map.classList.remove("dragging");
   }
   els.map.addEventListener("pointerup", endPointer);
@@ -3707,6 +3763,7 @@
       const [, , w, h] = camTarget;
       camTarget = centreOn(carPoint.x, carPoint.y, w, h);
     }
+    stepFling(dt);
     if (cam && camTarget) {
       if (following) camTarget = clampView(camTarget, null);   // following stays inside the map
       // following trails the car a little more softly than other camera moves
