@@ -3085,6 +3085,16 @@
     return { left: r.left + parseFloat(cs.paddingLeft) * k, top: r.top, height: r.height, width: r.width };
   }
 
+  // How the browser's measurements of the card's parts (getBoundingClientRect)
+  // compare with the card's own px: the card's zoom where they're on-screen
+  // sizes (Chrome), 1 where they're the card's own (Safari, which reports a
+  // zoomed element's box before its zoom). Distances between two of its
+  // parts' boxes divided by this are in the card's px either way.
+  function cardScale() {
+    const w = els.np.offsetWidth;
+    return w ? els.np.getBoundingClientRect().width / w : 1;
+  }
+
   function heroBefore() {
     return new Map(heroParts().map(([k, node]) => [k, heroRect(node)]));
   }
@@ -3093,7 +3103,7 @@
   let heroHold = false;
   function heroAfter(before) {
     if (!before.size || heroHold) return;
-    const zoom = parseFloat(els.np.style.zoom) || 1;
+    const zoom = cardScale();   // on-screen measurements per px of the card
     for (const [k, node] of heroParts()) {
       const a = before.get(k);
       if (!a) continue;
@@ -3291,7 +3301,7 @@
 
   function openQueue() {
     if (qsheet.open || !snap || !snap.queue.length) return;
-    const zoom = parseFloat(els.np.style.zoom) || 1;
+    const zoom = cardScale();   // on-screen measurements per px of the card
     const card0 = els.np.getBoundingClientRect();
     // where the overlapping circles are now, to fly them down into their rows
     let circles = null;
@@ -3370,7 +3380,7 @@
 
   function flyCirclesHome(from) {
     if (!from.size) return;
-    const zoom = parseFloat(els.np.style.zoom) || 1;
+    const zoom = cardScale();   // on-screen measurements per px of the card
     const card = els.np.getBoundingClientRect();
     const ease = "cubic-bezier(.2, .8, .2, 1)";
     [...els.later.children].filter((b) => from.has(b.dataset.tid)).forEach((target, k) => {
@@ -3432,8 +3442,9 @@
   const MORPH_OUT_MS = 140;
   const MORPH_MS = 380;
   function closeQueueToSmall() {
-    const zoom0 = parseFloat(els.np.style.zoom) || 1;
-    const h0 = els.np.getBoundingClientRect().height / zoom0;
+    // heights in the card's own px (offsetHeight: the same in every browser;
+    // a zoomed element's on-screen size is reported differently in Safari)
+    const h0 = els.np.offsetHeight;
     qsheet.moving = true;
     els.np.classList.add("morphing", "morph-out");
     setTimeout(() => {
@@ -3448,8 +3459,7 @@
       updateCard();
       heroHold = false;
       scaleCard();
-      const zoom = parseFloat(els.np.style.zoom) || 1;
-      const h1 = els.np.getBoundingClientRect().height / zoom;
+      const h1 = els.np.offsetHeight;
       const a = els.np.animate([{ height: `${h0}px` }, { height: `${h1}px` }],
         { duration: MORPH_MS, easing: "cubic-bezier(.4, 0, .2, 1)" });
       setTimeout(() => els.np.classList.remove("morph-out"), MORPH_MS * 0.4);   // the small card fades in as it settles
@@ -3533,7 +3543,7 @@
   // across into its new place, over the rows it passes.
   function slideRows(before) {
     if (!qsheet.open || !before.size) return;
-    const zoom = parseFloat(els.np.style.zoom) || 1;
+    const zoom = cardScale();   // on-screen measurements per px of the card
     for (const r of queueRows()) {
       const was = before.get(r.dataset.tid);
       const part = songPart(r);
