@@ -190,6 +190,10 @@ html.dark .theme-btn svg { transform: rotate(180deg); }   /* the other half fill
 .topbar, .follow-dock, .me-tag { transition: opacity 0.5s ease; }
 body.quiet .topbar, body.quiet .follow-dock, body.quiet .me-tag { opacity: 0 !important; pointer-events: none !important; }
 body.quiet, body.quiet * { cursor: none !important; }
+/* ...but over the progress bar, whose gestures don't wake the page */
+body.quiet .np-bar, body.quiet .np-bar * { cursor: default !important; }
+body.quiet .np-bar .np-car-hit { cursor: grab !important; }
+html.holding body.quiet, html.holding body.quiet * { cursor: grabbing !important; }
 /* the card fades out, changes shape, and fades back in */
 .np.swap { opacity: 0; }
 .pill.demo { border-color: var(--ink); color: #000; background: var(--accent); }

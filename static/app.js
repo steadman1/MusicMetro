@@ -3292,10 +3292,19 @@
     const zoom = parseFloat(els.np.style.zoom) || 1;
     const card0 = els.np.getBoundingClientRect();
     // where the overlapping circles are now, to fly them down into their rows
-    const circles = [...els.later.children].map((b) => [b.dataset.tid, b.getBoundingClientRect()]);
+    let circles = null;
     qsheet.open = true;
     els.sheetBackdrop.hidden = false;   // the map behind can't be hovered or tapped
     setFocus(null);
+    // the small card (quiet mode) opens as the full one
+    if (els.np.classList.contains("small")) {
+      clearTimeout(swapTimer);
+      els.np.classList.remove("small", "swap");
+      updateCard();
+      scaleCard();
+    }
+    // where the overlapping circles are now, to fly them down into their rows
+    circles = [...els.later.children].map((b) => [b.dataset.tid, b.getBoundingClientRect()]);
     qsheet.flights = [];
     els.np.classList.remove("closing");   // reopened while it was closing
     els.np.classList.add("open", "opening", "reach");
@@ -3407,6 +3416,7 @@
       els.np.classList.remove("closing", "opening");
       qsheet.moving = false;
       placeFollowDock();
+      if (quietOn) cardSmall(true);   // back to the small card
     };
   }
 
@@ -4047,13 +4057,15 @@
   keepAwake();
 
   // ---------- quiet mode ----------
-  // The square button beside the dark mode one. On, after QUIET_MS with no
-  // mouse movement, tap or key, everything over the map but the Now Playing
-  // card fades away (the pointer too, and the header's room goes to the map),
-  // and the card shrinks to its small layout (style.css, .np.small). Any move,
-  // tap or key brings it all back; a tap that wakes it does only that. It
-  // waits while the side bar, the queue sheet or a song's card is open, or
-  // something is being dragged. The choice is kept in the browser.
+  // The square button beside the dark mode one. While it's on, the Now
+  // Playing card keeps its small layout (style.css, .np.small; the full one
+  // while the queue sheet is open), and after QUIET_MS with no mouse
+  // movement, tap or key, everything over the map but the card fades away
+  // (the pointer too, and the header's room goes to the map). Any move, tap
+  // or key brings it all back; a tap that wakes it does only that. Moving
+  // over, pressing or dragging on the progress bar doesn't count. It waits
+  // while the side bar, the queue sheet or a song's card is open, or the map
+  // or something on it is being dragged. The choice is kept in the browser.
   const QUIET_KEY = "musicmetro-quiet";
   const QUIET_MS = 3000;
   const CARD_SWAP_MS = 200;   // the card's fade out (and back in) as it changes shape
@@ -4081,13 +4093,12 @@
   function goQuiet() {
     if (!quietOn) return;
     const busy = document.body.classList.contains("side-open") || qsheet.open || sheetOpen
-      || pointers.size || carDrag || stationDrag || scrubStart || qsheet.drag;
+      || pointers.size || carDrag || stationDrag || qsheet.drag;
     if (busy) { quietTimer = setTimeout(goQuiet, QUIET_MS); return; }
     hideTip();
     setFocus(null);
     document.body.classList.add("quiet");
     clearMemo = null;   // the map gets the header's room
-    cardSmall(true);
   }
 
   function wake() {
@@ -4095,7 +4106,6 @@
     if (isQuiet()) {
       document.body.classList.remove("quiet");
       clearMemo = null;
-      cardSmall(false);
     }
     if (quietOn) quietTimer = setTimeout(goQuiet, QUIET_MS);
   }
@@ -4105,12 +4115,17 @@
     try { localStorage.setItem(QUIET_KEY, on ? "on" : "off"); } catch (_) { /* this visit only */ }
     quietBtn.setAttribute("aria-pressed", String(on));
     quietBtn.title = on ? "Quiet mode is on: when idle, show only the Now Playing card" : "Quiet mode: when idle, show only the Now Playing card";
+    if (!qsheet.open) cardSmall(on);
     wake();
   }
   quietBtn.addEventListener("click", () => setQuiet(!quietOn));
 
+  // the progress bar's own gestures (moving over it, pressing, dragging its car)
+  const onBar = (e) => !!(e.target && e.target.closest && e.target.closest(".np-bar"));
   // a tap (not a mouse) that wakes the page does only that
   document.addEventListener("pointerdown", (e) => {
+    wokeByTouch = false;
+    if (onBar(e)) return;
     wokeByTouch = isQuiet() && e.pointerType !== "mouse";
     wake();
   }, true);
@@ -4126,7 +4141,7 @@
   document.addEventListener("pointermove", (e) => {
     const moved = !lastMove || Math.abs(e.screenX - lastMove[0]) + Math.abs(e.screenY - lastMove[1]) > 1;
     lastMove = [e.screenX, e.screenY];
-    if (moved) wake();
+    if (moved && !onBar(e) && !scrubStart) wake();   // (a drag of the bar's car may stray off the bar)
   }, { capture: true, passive: true });
   for (const type of ["keydown", "wheel"]) document.addEventListener(type, () => wake(), { capture: true, passive: true });
   setQuiet(quietOn);
