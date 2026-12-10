@@ -196,6 +196,14 @@ html.dark .theme-btn svg { transform: rotate(180deg); }   /* the other half fill
 .stage { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
 .map-wrap { position: absolute; inset: 0; }
 #map { width: 100%; height: 100%; display: block; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* On a touch screen nothing over the map selects as text or brings up the
+   press-and-hold menu, so a double tap and slide on the map (one-handed
+   zoom) isn't taken as selecting a word nearby. The side bar (with the setup
+   steps to copy) and the settings' fields still select as usual. */
+@media (pointer: coarse) {
+  body > :not(.side), body > :not(.side) * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; }
+}
 /* the map has the ordinary pointer (it still drags); a closed hand while it's being dragged */
 #map.dragging, #map.dragging .station, #map.dragging .line-hit { cursor: grabbing; }
 .map-btn {

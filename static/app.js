@@ -1879,6 +1879,19 @@
     return true;
   }
   els.map.addEventListener("pointerdown", onMapPointerDown);
+  // The second tap of a double tap is the zoom's, not the browser's: without
+  // this, iOS takes a double tap (and the slide after it) as selecting text.
+  // (Cancelling the touch also stops it counting as a tap on what's under it.)
+  const isSecondTap = (t) => {
+    const p = t.changedTouches && t.changedTouches[0];
+    return !!(lastTap && p && t.timeStamp - lastTap.t < DOUBLE_TAP_MS
+      && Math.hypot(p.clientX - lastTap.x, p.clientY - lastTap.y) < DOUBLE_TAP_PX);
+  };
+  const holdTouch = (t) => { if (t.touches.length === 1 && (tapZoom || isSecondTap(t))) t.preventDefault(); };
+  for (const target of [els.map, els.meTag]) {
+    target.addEventListener("touchstart", holdTouch, { passive: false });
+    target.addEventListener("touchmove", (t) => { if (tapZoom) t.preventDefault(); }, { passive: false });
+  }
   els.map.addEventListener("pointermove", (e) => {
     const prev = pointers.get(e.pointerId);
     if (!prev) return;
