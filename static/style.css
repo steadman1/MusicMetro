@@ -319,8 +319,8 @@ html.holding, html.holding * { cursor: grabbing !important; }
 .car.floating .car-body { fill-opacity: 0.5; }
 /* the car: the same shape twice, in the colour text takes on its line (black
    on light lines, white on dark ones): at 10%, and at 60% as an overlay */
-.car-body { fill: var(--k, #000); fill-opacity: 0.1; }
-.car-tint { fill: var(--k, #000); fill-opacity: 0.6; mix-blend-mode: overlay; }
+.car-body { fill: var(--k, #000); fill-opacity: 0.1; opacity: var(--fade, 1); }
+.car-tint { fill: var(--k, #000); fill-opacity: 0.6; mix-blend-mode: overlay; opacity: var(--fade, 1); }
 
 .station { cursor: grab; transition: opacity 0.6s; transform-box: fill-box; transform-origin: center; }
 .station .shape { fill: var(--paper); stroke: var(--ink); stroke-width: var(--station-stroke, 4.5); }

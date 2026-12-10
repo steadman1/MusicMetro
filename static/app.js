@@ -196,11 +196,16 @@
     poll();
   }
 
-  // A new state from the server. If the song changed while the car was still
-  // mid-way along its line (a skip), the car first speeds to the station, and
-  // the new map and card follow once it's there.
-  const RUSH_MS = 800;
-  let rush = null;      // {t0, from}: the car racing to the end of its line
+  // A new state from the server. When the song changes, the car first runs
+  // on into the station at the end of its line and stops under it, and the
+  // new map and card follow once it's there; the new song's car then pulls
+  // out of the station (see PULL_OUT_MS). At a song's end the car starts in
+  // as the song runs out, so it's usually most of the way in by the time the
+  // next song is reported; after a skip (the car still mid-way along its
+  // line) it speeds to the station and in.
+  const ENTER_MS = 900;   // from its nose at the station to its middle under the station's middle
+  const RUSH_MS = 1100;   // a skip: the rest of its line, then in
+  let rush = null;      // {t0, from, ends}: the car heading into the station at the end of its line
   let pending = null;   // the state to show once it gets there
 
   // After you move playback, the player takes a moment to report the new
@@ -219,15 +224,21 @@
     if (carPark && nowId !== prevId && nowId !== carPark.tid) releasePark();
     if (prevId && nowId !== prevId && view && view.car && view.car.leg && !(carPark && nowId === carPark.tid)) {
       const p = progressNow();
-      if (p < 0.985) {
-        rush = { t0: performance.now(), from: p };
+      const t = currentTrack();
+      const over = t ? rawElapsed() - (t.duration_ms || 0) : 0;
+      // the song ran out: the car is already going in, and finishes as it was
+      // (otherwise it speeds there from where it is)
+      const ends = over >= 0;
+      const wait = ends ? ENTER_MS - over : RUSH_MS;
+      if (wait > 30 && !scrub && !flight) {
+        rush = { t0: performance.now(), from: Math.min(1, p), ends };
         pending = data;
         setTimeout(() => {
           const d = pending;
           pending = null;
           rush = null;
           apply(d);
-        }, RUSH_MS);
+        }, wait);
         return;
       }
     }
@@ -283,11 +294,6 @@
     if (!data.layout.unchanged) renderMap();
     springDelay = 0;
     if (hop) startFlight(hop);
-    // the next song from the station the train is in: the car glides on from
-    // where it stopped into its place on the new line (no jump)
-    else if (nowId && prevId && nowId !== prevId && !landed && carDrawn) {
-      carGlide = { from: carDrawn.map((p) => p.slice()), t0: performance.now() };
-    }
     updateHeader();
     updatePulse();
     updateCard();
@@ -307,15 +313,33 @@
     if (open && els.tip.classList.contains("pinned")) placeTip();
   }
 
+  // After a skip, the car's run to the station and into it: 0..1 along its
+  // line, then 1..2 into the station.
+  function rushAt() {
+    const k = Math.min(1, (performance.now() - rush.t0) / RUSH_MS);
+    return rush.from + (2 - rush.from) * easeInOut(k);
+  }
+
   // How far through the current song the train is (0..1); while rushing to
   // the station, it races there instead.
   function progressNow() {
     if (scrub) return scrub.f;   // the progress bar's car is being dragged
     const t = currentTrack();
     const real = t ? Math.min(1, elapsedMs() / (t.duration_ms || 1)) : 0;
-    if (!rush) return real;
-    const k = Math.min(1, (performance.now() - rush.t0) / RUSH_MS);
-    return rush.from + (1 - rush.from) * easeInOut(k);
+    if (!rush || rush.ends) return real;
+    return Math.min(1, rushAt());
+  }
+
+  // How far the car has gone into the station at the end of its line (0..1):
+  // it starts in as the song runs out, easing in and out, and stops with its
+  // middle under the station's middle
+  function enteredNow() {
+    if (scrub || !snap || !snap.now) return 0;
+    if (rush && !rush.ends) return Math.max(0, rushAt() - 1);
+    const t = currentTrack();
+    if (!t) return 0;
+    const over = rawElapsed() - (t.duration_ms || 0);
+    return over > 0 ? easeInOut(Math.min(1, over / ENTER_MS)) : 0;
   }
 
   // ---------- playing a song ----------
@@ -2094,14 +2118,10 @@
     });
   }
 
-  // A new song's car pulls out of the station like a train: away from rest,
-  // speeding up and settling into its pace (ease in and out) over this long
+  // A new song's car pulls out of the station like a train: from under the
+  // station's middle, away from rest, speeding up and settling into its pace
+  // (ease in and out) over this long
   const PULL_OUT_MS = 1500;
-  // and from where it stopped on the last song's line, it glides into its
-  // place on the new one over about this long, rather than jumping: blended
-  // from that outline to the moving one, easing in and out
-  const CAR_GLIDE_MS = 900;
-  let carGlide = null;   // {from: the outline where it stopped, t0}
 
   // ---------- the plane ----------
   // When the train has to cross between two stations that aren't connected (a
@@ -2199,14 +2219,6 @@
   // car eases toward the pose instead of jumping to it: hopping from line to
   // line, it slides and turns into place.
   let carTickAt = 0;
-  // two outlines close enough to glide between (a song change in the same
-  // station), not across the map
-  function carsNear(a, b) {
-    if (!a || !b || a.length !== b.length) return false;
-    const mid = (pts) => pts.reduce((m, [x, y]) => [m[0] + x / pts.length, m[1] + y / pts.length], [0, 0]);
-    const [p, q] = [mid(a), mid(b)];
-    return Math.hypot(p[0] - q[0], p[1] - q[1]) < 6 * carHalfLength();
-  }
   function showCar(car, pose, now) {
     const dt = Math.min(100, now - (carTickAt || now));
     carTickAt = now;
@@ -2219,12 +2231,10 @@
       pose.path.parentNode.insertBefore(car.g, pose.path.nextSibling);
     }
     car.g.classList.toggle("floating", !pose.path);
-    if (carGlide && (now - carGlide.t0 >= CAR_GLIDE_MS || !carsNear(carGlide.from, pose.pts) || carDrag || carPark)) carGlide = null;
     const easing = (carDrag && carDrag.moved) || carPark || now < carEaseUntil;
-    if (carGlide) {
-      const w = easeInOut(Math.max(0, now - carGlide.t0) / CAR_GLIDE_MS);
-      carDrawn = carGlide.from.map(([x, y], i) => [x + (pose.pts[i][0] - x) * w, y + (pose.pts[i][1] - y) * w]);
-    } else if (easing && carDrawn && carDrawn.length === pose.pts.length) {
+    // under a station, the ends that would peek out either side fade away
+    car.g.style.setProperty("--fade", pose.fade == null ? 1 : pose.fade.toFixed(3));
+    if (easing && carDrawn && carDrawn.length === pose.pts.length) {
       const k = 1 - Math.exp(-dt / (carDrag ? 60 : 90));
       carDrawn = carDrawn.map(([x, y], i) => [x + (pose.pts[i][0] - x) * k, y + (pose.pts[i][1] - y) * k]);
     } else {
@@ -2273,8 +2283,11 @@
     // where the song says it is: steadily from just clear of the station it
     // left to its nose at the next one
     let s = s0 + (s1 - s0) * p;
-    // A new song: the car starts with its tail at the middle of the station
-    // (half under it) and pulls out quickly to where it should be.
+    // the song running out (or skipped): on into the station, stopping under its middle
+    const inside = enteredNow();
+    if (inside > 0) s = s1 + (len * leg.fB - s1) * inside;
+    // A new song: the car starts under the middle of the station and pulls
+    // out of it to where it should be.
     const since = performance.now() - songSeenAt;
     if (flight && since < 0) {
       // still in the air: no car yet, and the camera follows the plane
@@ -2283,13 +2296,18 @@
       return;
     }
     if (!rush && !scrub && since < PULL_OUT_MS) {
-      const start = len * leg.fA + way * carHalfLength();
+      const start = len * leg.fA;
       s = start + (s - start) * easeInOut(since / PULL_OUT_MS);
     }
+    // near a station's middle, faded by how close (it's all but hidden there)
+    const half = carHalfLength();
+    const off = Math.min(Math.abs(s - len * leg.fA), Math.abs(s - len * leg.fB));
+    const fade = Math.min(1, off / (half * 0.6));
     car.s = s;
     car.way = way;
     const at = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
-    showCar(car, { pts: carOutline(leg.path, len, s, way), point: { x: at.x, y: at.y }, path: leg.path, color: leg.color }, now);
+    showCar(car, { pts: carOutline(leg.path, len, s, way), point: { x: at.x, y: at.y }, path: leg.path, color: leg.color,
+                   fade: fade * fade * (3 - 2 * fade) }, now);
   }
 
   // ---------- dragging the car to another line ----------
