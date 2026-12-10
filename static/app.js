@@ -3089,8 +3089,10 @@
     return new Map(heroParts().map(([k, node]) => [k, heroRect(node)]));
   }
 
+  // (not while the card itself changes shape: then its parts just move with it)
+  let heroHold = false;
   function heroAfter(before) {
-    if (!before.size) return;
+    if (!before.size || heroHold) return;
     const zoom = parseFloat(els.np.style.zoom) || 1;
     for (const [k, node] of heroParts()) {
       const a = before.get(k);
@@ -3300,7 +3302,9 @@
     if (els.np.classList.contains("small")) {
       clearTimeout(swapTimer);
       els.np.classList.remove("small", "swap");
+      heroHold = true;
       updateCard();
+      heroHold = false;
       scaleCard();
     }
     // where the overlapping circles are now, to fly them down into their rows
@@ -3423,7 +3427,8 @@
   // In quiet mode the sheet closes into the small card in one movement: what's
   // on the card fades out, the card's top edge comes down from the sheet's
   // height to the small card's, and the small card's contents fade in as it
-  // settles.
+  // settles, already in their places at the foot of the card (they don't
+  // ride down with the top edge).
   const MORPH_OUT_MS = 140;
   const MORPH_MS = 380;
   function closeQueueToSmall() {
@@ -3439,7 +3444,9 @@
       clearTimeout(swapTimer);
       els.np.classList.remove("open", "closing", "opening", "reach", "swap");
       els.np.classList.add("small");
+      heroHold = true;
       updateCard();
+      heroHold = false;
       scaleCard();
       const zoom = parseFloat(els.np.style.zoom) || 1;
       const h1 = els.np.getBoundingClientRect().height / zoom;
@@ -4117,7 +4124,9 @@
     els.np.classList.add("swap");
     swapTimer = setTimeout(() => {
       els.np.classList.toggle("small", small);
+      heroHold = true;
       if (snap) updateCard();   // the queue's circles: fewer on the small card
+      heroHold = false;
       scaleCard();   // its text boxes and the Follow button's place, for the new shape
       clearMemo = null;
       els.np.classList.remove("swap");

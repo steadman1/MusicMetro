@@ -198,6 +198,7 @@ html.holding body.quiet, html.holding body.quiet * { cursor: grabbing !important
 .np.swap { opacity: 0; }
 /* closing the queue sheet into the small card (app.js closeQueueToSmall) */
 .np.morphing { overflow: hidden; box-sizing: border-box; }
+.np.morphing.small { align-content: end; }   /* its contents where they'll stay, the top edge coming down to them */
 .np.morphing > * { transition: opacity 0.2s ease; }
 .np.morph-out > * { opacity: 0; transition-duration: 0.14s; }
 .pill.demo { border-color: var(--ink); color: #000; background: var(--accent); }
