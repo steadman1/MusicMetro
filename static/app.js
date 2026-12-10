@@ -203,6 +203,14 @@
   let rush = null;      // {t0, from}: the car racing to the end of its line
   let pending = null;   // the state to show once it gets there
 
+  // After you move playback, the player takes a moment to report the new
+  // spot (and a check already on its way reports the old one): until a report
+  // agrees with where you put it (or a few seconds pass), the car stays there
+  // and runs on from it, instead of jumping back and racing forward again.
+  const SEEK_HOLD_MS = 5000;
+  const SEEK_AGREE_MS = 1500;
+  let seekHold = null;   // {track, until}
+
   function receive(data) {
     if (rush) { pending = data; return; }
     const prevId = snap && snap.now ? snap.now.track : null;
@@ -233,9 +241,17 @@
     received = performance.now();
     const nowId = data.now ? data.now.track : null;
     drift = 0;
+    if (seekHold && (nowId !== seekHold.track || received > seekHold.until)) seekHold = null;
     if (nowId && nowId === prevId) {
       const d = shown - rawElapsed();
-      if (Math.abs(d) < 2500) { drift = d; driftAt = received; }
+      if (seekHold && Math.abs(d) > SEEK_AGREE_MS) {
+        // you just moved playback, and this report is from before it took:
+        // the car stays where you put it and carries on from there
+        data.now.progress_ms += d;
+      } else {
+        if (seekHold) seekHold = null;   // the player has caught up
+        if (Math.abs(d) < 2500) { drift = d; driftAt = received; }
+      }
     }
     // the train left for the next song: "Departed" for 10 seconds
     if (nowId && prevId && nowId !== prevId) arrivedUntil = received + 10000;
@@ -1642,12 +1658,14 @@
     snap.now.progress_ms = Math.round(ms);   // show it there straight away
     received = performance.now();
     drift = 0;
+    seekHold = { track: snap.now.track, until: received + SEEK_HOLD_MS };
     if (snap.mode === "apple") {
       try {
         await (await appleKit()).seekToTime(ms / 1000);
       } catch (err) {
         snap.now.progress_ms = backup.progress;
         received = backup.at;
+        seekHold = null;
         toast(appleMessage(err, "Couldn't move playback."));
       }
       return;
@@ -1662,6 +1680,7 @@
       if (!res.ok || !out.ok) {
         snap.now.progress_ms = backup.progress;
         received = backup.at;
+        seekHold = null;
         toast(out.error || "Couldn't move playback.");
         return;
       }
