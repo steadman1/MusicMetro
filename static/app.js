@@ -3409,7 +3409,7 @@
     // circles still flying down from opening land at once (now, not a frame later)
     qsheet.flights.forEach(({ fly, land }) => { fly.cancel(); land(); });
     qsheet.flights = [];
-    if (quietOn) { closeQueueToSmall(); return; }
+    if (quietOn) { closeQueueToSmall(swipeLift); swipeLift = 0; return; }
     const from = circlesInRows();
     // the Next Up row goes back to how it is closed (its circles, no handle)
     // now, so the circles fly to where they'll really be; the sheet's rows
@@ -3434,40 +3434,57 @@
     };
   }
 
-  // In quiet mode the sheet closes into the small card in one movement: what's
-  // on the card fades out, the card's top edge comes down from the sheet's
-  // height to the small card's, and the small card's contents fade in as it
-  // settles, already in their places at the foot of the card (they don't
-  // ride down with the top edge).
+  // In quiet mode the sheet closes into the small card in one movement: the
+  // card's top edge comes down from where it is (the sheet's height, or as far
+  // down as a swipe has pulled it) to the small card's, while what's on the
+  // card fades out, changes to the small card's contents (already in their
+  // places at the foot of the card: they don't ride down with the top edge)
+  // and fades back in as it settles. After a swipe it carries straight on
+  // from the finger, easing out; otherwise it eases in and out.
   const MORPH_OUT_MS = 140;
   const MORPH_MS = 380;
-  function closeQueueToSmall() {
+  const SMALL_ROW = 82;   // the small card's row under the bar (style.css .np.small .np-main)
+  function closeQueueToSmall(lift = 0) {
+    const np = els.np;
+    // the swipe's pull becomes the card's height, without moving its top edge
+    np.style.transition = "none";
+    np.style.transform = "";
     // heights in the card's own px (offsetHeight: the same in every browser;
     // a zoomed element's on-screen size is reported differently in Safari)
-    const h0 = els.np.offsetHeight;
+    const h0 = Math.max(1, np.offsetHeight - lift);
+    np.style.transition = "";
+    const border = parseFloat(getComputedStyle(np).borderTopWidth) || 2;
+    const h1 = els.bar.offsetHeight + SMALL_ROW + 2 * border;   // the small card, top to bottom
+    const dur = lift ? Math.max(240, Math.min(MORPH_MS, MORPH_MS * Math.sqrt(Math.max(0, h0 - h1) / 500))) : MORPH_MS;
+    const easing = lift ? "cubic-bezier(.2, .8, .2, 1)" : "cubic-bezier(.4, 0, .2, 1)";
     qsheet.moving = true;
-    els.np.classList.add("morphing", "morph-out");
+    np.classList.add("morphing", "morph-out");
+    // it rises back off the bottom edge in the same movement (not after it)
+    np.style.transition = `bottom ${dur}ms ${easing}, opacity 0.2s ease`;
+    np.classList.remove("reach");
+    const a = np.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: dur, easing, fill: "forwards" });
+    const done = () => {
+      np.classList.remove("morphing");
+      np.style.transition = "";
+      a.cancel();   // its own height again (the same)
+      qsheet.moving = false;
+      placeFollowDock();
+    };
+    a.onfinish = () => { if (!qsheet.open) done(); };
     setTimeout(() => {
-      if (qsheet.open) { els.np.classList.remove("morphing", "morph-out"); return; }   // opened again meanwhile
+      if (qsheet.open) { a.cancel(); np.classList.remove("morphing", "morph-out"); return; }   // opened again meanwhile
       els.npQueue.hidden = true;
       els.npQueue.replaceChildren();
       els.sheetBackdrop.hidden = true;
       clearTimeout(swapTimer);
-      els.np.classList.remove("open", "closing", "opening", "reach", "swap");
-      els.np.classList.add("small");
+      np.classList.remove("open", "closing", "opening", "reach", "swap");
+      np.classList.add("small");
       heroHold = true;
       updateCard();
       heroHold = false;
       scaleCard();
-      const h1 = els.np.offsetHeight;
-      const a = els.np.animate([{ height: `${h0}px` }, { height: `${h1}px` }],
-        { duration: MORPH_MS, easing: "cubic-bezier(.4, 0, .2, 1)" });
-      setTimeout(() => els.np.classList.remove("morph-out"), MORPH_MS * 0.4);   // the small card fades in as it settles
-      a.onfinish = a.oncancel = () => {
-        els.np.classList.remove("morphing");
-        qsheet.moving = false;
-        placeFollowDock();
-      };
+      // the small card fades in as it settles
+      setTimeout(() => np.classList.remove("morph-out"), Math.max(0, dur * 0.55 - MORPH_OUT_MS));
     }, MORPH_OUT_MS);
   }
 
@@ -3486,6 +3503,7 @@
   // and the sheet closes, else it springs back.
   const SWIPE_CLOSE = 90;   // screen px
   let swipe = null;
+  let swipeLift = 0;   // how far a swipe that's closing the sheet had pulled the card down (its px)
   els.np.addEventListener("touchstart", (e) => {
     if (!qsheet.open || qsheet.drag || e.touches.length !== 1 || e.target.closest(".np-handle")) return;
     const inList = els.npQueue.contains(e.target);
@@ -3514,9 +3532,16 @@
     if (!s || !s.active) return;
     const [ta, ya] = s.last[0] || [0, 0], [tb, yb] = s.last[s.last.length - 1] || [1, 0];
     const speed = (yb - ya) / Math.max(1, tb - ta);   // px per ms, down
+    const closing = s.dy > SWIPE_CLOSE || speed > 0.6;
+    // quiet mode: the card closes into the small one from where the finger left it
+    if (closing && quietOn) {
+      swipeLift = s.dy / (parseFloat(els.np.style.zoom) || 1);   // the pull, in the card's px (as its transform)
+      closeQueue();
+      return;
+    }
     els.np.style.transition = "transform 0.3s cubic-bezier(.2, .8, .2, 1), bottom 0.38s cubic-bezier(.2, .8, .2, 1)";
     els.np.style.transform = "";
-    if (s.dy > SWIPE_CLOSE || speed > 0.6) closeQueue();
+    if (closing) closeQueue();
     setTimeout(() => { if (!swipe) els.np.style.transition = ""; }, 320);
   };
   els.np.addEventListener("touchend", endSwipe);
