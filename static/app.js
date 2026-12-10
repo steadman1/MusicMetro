@@ -267,6 +267,11 @@
     if (!data.layout.unchanged) renderMap();
     springDelay = 0;
     if (hop) startFlight(hop);
+    // the next song from the station the train is in: the car glides on from
+    // where it stopped into its place on the new line (no jump)
+    else if (nowId && prevId && nowId !== prevId && !landed && carDrawn) {
+      carGlide = { from: carDrawn.map((p) => p.slice()), t0: performance.now() };
+    }
     updateHeader();
     updatePulse();
     updateCard();
@@ -2070,7 +2075,14 @@
     });
   }
 
-  const PULL_OUT_MS = 600;   // how long a new song's car takes to pull out of the station
+  // A new song's car pulls out of the station like a train: away from rest,
+  // speeding up and settling into its pace (ease in and out) over this long
+  const PULL_OUT_MS = 1500;
+  // and from where it stopped on the last song's line, it glides into its
+  // place on the new one over about this long, rather than jumping: blended
+  // from that outline to the moving one, easing in and out
+  const CAR_GLIDE_MS = 900;
+  let carGlide = null;   // {from: the outline where it stopped, t0}
 
   // ---------- the plane ----------
   // When the train has to cross between two stations that aren't connected (a
@@ -2168,6 +2180,14 @@
   // car eases toward the pose instead of jumping to it: hopping from line to
   // line, it slides and turns into place.
   let carTickAt = 0;
+  // two outlines close enough to glide between (a song change in the same
+  // station), not across the map
+  function carsNear(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    const mid = (pts) => pts.reduce((m, [x, y]) => [m[0] + x / pts.length, m[1] + y / pts.length], [0, 0]);
+    const [p, q] = [mid(a), mid(b)];
+    return Math.hypot(p[0] - q[0], p[1] - q[1]) < 6 * carHalfLength();
+  }
   function showCar(car, pose, now) {
     const dt = Math.min(100, now - (carTickAt || now));
     carTickAt = now;
@@ -2180,8 +2200,12 @@
       pose.path.parentNode.insertBefore(car.g, pose.path.nextSibling);
     }
     car.g.classList.toggle("floating", !pose.path);
+    if (carGlide && (now - carGlide.t0 >= CAR_GLIDE_MS || !carsNear(carGlide.from, pose.pts) || carDrag || carPark)) carGlide = null;
     const easing = (carDrag && carDrag.moved) || carPark || now < carEaseUntil;
-    if (easing && carDrawn && carDrawn.length === pose.pts.length) {
+    if (carGlide) {
+      const w = easeInOut(Math.max(0, now - carGlide.t0) / CAR_GLIDE_MS);
+      carDrawn = carGlide.from.map(([x, y], i) => [x + (pose.pts[i][0] - x) * w, y + (pose.pts[i][1] - y) * w]);
+    } else if (easing && carDrawn && carDrawn.length === pose.pts.length) {
       const k = 1 - Math.exp(-dt / (carDrag ? 60 : 90));
       carDrawn = carDrawn.map(([x, y], i) => [x + (pose.pts[i][0] - x) * k, y + (pose.pts[i][1] - y) * k]);
     } else {
@@ -2241,7 +2265,7 @@
     }
     if (!rush && !scrub && since < PULL_OUT_MS) {
       const start = len * leg.fA + way * carHalfLength();
-      s = start + (s - start) * (1 - Math.pow(1 - since / PULL_OUT_MS, 3));
+      s = start + (s - start) * easeInOut(since / PULL_OUT_MS);
     }
     car.s = s;
     car.way = way;
