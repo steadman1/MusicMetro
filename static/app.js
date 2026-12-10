@@ -1526,7 +1526,9 @@
   }
   function measureClearArea() {
     const r = els.map.getBoundingClientRect();
-    const top = Math.max(0, document.querySelector(".topbar").getBoundingClientRect().bottom - r.top);
+    // (in quiet mode the header is hidden: the map has the top of the screen)
+    const top = document.body.classList.contains("quiet") ? 0
+      : Math.max(0, document.querySelector(".topbar").getBoundingClientRect().bottom - r.top);
     const bottom = Math.max(0, r.bottom - els.np.getBoundingClientRect().top);
     const h = Math.max(120, r.height - top - bottom);
     return { r, top, bottom, h, fy: (top + h / 2) / (r.height || 1) };   // fy: where its middle is, down the map
@@ -4037,6 +4039,90 @@
   // some browsers only allow it after a tap or click on the page
   addEventListener("pointerdown", keepAwake, { passive: true });
   keepAwake();
+
+  // ---------- quiet mode ----------
+  // The square button beside the dark mode one. On, after QUIET_MS with no
+  // mouse movement, tap or key, everything over the map but the Now Playing
+  // card fades away (the pointer too, and the header's room goes to the map),
+  // and the card shrinks to its small layout (style.css, .np.small). Any move,
+  // tap or key brings it all back; a tap that wakes it does only that. It
+  // waits while the side bar, the queue sheet or a song's card is open, or
+  // something is being dragged. The choice is kept in the browser.
+  const QUIET_KEY = "musicmetro-quiet";
+  const QUIET_MS = 3000;
+  const CARD_SWAP_MS = 200;   // the card's fade out (and back in) as it changes shape
+  const quietBtn = $("quiet-btn");
+  let quietOn = false;
+  try { quietOn = localStorage.getItem(QUIET_KEY) === "on"; } catch (_) { /* private browsing */ }
+  let quietTimer = 0;
+  let swapTimer = 0;
+  let wokeByTouch = false;
+  const isQuiet = () => document.body.classList.contains("quiet");
+
+  function cardSmall(small) {
+    if (els.np.classList.contains("small") === small && !els.np.classList.contains("swap")) return;
+    clearTimeout(swapTimer);
+    els.np.classList.add("swap");
+    swapTimer = setTimeout(() => {
+      els.np.classList.toggle("small", small);
+      scaleCard();   // its text boxes and the Follow button's place, for the new shape
+      clearMemo = null;
+      els.np.classList.remove("swap");
+    }, CARD_SWAP_MS);
+  }
+
+  function goQuiet() {
+    if (!quietOn) return;
+    const busy = document.body.classList.contains("side-open") || qsheet.open || sheetOpen
+      || pointers.size || carDrag || stationDrag || scrubStart || qsheet.drag;
+    if (busy) { quietTimer = setTimeout(goQuiet, QUIET_MS); return; }
+    hideTip();
+    setFocus(null);
+    document.body.classList.add("quiet");
+    clearMemo = null;   // the map gets the header's room
+    cardSmall(true);
+  }
+
+  function wake() {
+    clearTimeout(quietTimer);
+    if (isQuiet()) {
+      document.body.classList.remove("quiet");
+      clearMemo = null;
+      cardSmall(false);
+    }
+    if (quietOn) quietTimer = setTimeout(goQuiet, QUIET_MS);
+  }
+
+  function setQuiet(on) {
+    quietOn = on;
+    try { localStorage.setItem(QUIET_KEY, on ? "on" : "off"); } catch (_) { /* this visit only */ }
+    quietBtn.setAttribute("aria-pressed", String(on));
+    quietBtn.title = on ? "Quiet mode is on: when idle, show only the Now Playing card" : "Quiet mode: when idle, show only the Now Playing card";
+    wake();
+  }
+  quietBtn.addEventListener("click", () => setQuiet(!quietOn));
+
+  // a tap (not a mouse) that wakes the page does only that
+  document.addEventListener("pointerdown", (e) => {
+    wokeByTouch = isQuiet() && e.pointerType !== "mouse";
+    wake();
+  }, true);
+  document.addEventListener("click", (e) => {
+    if (!wokeByTouch) return;
+    wokeByTouch = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  // (a move only if the pointer really moved: browsers send moves of their
+  // own as the page changes under a still mouse)
+  let lastMove = null;
+  document.addEventListener("pointermove", (e) => {
+    const moved = !lastMove || Math.abs(e.screenX - lastMove[0]) + Math.abs(e.screenY - lastMove[1]) > 1;
+    lastMove = [e.screenX, e.screenY];
+    if (moved) wake();
+  }, { capture: true, passive: true });
+  for (const type of ["keydown", "wheel"]) document.addEventListener(type, () => wake(), { capture: true, passive: true });
+  setQuiet(quietOn);
 
   // ---------- start ----------
 

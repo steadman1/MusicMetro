@@ -179,6 +179,19 @@ body.side-open .side { transform: none; }
 html.dark .theme-btn svg { transform: rotate(180deg); }   /* the other half filled */
 .theme-btn:hover { background: var(--ink); color: var(--paper); }
 .theme-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* quiet mode on: the button filled */
+.quiet-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.quiet-btn[aria-pressed="true"]:hover { background: var(--paper); color: var(--ink); }
+
+/* ---------- quiet mode ----------
+   On, and nothing touched for 3 seconds (app.js): everything over the map but
+   the Now Playing card fades away (the pointer too), and the card shrinks to
+   one row under its bar (below). A move, a tap or a key brings it all back. */
+.topbar, .follow-dock, .me-tag { transition: opacity 0.5s ease; }
+body.quiet .topbar, body.quiet .follow-dock, body.quiet .me-tag { opacity: 0 !important; pointer-events: none !important; }
+body.quiet, body.quiet * { cursor: none !important; }
+/* the card fades out, changes shape, and fades back in */
+.np.swap { opacity: 0; }
 .pill.demo { border-color: var(--ink); color: #000; background: var(--accent); }
 .pill.warn { border-color: #ee352e; color: #ee352e; }
 @keyframes blink { 50% { opacity: 0.25; } }
@@ -418,7 +431,7 @@ html.dark .hc-bar { color: #000; }
   position: fixed; left: 0; right: 0; bottom: 18px; z-index: 3;
   width: 686px; margin: 0 auto; background: var(--paper); color: var(--ink);
   border: 2px solid var(--ink); transform-origin: bottom center;
-  transition: bottom 0.38s cubic-bezier(.2, .8, .2, 1);
+  transition: bottom 0.38s cubic-bezier(.2, .8, .2, 1), opacity 0.2s ease;
 }
 /* the queue sheet open: the card reaches down to the bottom edge */
 .np.reach { bottom: 0; border-bottom-width: 0; }
@@ -599,6 +612,35 @@ html.dark .hc-bar { color: #000; }
 .np.open .np-handle, .np.closing .np-qrow .np-handle { display: grid; }
 .np.open .np-later { display: none; }
 .np.open .np-next, .np.closing .np-next { border-bottom: 2px solid var(--ink); }
+
+/* ---------- the small card (quiet mode) ----------
+   The bar as usual, and under it one row: the song's circle with its title
+   and artist beside it, then NEXT UP and the queue's circles overlapping (the
+   next song's first). The same width and scale as the full card. */
+.np.small { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.np.small .np-bar { grid-column: 1 / -1; }
+.np.small .np-main {
+  height: 82px; padding: 0 9px; display: grid; grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto; column-gap: 12px; align-content: center;
+}
+.np.small .np-sub, .np.small .np-lines { display: contents; }
+.np.small .np-sub .badge { grid-column: 1; grid-row: 1 / span 2; align-self: center; margin-top: 0; }
+.np.small .np-title { grid-column: 2; grid-row: 1; font: 700 32px/27.5px var(--font); --fl: 12px; text-indent: -1px; }
+.np.small .np-artist { grid-column: 2; grid-row: 2; }
+.np.small .np-album { display: none; }
+.np.small .np-next { height: 82px; border-left: 2px solid var(--ink); }
+.np.small .np-vert-up { width: 21px; }
+.np.small .np-arrow, .np.small .np-next-text, .np.small .np-handle, .np.small #np-arr { display: none; }
+.np.small .np-next-song { flex: none; padding: 0 0 0 11px; position: relative; z-index: 2; }
+.np.small .np-later { border-left: 0; padding: 0 9px 0 0; position: relative; z-index: 1; }
+.np.small .np-later[hidden] { display: none !important; }
+.np.small .np-next-song:has(~ .np-later[hidden]) { padding-right: 9px; }   /* nothing after the next song */
+.np.small .np-later .badge:first-child { margin-left: -12px; }
+.np.small .np-later .badge:first-child::before {
+  content: ""; position: absolute; z-index: -1; top: 0; bottom: 0;
+  left: calc(12px - 50px); width: 50px; border-radius: 999px;
+  box-shadow: 1px 0 3px rgba(0, 0, 0, 0.18);
+}
 .np-next, .np-qrow { position: relative; background: var(--paper); }
 .np-queue {
   overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
