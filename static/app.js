@@ -1782,17 +1782,16 @@
 
   // A finger flicked off the map lets it glide on and slow to a stop, as an
   // iPhone's scrolling and Apple Maps do: it carries on at the speed the
-  // finger was moving as it lifted (over its last few moves; a quarter faster), the speed
-  // falling by the same share every millisecond (0.997, a little quicker
-  // than iOS's 0.998), so it covers about a third of a second's worth of
-  // that speed in all. A finger that stopped, or was only creeping, before
+  // finger was moving as it lifted (over its last few moves), the speed
+  // falling by the same share every millisecond (0.996, quicker than
+  // iOS's 0.998), so it covers about a quarter of a second's worth of that
+  // speed in all. A finger that stopped, or was only creeping, before
   // lifting doesn't fling it. Touching the map again,
   // zooming or following the train stops it.
-  const FLING_DECAY = 0.997;      // speed kept per millisecond
+  const FLING_DECAY = 0.996;      // speed kept per millisecond
   const FLING_WINDOW_MS = 100;    // the finger's speed as it lifts: over its moves in this long
   const FLING_MIN = 0.35;         // px/ms: slower than this, no fling (counts as stopped)
   const FLING_MAX = 8;            // px/ms
-  const FLING_GAIN = 1.25;        // the glide starts this much faster than the finger was going
   function startFling(e) {
     const now = e.timeStamp;
     const recent = flingTrail.filter(([t]) => now - t <= FLING_WINDOW_MS);
@@ -1803,8 +1802,8 @@
     let vx = (x1 - x0) / (t1 - t0), vy = (y1 - y0) / (t1 - t0);
     const v = Math.hypot(vx, vy);
     if (v < FLING_MIN) return;
-    const g = Math.min(FLING_GAIN, FLING_MAX / v);
-    fling = { vx: vx * g, vy: vy * g };
+    if (v > FLING_MAX) { vx *= FLING_MAX / v; vy *= FLING_MAX / v; }
+    fling = { vx, vy };
   }
   function stepFling(dt) {
     if (!fling || !cam || following) { fling = null; return; }
