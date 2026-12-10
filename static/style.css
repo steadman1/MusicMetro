@@ -162,6 +162,7 @@ body.side-open .side { transform: none; }
   border-top: 2px solid var(--ink); font-size: 13px; line-height: 1.45; color: var(--muted);
 }
 .side-foot a { color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.side-foot-more { display: block; margin-top: 8px; }
 .status { display: flex; align-items: center; gap: 10px; }
 .pill {
   font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
