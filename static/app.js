@@ -110,6 +110,7 @@
   let camTarget = null;
   let lastFrame = 0;
   let userView = false;     // the user has zoomed or moved the map: stop auto-fitting
+  let camAnim = null;       // {from, to, t0}: a double tap's zoom (see zoomGlide)
   let fling = null;         // {vx, vy}: the map gliding on after a flick (px/ms on screen; see startFling)
   let flingTrail = [];      // [t, x, y] of the dragging finger's latest moves
   let dragged = false;      // the last pointer press moved the map (so it isn't a click)
@@ -1259,7 +1260,12 @@
     hit.addEventListener("mouseleave", () => { if (sheetOpen) return; hideTip(); setFocus(null); });
     hit.addEventListener("click", () => {
       if (dragged || !ed.ln.track) return;
-      openSheet(ed.ln.track, ed.ln.key, lastClick);   // the card, with buttons, where it was clicked or tapped
+      const at = lastClick;
+      // the card, with buttons, where it was clicked or tapped (a tap waits
+      // in case it's the first of a double tap, which zooms instead)
+      if (!recentTouch()) { openSheet(ed.ln.track, ed.ln.key, at); return; }
+      if (pendingTap) clearTimeout(pendingTap);
+      pendingTap = setTimeout(() => { pendingTap = null; openSheet(ed.ln.track, ed.ln.key, at); }, DOUBLE_TAP_MS);
     });
     return ed;
   }
@@ -1559,6 +1565,7 @@
   }
 
   function setView(box) {
+    camAnim = null;
     box = clampView(box);
     cam = box.slice();
     camTarget = box.slice();
@@ -1608,7 +1615,7 @@
   function setFollow(on) {
     if (on === following) return;
     following = on;
-    if (on) fling = null;
+    if (on) fling = camAnim = null;
     updateFollowBtn();
     if (!on || !cam) return;
     userView = true;
@@ -1815,12 +1822,56 @@
   }
   // the middle button would otherwise start the browser's autoscroll
   els.map.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
+  // One-handed zoom, as on iOS: double-tap the map with a finger to zoom in
+  // on that spot; double-tap and keep the finger down, then slide it down to
+  // zoom in or up to zoom out, around where it tapped. On a touch screen a
+  // tap on a song's line waits a moment before opening its card, in case it's
+  // the first of a double tap.
+  const DOUBLE_TAP_MS = 300;    // the second tap's press within this long of the first lifting
+  const DOUBLE_TAP_PX = 40;     // and this near it
+  const TAP_ZOOM_PER_PX = 0.007;   // one-finger zoom: the scale changes by e^(this) per px slid (100px about 2x)
+  const DOUBLE_TAP_ZOOM_MS = 350;  // a double tap's zoom in, easing out
+  let lastTap = null;   // {t, x, y}: a touch that lifted without moving the map
+  let tapZoom = null;   // {id, x, y, lastY, moved}: a double tap's second press
+  let pendingTap = null;   // a line's card, waiting to see if a second tap follows
+
+  // Zoom by `factor` around (clientX, clientY), the camera gliding there.
+  function zoomGlide(clientX, clientY, factor) {
+    if (!cam) return;
+    fling = null;
+    cameraMoved();
+    const maxW = maxViewWidth();
+    const base = camTarget || cam;
+    const w = Math.min(maxW, Math.max(ZOOM_MIN_W, base[2] / factor));
+    const h = base[3] * (w / base[2]);
+    if (following) {
+      const c = carPoint || { x: base[0] + base[2] / 2, y: base[1] + base[3] / 2 };
+      camTarget = centreOn(c.x, c.y, w, h);
+      return;
+    }
+    // the map point under the finger stays under it
+    const [mx, my] = toMap(clientX, clientY);
+    const fx = (mx - cam[0]) / cam[2], fy = (my - cam[1]) / cam[3];
+    camAnim = { from: cam.slice(), to: clampView([mx - fx * w, my - fy * h, w, h]), t0: performance.now() };
+    camTarget = camAnim.to.slice();
+    userView = true;
+  }
+
   function onMapPointerDown(e) {
     if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return false;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     fling = null;   // a touch catches the gliding map
+    camAnim = null;
     flingTrail = [];
     if (pointers.size === 1) dragged = false;
+    tapZoom = null;
+    if (e.pointerType === "touch" && pointers.size === 1 && lastTap && e.timeStamp - lastTap.t < DOUBLE_TAP_MS
+        && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < DOUBLE_TAP_PX) {
+      tapZoom = { id: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, moved: false };
+      dragged = true;   // not a tap on whatever is under it
+      if (pendingTap) { clearTimeout(pendingTap); pendingTap = null; }
+    }
+    lastTap = null;
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -1832,6 +1883,20 @@
     const prev = pointers.get(e.pointerId);
     if (!prev) return;
     const cur = { x: e.clientX, y: e.clientY };
+    if (tapZoom && tapZoom.id === e.pointerId && pointers.size === 1) {
+      if (!tapZoom.moved && Math.abs(cur.y - tapZoom.y) < 4) return;
+      if (!tapZoom.moved) {
+        tapZoom.moved = true;
+        try { els.map.setPointerCapture(e.pointerId); } catch (_) { /* pointer already gone */ }
+        hideTip();
+        setFocus(null);
+      }
+      zoomAt(tapZoom.x, tapZoom.y, Math.exp((cur.y - tapZoom.lastY) * TAP_ZOOM_PER_PX));   // down zooms in
+      tapZoom.lastY = cur.y;
+      pointers.set(e.pointerId, cur);
+      return;
+    }
+    if (pointers.size > 1) tapZoom = null;
     if (pointers.size === 1) {
       const dx = cur.x - prev.x;
       const dy = cur.y - prev.y;
@@ -1868,6 +1933,19 @@
       if (e.type === "pointerup" && !dragged) setFollow(true);
     }
     const wasPinch = !!pinch || pointers.size > 1;
+    if (tapZoom && tapZoom.id === e.pointerId) {
+      // a double tap that didn't slide: zoom in on it
+      if (e.type === "pointerup" && !tapZoom.moved && !wasPinch) zoomGlide(tapZoom.x, tapZoom.y, 2);
+      tapZoom = null;
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinch = null;
+      if (!pointers.size) els.map.classList.remove("dragging");
+      return;
+    }
+    // a touch that lifted without moving the map: maybe the first of a double tap
+    if (e.type === "pointerup" && e.pointerType === "touch" && !dragged && !wasPinch && pointers.has(e.pointerId)) {
+      lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    }
     // the last finger off a drag (not a pinch, not cancelled): the map glides on
     if (e.type === "pointerup" && e.pointerType === "touch" && dragged && !wasPinch && pointers.has(e.pointerId)) startFling(e);
     pointers.delete(e.pointerId);
@@ -1877,7 +1955,7 @@
   }
   els.map.addEventListener("pointerup", endPointer);
   els.map.addEventListener("pointercancel", endPointer);
-  els.map.addEventListener("dblclick", resetView);
+  els.map.addEventListener("dblclick", () => { if (!recentTouch()) resetView(); });   // (a double tap zooms in instead)
 
   // Your picture by the train floats over the map, but the map's gestures go
   // through it: the wheel and trackpad pinch zoom and pan, and a drag (or a
@@ -3764,6 +3842,16 @@
       camTarget = centreOn(carPoint.x, carPoint.y, w, h);
     }
     stepFling(dt);
+    if (camAnim) {
+      // a double tap's zoom: straight there, easing out (the point tapped stays put)
+      const t = Math.min(1, (now - camAnim.t0) / DOUBLE_TAP_ZOOM_MS);
+      const w = 1 - Math.pow(1 - t, 3);
+      cam = camAnim.from.map((v, i) => v + (camAnim.to[i] - v) * w);
+      camTarget = t < 1 ? cam.slice() : camAnim.to.slice();
+      els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
+      updateHitWidth();
+      if (t >= 1) camAnim = null;
+    }
     if (cam && camTarget) {
       if (following) camTarget = clampView(camTarget, null);   // following stays inside the map
       // following trails the car a little more softly than other camera moves
