@@ -61,6 +61,8 @@ The trail follows MetroKit's track wherever it can, keeping its heading, avoidin
 
 Edges, stations, the car and the Now Playing card follow the Figma mockup's measurements at 100% zoom: 28px lines, stations 59px across with an 11px ring (the mockup has 9px), and a card 242px tall (scaled down below 686px wide; its progress bar 18px, with a 14px car), its title 44px and its other text 28px. The car is 19px tall, 4.5px in from each edge of its line, drawn twice in the colour text takes on its line (black on yellow and lime, white on the rest): at 10%, and at 60% with an overlay blend.
 
+It's kept light enough for older devices: the map's grid dots are one repeating pattern rather than thousands of separate dots (the map has about a tenth as many elements to redraw), the car is laid along its line from points sampled once per line rather than measured afresh every frame, the progress bar's played and unplayed parts move on the compositor, and the camera, the gestures and your picture by the train read the map's position from one measurement a frame, so the browser never has to lay the page out again partway through drawing it.
+
 ## Setup
 
 You need Python 3.10+ and a Spotify account.

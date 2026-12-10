@@ -73,7 +73,7 @@
     if (!layout || !layout.stations.length) return ZOOM_MAX_W;
     const xs = layout.stations.map((s) => s.center[0]);
     const ys = layout.stations.map((s) => s.center[1]);
-    const r = els.map.getBoundingClientRect();
+    const r = clearArea().r;   // the map's box (measured once a frame)
     const aspect = r.width && r.height ? r.width / r.height : 1.6;
     const w = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * aspect) + 2 * ZOOM_MARGIN;
     return Math.max(ZOOM_MIN_W * 4, Math.min(ZOOM_MAX_W, w));
@@ -869,15 +869,17 @@
 
   // ---------- map ----------
 
+  // A dot at every grid point: one dot drawn as a repeating pattern over the
+  // whole grid (rather than thousands of separate dots, which made every
+  // redraw of the map slow on older devices).
   function drawGrid() {
     if (els.map.querySelector("#grid")) return;
     const grid = el("g", { id: "grid" }, els.map);
     const [w, h] = layout.grid;
-    for (let x = 0; x < w; x++) {
-      for (let y = 0; y < h; y++) {
-        el("circle", { class: "grid-dot", cx: layout.padding + x * layout.cell, cy: layout.padding + y * layout.cell, r: 1.6 }, grid);
-      }
-    }
+    const c = layout.cell, x0 = layout.padding - c / 2, y0 = layout.padding - c / 2;
+    const tile = el("pattern", { id: "grid-dots", patternUnits: "userSpaceOnUse", x: x0, y: y0, width: c, height: c }, grid);
+    el("circle", { class: "grid-dot", cx: c / 2, cy: c / 2, r: 1.6 }, tile);
+    el("rect", { x: x0, y: y0, width: w * c, height: h * c, fill: "url(#grid-dots)" }, grid);
   }
 
   // Path length at the point of a sampled path nearest to (x, y).
@@ -1189,7 +1191,7 @@
   let hitWidth = 0, grabWidth = 0;
   function updateHitWidth() {
     if (!layout || !cam) return;
-    const r = els.map.getBoundingClientRect();
+    const { r } = clearArea();   // (measured at the start of the frame)
     const mapPerPx = r.width ? cam[2] / r.width : 1;
     // the car's grab area reaches GRAB_PAD screen px past its outline, at any zoom
     const g = 2 * GRAB_PAD * mapPerPx;
@@ -1524,6 +1526,9 @@
     clearMemo = measureClearArea();
     return clearMemo;
   }
+  // (The map's box is measured here once a frame, or after a resize, and read
+  // from here by the camera and the gestures: measuring it again after the
+  // page has changed would make the browser lay it out again there and then.)
   function measureClearArea() {
     const r = els.map.getBoundingClientRect();
     // (in quiet mode the header is hidden: the map has the top of the screen)
@@ -1552,7 +1557,7 @@
 
   // Grow a view box to the map element's shape, so map px scale evenly.
   function fitAspect(box) {
-    const r = els.map.getBoundingClientRect();
+    const r = clearArea().r;   // the map's box (measured once a frame)
     if (!r.width || !r.height) return box.slice();
     let [x, y, w, h] = box;
     const aspect = r.width / r.height;
@@ -1562,7 +1567,7 @@
   }
 
   function toMap(clientX, clientY) {
-    const r = els.map.getBoundingClientRect();
+    const r = clearArea().r;   // the map's box (measured once a frame)
     return [cam[0] + ((clientX - r.left) / r.width) * cam[2], cam[1] + ((clientY - r.top) / r.height) * cam[3]];
   }
 
@@ -1624,7 +1629,7 @@
   function panBy(dxPx, dyPx) {
     setFollow(false);   // moving the map ends following
     cameraMoved();
-    const r = els.map.getBoundingClientRect();
+    const r = clearArea().r;   // the map's box (measured once a frame)
     setView([cam[0] - (dxPx / r.width) * cam[2], cam[1] - (dyPx / r.height) * cam[3], cam[2], cam[3]]);
   }
 
@@ -1834,7 +1839,7 @@
     const dx = fling.vx * k, dy = fling.vy * k;
     panBy(dx, dy);
     // at the edge of the map: stop going that way
-    const r = els.map.getBoundingClientRect();
+    const r = clearArea().r;   // the map's box (measured once a frame)
     if (Math.abs(dx) > 0.01 && Math.abs((before[0] - cam[0]) * r.width / cam[2] - dx) > Math.abs(dx) * 0.5) fling.vx = 0;
     if (Math.abs(dy) > 0.01 && Math.abs((before[1] - cam[1]) * r.height / cam[3] - dy) > Math.abs(dy) * 0.5) fling.vy = 0;
     fling.vx *= keep;
@@ -2254,18 +2259,64 @@
   // The car's outline bent along its line: each point of the design's outline
   // is carried to its place along the track and out along the track's normal.
   // `way` is +1 when the car runs toward the path's end, -1 toward its start.
+  // ---------- reading points off a path, quickly ----------
+  // The car is laid along its line every frame, at about 30 points, and asking
+  // the browser for each one (getPointAtLength) is slow on older devices. So
+  // once a path's shape has held still (it isn't mid-change, as when the map
+  // morphs), points along it are sampled every PATH_STEP px, a stretch at a
+  // time as they're needed, and read off those samples, straight between
+  // them: on a curve that's within a hundredth of a pixel of the browser's own.
+  const PATH_STEP = 0.5;
+  const PATH_CHUNK = 128;   // samples measured at a time
+  const pathCache = new WeakMap();   // path -> {d, seen, len, n, xs, ys, done}
+  function pathInfo(path) {
+    const d = path.getAttribute("d");
+    let c = pathCache.get(path);
+    if (!c || c.d !== d) {
+      c = { d, seen: 0, len: path.getTotalLength(), n: 0, xs: null, ys: null, done: null };
+      pathCache.set(path, c);
+    } else if (!c.xs && ++c.seen >= 2) {
+      c.n = Math.max(1, Math.ceil(c.len / PATH_STEP));
+      c.xs = new Float64Array(c.n + 1);
+      c.ys = new Float64Array(c.n + 1);
+      c.done = new Uint8Array(Math.floor(c.n / PATH_CHUNK) + 1);
+    }
+    return c;
+  }
+  function sampleChunk(path, c, k) {
+    if (c.done[k]) return;
+    c.done[k] = 1;
+    for (let i = k * PATH_CHUNK, end = Math.min(c.n, (k + 1) * PATH_CHUNK); i <= end; i++) {
+      const p = path.getPointAtLength(Math.min(c.len, i * PATH_STEP));
+      c.xs[i] = p.x;
+      c.ys[i] = p.y;
+    }
+  }
+  // the point at distance t along `path` (0..its length), as {x, y}
+  function pointOn(path, c, t) {
+    if (!c.xs) return path.getPointAtLength(t);
+    t = Math.max(0, Math.min(c.len, t));
+    const i = Math.min(c.n - 1, Math.floor(t / PATH_STEP));
+    sampleChunk(path, c, Math.floor(i / PATH_CHUNK));
+    sampleChunk(path, c, Math.floor((i + 1) / PATH_CHUNK));
+    const seg = Math.min(c.len, (i + 1) * PATH_STEP) - i * PATH_STEP;   // the last one may be short
+    const r = seg > 0 ? Math.min(1, (t - i * PATH_STEP) / seg) : 0;
+    return { x: c.xs[i] + (c.xs[i + 1] - c.xs[i]) * r, y: c.ys[i] + (c.ys[i + 1] - c.ys[i]) * r };
+  }
+
   function carOutline(path, len, s, way) {
     const shape = carUnits();
     const H = layout.stroke - 2 * CAR_INSET;
     const L = shape.length * H;
+    const info = pathInfo(path);
     // a point at distance t along the path; beyond its ends, carry straight on
     const ends = {};
     const at = (t) => {
-      if (t >= 0 && t <= len) return path.getPointAtLength(t);
+      if (t >= 0 && t <= len) return pointOn(path, info, t);
       const end = t < 0 ? 0 : len;
       if (!ends[end]) {
-        const a = path.getPointAtLength(end);
-        const b = path.getPointAtLength(end === 0 ? Math.min(len, 1) : Math.max(0, len - 1));
+        const a = pointOn(path, info, end);
+        const b = pointOn(path, info, end === 0 ? Math.min(len, 1) : Math.max(0, len - 1));
         const n = Math.hypot(a.x - b.x, a.y - b.y) || 1;
         ends[end] = { a, ux: (a.x - b.x) / n, uy: (a.y - b.y) / n };
       }
@@ -2448,7 +2499,7 @@
     const { leg, p } = pos;
     car.key = leg.ln.key;
     car.leg = leg;
-    const len = leg.path.getTotalLength();
+    const len = pathInfo(leg.path).len;
     // the car runs from clear of the station it left (tail just past it) to its
     // nose meeting the next one, never half under a station
     const way = leg.fB < leg.fA ? -1 : 1;
@@ -2484,7 +2535,7 @@
     }
     car.s = s;
     car.way = way;
-    const at = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
+    const at = pointOn(leg.path, pathInfo(leg.path), Math.max(0, Math.min(len, s)));
     showCar(car, { pts: carOutline(leg.path, len, s, way), point: { x: at.x, y: at.y }, path: leg.path, color: leg.color,
                    fade: fade * fade * (3 - 2 * fade) }, now);
   }
@@ -2548,7 +2599,7 @@
       const start = tr.a + tr.way * carHalfLength();
       s = h.from + (start - h.from) * easeInOut(Math.min(1, (now - h.t0) / PARK_MS));
     }
-    const at = h.ed.path.getPointAtLength(Math.max(0, Math.min(tr.len, s)));
+    const at = pointOn(h.ed.path, pathInfo(h.ed.path), Math.max(0, Math.min(tr.len, s)));
     return { pts: carOutline(h.ed.path, tr.len, s, tr.way), point: { x: at.x, y: at.y },
              path: h.ed.path, color: lineColor(h.ed.ln.slot) };
   }
@@ -2609,7 +2660,7 @@
     }
     const [mx, my] = toMap(e.clientX, e.clientY);
     const x = mx + d.dx, y = my + d.dy;   // where the car's middle is, held where it was grabbed
-    const r = els.map.getBoundingClientRect();
+    const r = clearArea().r;   // the map's box (measured once a frame)
     const px = r.width ? cam[2] / r.width : 1;
     // On a line, it stays on it until the hand moves well away; it snaps onto
     // a line only once the hand is close to it (and clearly closer than to the
@@ -3203,14 +3254,24 @@
   }
 
   const BAR_IN_MS = 700;   // how long the progress bar's car takes to slide in at a new song
+  // The bar's track width, measured when it changes size rather than every
+  // frame (reading it after the frame's other changes would make the browser
+  // lay the page out again then and there).
+  let barCarAt = "";
+  let trackW = -1;
+  const trackWidth = () => (trackW >= 0 ? trackW : els.track.clientWidth);
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => { trackW = els.track.clientWidth; }).observe(els.track);
+  }
   function tickCard() {
     const t = currentTrack();
     const dur = t ? t.duration_ms || 1 : 1;
     const e = elapsedMs();
     const p = t ? Math.max(0, Math.min(1, progressNow())) : 0;
-    els.elapsed.textContent = fmt(e);
+    const shown = fmt(e);
+    if (els.elapsed.textContent !== shown) els.elapsed.textContent = shown;
     // sub-pixel moves on the compositor, so the car glides instead of stepping
-    let x = (els.track.clientWidth - 47 * barScale) * p;   // the car is 47px long (at bar scale 1)
+    let x = (trackWidth() - 47 * barScale) * p;   // the car is 47px long (at bar scale 1)
     // a new song: the car slides in from off the left of the bar
     const sinceSong = performance.now() - songSeenAt;
     if (t && !scrub && sinceSong < BAR_IN_MS) {
@@ -3218,11 +3279,15 @@
       x = from + (x - from) * (1 - Math.pow(1 - sinceSong / BAR_IN_MS, 3));
     }
     const tf = `translate3d(${x.toFixed(2)}px, 0, 0)`;
-    els.car.style.transform = tf;
-    els.carEdge.style.transform = tf;
-    els.carHit.style.transform = tf;
-    // the stripes stay put; only the part the car has passed is cut away
-    els.hatch.style.clipPath = `inset(0 0 0 ${(x + 42 * barScale).toFixed(2)}px)`;
+    if (tf !== barCarAt) {
+      barCarAt = tf;
+      els.car.style.transform = tf;
+      els.carEdge.style.transform = tf;
+      els.carHit.style.transform = tf;
+      // the stretch still to play starts just behind the car's nose (moved on
+      // the compositor too, rather than cut to size and repainted)
+      els.hatch.style.transform = `translate3d(${(x + 42 * barScale).toFixed(2)}px, 0, 0)`;
+    }
 
     const left = dur - e;
     const queued = !!(snap && snap.queue && snap.queue.length);
@@ -4048,16 +4113,21 @@
       tag.style.setProperty("--c", fill);
     }
     // the train on screen, and how far it reaches either side of its middle
-    const m = els.map.getScreenCTM();
-    if (!m) return;
-    const scr = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+    // (worked out from the camera and the map's box as measured at the start
+    // of the frame, as the map draws it: the view box fitted in, centred)
+    const area = clearArea(), mr = area.r;
+    if (!cam || !mr.width || !mr.height) return;
+    const k = Math.min(mr.width / cam[2], mr.height / cam[3]);
+    const ox = mr.left + (mr.width - cam[2] * k) / 2 - cam[0] * k;
+    const oy = mr.top + (mr.height - cam[3] * k) / 2 - cam[1] * k;
+    const scr = (x, y) => [ox + x * k, oy + y * k];
     const [px, py] = scr(carPoint.x, carPoint.y);
     let half = 0;
     if (!flight && view.car.pts) {
       for (const [x, y] of view.car.pts) half = Math.max(half, Math.abs(scr(x, y)[0] - px));
     }
     // where it may go: the window above the Now Playing card (it floats over the header)
-    const b = { left: 0, right: innerWidth, top: 0, bottom: els.np.getBoundingClientRect().top };
+    const b = { left: 0, right: innerWidth, top: 0, bottom: mr.bottom - area.bottom };   // the card's top
     const reach = half + ME_GAP + ME_TIP;
     const fitsLeft = px - reach - ME_R - ME_EDGE >= b.left, fitsRight = px + reach + ME_R + ME_EDGE <= b.right;
     if (fitsLeft) meSideTo = -1;

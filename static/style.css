@@ -509,7 +509,9 @@ html.dark .hc-bar { color: #000; }
 .np-hatch {
   position: absolute; top: 0; bottom: 0; right: 0; left: 0;
   background: var(--track);
-  clip-path: inset(0 0 0 calc(42px * var(--bs)));
+  /* starts just behind the car's nose (app.js moves it with the car; the
+     track's overflow cuts it off at the bar's end) */
+  transform: translate3d(calc(42px * var(--bs)), 0, 0); will-change: transform;
 }
 /* the car: 14px tall, its 2px black outline running the full height of the
    18px bar (its nose at the same angle as before) */
