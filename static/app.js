@@ -224,12 +224,11 @@
     if (carPark && nowId !== prevId && nowId !== carPark.tid) releasePark();
     if (prevId && nowId !== prevId && view && view.car && view.car.leg && !(carPark && nowId === carPark.tid)) {
       const p = progressNow();
-      const t = currentTrack();
-      const over = t ? rawElapsed() - (t.duration_ms || 0) : 0;
+      enteredNow();   // (notes when the song ran out, if no frame has yet)
       // the song ran out: the car is already going in, and finishes as it was
       // (otherwise it speeds there from where it is)
-      const ends = over >= 0;
-      const wait = ends ? ENTER_MS - over : RUSH_MS;
+      const ends = !!(enterAt && enterAt.track === prevId);
+      const wait = ends ? ENTER_MS - (performance.now() - enterAt.t) : RUSH_MS;
       if (wait > 30 && !scrub && !flight) {
         rush = { t0: performance.now(), from: Math.min(1, p), ends };
         pending = data;
@@ -333,13 +332,20 @@
   // How far the car has gone into the station at the end of its line (0..1):
   // it starts in as the song runs out, easing in and out, and stops with its
   // middle under the station's middle
+  // It goes in once, from when the song first reaches its end: a later report
+  // of the same song a little short of the end (the player catching up, or
+  // one sent before you moved to the end) doesn't send it back out to start
+  // again. Moving playback, or a report well short of the end, does.
+  let enterAt = null;   // {track, t}: when the car started into the station
   function enteredNow() {
     if (scrub || !snap || !snap.now) return 0;
     if (rush && !rush.ends) return Math.max(0, rushAt() - 1);
     const t = currentTrack();
     if (!t) return 0;
-    const over = rawElapsed() - (t.duration_ms || 0);
-    return over > 0 ? easeInOut(Math.min(1, over / ENTER_MS)) : 0;
+    const dur = t.duration_ms || 0, e = elapsedMs(), now = performance.now();
+    if (enterAt && (enterAt.track !== snap.now.track || e < dur - 2000)) enterAt = null;
+    if (!enterAt && dur && e >= dur) enterAt = { track: snap.now.track, t: now };
+    return enterAt ? easeInOut(Math.min(1, (now - enterAt.t) / ENTER_MS)) : 0;
   }
 
   // ---------- playing a song ----------
@@ -1683,6 +1689,7 @@
     received = performance.now();
     drift = 0;
     seekHold = { track: snap.now.track, until: received + SEEK_HOLD_MS };
+    enterAt = null;   // into the station afresh if this is the end
     if (snap.mode === "apple") {
       try {
         await (await appleKit()).seekToTime(ms / 1000);
@@ -2295,14 +2302,18 @@
       carPoint = flight.point;
       return;
     }
-    if (!rush && !scrub && since < PULL_OUT_MS) {
+    const pulling = !rush && !scrub && since < PULL_OUT_MS;
+    if (pulling) {
       const start = len * leg.fA;
       s = start + (s - start) * easeInOut(since / PULL_OUT_MS);
     }
-    // near a station's middle, faded by how close (it's all but hidden there)
-    const half = carHalfLength();
-    const off = Math.min(Math.abs(s - len * leg.fA), Math.abs(s - len * leg.fB));
-    const fade = Math.min(1, off / (half * 0.6));
+    // going into or out of a station: near its middle, faded by how close
+    // (it's all but hidden there)
+    let fade = 1;
+    if (inside > 0 || pulling) {
+      const off = Math.abs(s - len * (inside > 0 ? leg.fB : leg.fA));
+      fade = Math.min(1, off / (carHalfLength() * 0.6));
+    }
     car.s = s;
     car.way = way;
     const at = leg.path.getPointAtLength(Math.max(0, Math.min(len, s)));
