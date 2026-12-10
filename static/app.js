@@ -1573,28 +1573,46 @@
     if (!userView) userView = true;
   }
 
+  // How far out the one-handed zoom goes: until the network (and its
+  // margin) fills the clear area top to bottom, or across if that comes
+  // first, so on a phone held upright it never shrinks to a strip with empty
+  // map above and below it (a pinch can still go out to the whole network).
+  function gestureMaxWidth() {
+    const b = mapBounds();
+    const { r, h } = clearArea();
+    const full = maxViewWidth();
+    if (!b || !r.width || !h) return full;
+    return Math.max(ZOOM_MIN_W * 4, Math.min(full, (b.h * r.width) / h));
+  }
+
   // Zoom by `factor` (> 1 zooms in) keeping the map point under (clientX, clientY)
   // still, or, while following the train, keeping the train in the middle.
-  function zoomAt(clientX, clientY, factor) {
+  // `limit`: a nearer zoom-out limit than the usual (it never zooms in to
+  // meet it, if the view is already wider).
+  function zoomAt(clientX, clientY, factor, limit) {
     if (!cam) return;
     if (!pointers.size) fling = null;   // a zoom (not the pinch that just let go) stops a glide
     cameraMoved();
-    const maxW = maxViewWidth();
+    const capped = (wide) => {
+      const full = maxViewWidth();
+      return limit ? Math.min(full, Math.max(limit, Math.min(wide, full))) : full;
+    };
     if (following) {
       // zoom the view the camera is gliding to, around the train
       const base = camTarget || cam;
+      const maxW = capped(base[2]);
       const w = Math.min(maxW, Math.max(ZOOM_MIN_W, base[2] / factor));
       const h = base[3] * (w / base[2]);
       const c = carPoint || { x: base[0] + base[2] / 2, y: base[1] + base[3] / 2 };
       camTarget = centreOn(c.x, c.y, w, h);
       const cx = cam[0] + cam[2] / 2, cy = cam[1] + cam[3] / 2;
-      const cw = Math.min(maxW, Math.max(ZOOM_MIN_W, cam[2] / factor));
+      const cw = Math.min(capped(cam[2]), Math.max(ZOOM_MIN_W, cam[2] / factor));
       const ch = cam[3] * (cw / cam[2]);
       cam = [cx - cw / 2, cy - ch / 2, cw, ch];
       els.map.setAttribute("viewBox", cam.map((v) => v.toFixed(2)).join(" "));
       return;
     }
-    const w = Math.min(maxW, Math.max(ZOOM_MIN_W, cam[2] / factor));
+    const w = Math.min(capped(cam[2]), Math.max(ZOOM_MIN_W, cam[2] / factor));
     const f = cam[2] / w;
     const [mx, my] = toMap(clientX, clientY);
     const h = cam[3] / f;
@@ -1905,7 +1923,7 @@
         hideTip();
         setFocus(null);
       }
-      zoomAt(tapZoom.x, tapZoom.y, Math.exp((cur.y - tapZoom.lastY) * TAP_ZOOM_PER_PX));   // down zooms in
+      zoomAt(tapZoom.x, tapZoom.y, Math.exp((cur.y - tapZoom.lastY) * TAP_ZOOM_PER_PX), gestureMaxWidth());   // down zooms in
       tapZoom.lastY = cur.y;
       pointers.set(e.pointerId, cur);
       return;
