@@ -196,6 +196,10 @@ body.quiet .np-bar .np-car-hit { cursor: grab !important; }
 html.holding body.quiet, html.holding body.quiet * { cursor: grabbing !important; }
 /* the card fades out, changes shape, and fades back in */
 .np.swap { opacity: 0; }
+/* closing the queue sheet into the small card (app.js closeQueueToSmall) */
+.np.morphing { overflow: hidden; box-sizing: border-box; }
+.np.morphing > * { transition: opacity 0.2s ease; }
+.np.morph-out > * { opacity: 0; transition-duration: 0.14s; }
 .pill.demo { border-color: var(--ink); color: #000; background: var(--accent); }
 .pill.warn { border-color: #ee352e; color: #ee352e; }
 @keyframes blink { 50% { opacity: 0.25; } }

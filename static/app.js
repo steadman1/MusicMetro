@@ -3395,6 +3395,7 @@
     // circles still flying down from opening land at once (now, not a frame later)
     qsheet.flights.forEach(({ fly, land }) => { fly.cancel(); land(); });
     qsheet.flights = [];
+    if (quietOn) { closeQueueToSmall(); return; }
     const from = circlesInRows();
     // the Next Up row goes back to how it is closed (its circles, no handle)
     // now, so the circles fly to where they'll really be; the sheet's rows
@@ -3416,8 +3417,41 @@
       els.np.classList.remove("closing", "opening");
       qsheet.moving = false;
       placeFollowDock();
-      if (quietOn) cardSmall(true);   // back to the small card
     };
+  }
+
+  // In quiet mode the sheet closes into the small card in one movement: what's
+  // on the card fades out, the card's top edge comes down from the sheet's
+  // height to the small card's, and the small card's contents fade in as it
+  // settles.
+  const MORPH_OUT_MS = 140;
+  const MORPH_MS = 380;
+  function closeQueueToSmall() {
+    const zoom0 = parseFloat(els.np.style.zoom) || 1;
+    const h0 = els.np.getBoundingClientRect().height / zoom0;
+    qsheet.moving = true;
+    els.np.classList.add("morphing", "morph-out");
+    setTimeout(() => {
+      if (qsheet.open) { els.np.classList.remove("morphing", "morph-out"); return; }   // opened again meanwhile
+      els.npQueue.hidden = true;
+      els.npQueue.replaceChildren();
+      els.sheetBackdrop.hidden = true;
+      clearTimeout(swapTimer);
+      els.np.classList.remove("open", "closing", "opening", "reach", "swap");
+      els.np.classList.add("small");
+      updateCard();
+      scaleCard();
+      const zoom = parseFloat(els.np.style.zoom) || 1;
+      const h1 = els.np.getBoundingClientRect().height / zoom;
+      const a = els.np.animate([{ height: `${h0}px` }, { height: `${h1}px` }],
+        { duration: MORPH_MS, easing: "cubic-bezier(.4, 0, .2, 1)" });
+      setTimeout(() => els.np.classList.remove("morph-out"), MORPH_MS * 0.4);   // the small card fades in as it settles
+      a.onfinish = a.oncancel = () => {
+        els.np.classList.remove("morphing");
+        qsheet.moving = false;
+        placeFollowDock();
+      };
+    }, MORPH_OUT_MS);
   }
 
   // a click outside the card, or Esc, closes it; on the cover over the map,
