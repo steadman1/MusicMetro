@@ -3149,9 +3149,15 @@
     }
 
     // the overlapping circles: redrawn only when they change (redrawing them
-    // on every update made them flicker)
-    const laterIds = snap ? snap.queue.slice(1, 4) : [];
-    const more = snap ? snap.queue.length - 4 : 0;
+    // on every update made them flicker). Three after Next Up; on the small
+    // card (quiet mode) three in all with Next Up's: the next song, the one
+    // after it, and a circle saying how many more (or the third song, if
+    // that's the last)
+    const small = els.np.classList.contains("small");
+    const qlen = snap ? snap.queue.length : 0;
+    const shown = small ? (qlen <= 3 ? 2 : 1) : 3;
+    const laterIds = snap ? snap.queue.slice(1, 1 + shown) : [];
+    const more = snap ? qlen - 1 - shown : 0;
     const laterKey = laterIds.map((tid) => { const st = byTrack[tid]; return `${tid}:${st ? st.code + st.slot : ""}`; }).join(",") + `|${more}|${COLORS[0]}`;
     if (els.later.dataset.key !== laterKey) {
       els.later.dataset.key = laterKey;
@@ -4065,6 +4071,7 @@
     els.np.classList.add("swap");
     swapTimer = setTimeout(() => {
       els.np.classList.toggle("small", small);
+      if (snap) updateCard();   // the queue's circles: fewer on the small card
       scaleCard();   // its text boxes and the Follow button's place, for the new shape
       clearMemo = null;
       els.np.classList.remove("swap");
