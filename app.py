@@ -4,16 +4,18 @@ Run:  python app.py   then open http://127.0.0.1:5000
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import secrets
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
 from musicmetro.apple import AppleMusic
 from musicmetro.layout import SETTING_RANGES, settings, update_settings
-from musicmetro.listening import Listening
+from musicmetro.listening import Listening, SpotifyUser
 from musicmetro.scenery import scenery
 from musicmetro.spotify import PlaybackError, SpotifyClient, SpotifyError, make_pkce_pair
 
@@ -46,11 +48,85 @@ REDIRECT_URIS = [u.strip() for u in (
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "5000"))
 
-app = Flask(__name__, static_folder="static", static_url_path="/static")
-app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
+def cookie_secret() -> str:
+    """The key that signs each browser's session cookie: FLASK_SECRET_KEY, else
+    one made once and kept in .flask_secret (not in git), so browsers stay
+    signed in across restarts."""
+    if os.environ.get("FLASK_SECRET_KEY"):
+        return os.environ["FLASK_SECRET_KEY"]
+    path = os.path.join(ROOT, ".flask_secret")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            key = fh.read().strip()
+        if len(key) >= 32:
+            return key
+    except OSError:
+        pass
+    key = secrets.token_hex(32)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(key)
+    return key
 
-client = SpotifyClient(CLIENT_ID, os.path.join(ROOT, ".spotify_token.json"))
-listening = Listening(client)
+
+app = Flask(__name__, static_folder="static", static_url_path="/static")
+app.secret_key = cookie_secret()
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,     # the page's scripts never see it
+    SESSION_COOKIE_SAMESITE="Lax",    # other sites can't send it with their requests
+    PERMANENT_SESSION_LIFETIME=timedelta(days=180),
+)
+
+# Every browser signs in to Spotify on its own: each gets a random id in its
+# (signed) session cookie, and its sign-in is kept under that id alone, in
+# .spotify_tokens/ (not in git). No browser ever sees another's Spotify.
+TOKEN_DIR = os.path.join(ROOT, ".spotify_tokens")
+os.makedirs(TOKEN_DIR, mode=0o700, exist_ok=True)
+try:
+    os.remove(os.path.join(ROOT, ".spotify_token.json"))   # the old sign-in shared by everyone
+except OSError:
+    pass
+listening = Listening()
+
+
+def _browser_key(sid: str) -> str:
+    """Where a browser's sign-in is kept: a hash of its id, so the file names
+    don't give the ids away."""
+    return hashlib.sha256(sid.encode("utf-8")).hexdigest()
+
+
+def _token_path(key: str) -> str:
+    return os.path.join(TOKEN_DIR, key + ".json")
+
+
+def spotify_user() -> SpotifyUser | None:
+    """This browser's own Spotify sign-in, or None if it hasn't signed in."""
+    sid = session.get("sid")
+    if not isinstance(sid, str) or len(sid) < 32:
+        return None
+    key = _browser_key(sid)
+
+    def make():
+        path = _token_path(key)
+        return SpotifyClient(CLIENT_ID, path) if os.path.exists(path) else None
+
+    user = listening.user(key, make)
+    if user and not user.client.authed:   # its sign-in ran out or was taken back
+        listening.drop(key)
+        return None
+    return user
+
+
+def sign_out_browser() -> None:
+    """Forget this browser's Spotify sign-in (and its id)."""
+    sid = session.pop("sid", None)
+    if isinstance(sid, str) and sid:
+        key = _browser_key(sid)
+        try:
+            os.remove(_token_path(key))
+        except OSError:
+            pass
+        listening.drop(key)
 
 # Map settings changed from the side bar, kept across restarts (not in git)
 SETTINGS_PATH = os.path.join(ROOT, ".musicmetro_settings.json")
@@ -128,9 +204,10 @@ def connect():
 def api_services():
     """Which services this server is set up for, and whether Spotify is
     connected (Apple Music is connected per browser, so the page knows)."""
-    me = client.profile() if client.authed else None
+    user = spotify_user()
+    me = user.client.profile() if user else None
     return jsonify(
-        spotify={"configured": bool(CLIENT_ID), "connected": client.authed, "name": (me or {}).get("name") or ""},
+        spotify={"configured": bool(CLIENT_ID), "connected": bool(user), "name": (me or {}).get("name") or ""},
         apple={"configured": apple.configured},
     )
 
@@ -209,7 +286,7 @@ def login():
     session["pkce_verifier"] = verifier
     session["oauth_state"] = state
     session["redirect_uri"] = redirect_uri
-    return redirect(client.authorize_url(state, challenge, redirect_uri))
+    return redirect(SpotifyClient(CLIENT_ID, "").authorize_url(state, challenge, redirect_uri))
 
 
 @app.get("/callback")
@@ -221,16 +298,24 @@ def callback():
         return redirect("/?auth_error=state_mismatch")
     verifier = session.pop("pkce_verifier", None)
     redirect_uri = session.pop("redirect_uri", None) or redirect_uri_for(request.host, request_is_https())
+    # a new id for this browser's new sign-in (any it had before is forgotten)
+    sid = secrets.token_urlsafe(32)
+    key = _browser_key(sid)
+    fresh = SpotifyClient(CLIENT_ID, _token_path(key))
     try:
-        client.exchange_code(request.args.get("code", ""), verifier or "", redirect_uri)
+        fresh.exchange_code(request.args.get("code", ""), verifier or "", redirect_uri)
     except SpotifyError:
         return redirect("/?auth_error=token_exchange_failed")
+    sign_out_browser()
+    session["sid"] = sid
+    session.permanent = True
+    listening.user(key, lambda: fresh)
     return redirect("/")
 
 
 @app.post("/logout")
 def logout():
-    client.logout()
+    sign_out_browser()
     return jsonify(ok=True)
 
 
@@ -246,7 +331,7 @@ def api_play():
     if not demo and not (uri.startswith("spotify:track:") or uri.startswith("spotify:episode:")):
         return jsonify(ok=False, error="That song can't be played from here."), 400
     try:
-        listening.play(uri, track_id, demo)
+        listening.play(spotify_user(), uri, track_id, demo)
     except PlaybackError as exc:
         return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
     except SpotifyError as exc:
@@ -265,7 +350,7 @@ def api_seek():
     except (TypeError, ValueError):
         return jsonify(ok=False, error="Say where to go."), 400
     try:
-        listening.seek(position, bool(body.get("demo")))
+        listening.seek(spotify_user(), position, bool(body.get("demo")))
     except PlaybackError as exc:
         return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
     except SpotifyError as exc:
@@ -280,7 +365,7 @@ def api_resume():
         return jsonify(ok=False, error="Send JSON."), 415
     body = request.get_json(silent=True) or {}
     try:
-        listening.resume(bool(body.get("demo")))
+        listening.resume(spotify_user(), bool(body.get("demo")))
     except PlaybackError as exc:
         return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
     return jsonify(ok=True)
@@ -296,7 +381,7 @@ def api_queue_order():
     if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids) or len(ids) > 50:
         return jsonify(ok=False, error="Send the queue's song ids in their new order."), 400
     try:
-        listening.reorder(ids, bool(body.get("demo")))
+        listening.reorder(spotify_user(), ids, bool(body.get("demo")))
     except PlaybackError as exc:
         return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
     return jsonify(ok=True)
@@ -312,7 +397,7 @@ def api_queue():
     if not demo and not (uri.startswith("spotify:track:") or uri.startswith("spotify:episode:")):
         return jsonify(ok=False, error="That song can't be queued from here."), 400
     try:
-        listening.enqueue(uri, track_id, demo)
+        listening.enqueue(spotify_user(), uri, track_id, demo)
     except PlaybackError as exc:
         return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
     except SpotifyError as exc:
@@ -322,10 +407,11 @@ def api_queue():
 
 @app.get("/api/state")
 def api_state():
-    snap = listening.snapshot(force_demo=request.args.get("demo") == "1")
-    snap["authed"] = client.authed
+    user = spotify_user()
+    snap = listening.snapshot(user, force_demo=request.args.get("demo") == "1")
+    snap["authed"] = bool(user and user.client.authed)
     snap["configured"] = bool(CLIENT_ID)
-    snap["me"] = client.profile() if snap["mode"] == "spotify" else None   # name and picture
+    snap["me"] = user.client.profile() if user and snap["mode"] == "spotify" else None   # name and picture
     return jsonify(_finish(snap, request.args.get("have")))
 
 
@@ -364,7 +450,7 @@ def api_apple_state():
     if not isinstance(body, dict):
         return jsonify(ok=False, error="Send the player's state."), 400
     snap = listening.snapshot_apple(str(body.get("page") or ""), body)
-    snap["authed"] = client.authed
+    snap["authed"] = spotify_user() is not None
     snap["configured"] = bool(CLIENT_ID)
     snap["me"] = None
     return jsonify(_finish(snap, body.get("have")))

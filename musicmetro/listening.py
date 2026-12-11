@@ -19,6 +19,7 @@ TOP_TTL = 3600          # seconds between top-track fetches
 ARCHIVE_MAX = 5000      # older songs kept for the map's spare lines
 APPLE_ROOMS = 16        # pages playing Apple Music whose maps are kept (the oldest goes first)
 APPLE_OLDER = 400       # songs from your Apple Music library kept for a page's spare lines
+USERS_KEPT = 64          # browsers signed in to Spotify whose maps are kept in memory
 
 
 def _played_at(value: str) -> float:
@@ -199,18 +200,53 @@ class AppleRoom:
 HOLD_SLACK_MS = 300
 
 
-class Listening:
+class SpotifyUser:
+    """One browser signed in to Spotify: its own client (and token), and its
+    own map, queue and songs. Nothing here is ever shown to another browser."""
+
     def __init__(self, client: SpotifyClient) -> None:
         self.client = client
-        self.spotify = SpotifySource(client)
+        self.source = SpotifySource(client)
+        self.planner = Planner()
+        self.lock = threading.Lock()   # one update of this browser's map at a time
+        self.regen = None    # (track id, deadline): pin the song picked once it's playing
+        self.known: dict = {}      # track id -> track, for every song the page can see (to play it)
+        self.library: dict = {}    # every song seen while signed in, newest last
+        self.upcoming: list = []   # the queue's URIs, to follow a song played on its own
+        self.stale = None    # "new" or "redraw": the settings changed since the map was made
+
+
+class Listening:
+    def __init__(self) -> None:
         self.demo = DemoSession()
-        self.planners = {"spotify": Planner(), "demo": Planner()}
-        self._lock = threading.Lock()
-        self._regen: dict = {}   # mode -> (track id, deadline): a new map once that song is playing
-        self._known: dict = {}   # track id -> track, for every song the page can see (to play it)
-        self._library: dict = {"spotify": {}, "demo": {}}   # every song seen this session, newest last
-        self._upcoming: list = []   # the queue's URIs, to follow a song played on its own
+        self.demo_planner = Planner()
+        self._demo_regen = None
+        self._demo_library: dict = {}
+        self._lock = threading.Lock()   # the demo, the Apple Music rooms and the users list
+        self._users: OrderedDict = OrderedDict()   # browser key -> SpotifyUser
         self._apple: OrderedDict = OrderedDict()   # page id -> AppleRoom
+
+    # ---------- signed-in browsers ----------
+
+    def user(self, key: str, make) -> SpotifyUser | None:
+        """The browser `key`'s Spotify user: kept in memory, else made with
+        make() (which gives a SpotifyClient, or None if it has no sign-in)."""
+        with self._lock:
+            user = self._users.pop(key, None)
+            if user is None:
+                client = make()
+                if client is None:
+                    return None
+                user = SpotifyUser(client)
+            self._users[key] = user
+            while len(self._users) > USERS_KEPT:
+                self._users.popitem(last=False)   # its sign-in stays on disk; the map is made again
+            return user
+
+    def drop(self, key: str) -> None:
+        """Forget a browser that disconnected."""
+        with self._lock:
+            self._users.pop(key, None)
 
     def set_settings(self, values: dict) -> dict:
         """Change the map's settings (layout.SETTING_RANGES): every map is made afresh with them."""
@@ -221,12 +257,18 @@ class Listening:
                 return out
             if all(out[k] == before[k] for k in out if k not in DRAWING_SETTINGS):
                 # only how it's drawn: the same maps, drawn again
-                for planner in [*self.planners.values(), *(room.planner for room in self._apple.values())]:
-                    planner._layout = None
-                    planner.kept_look = None   # (a song drawn as on an older map would keep the old look)
+                for planner in [self.demo_planner, *(room.planner for room in self._apple.values())]:
+                    self._redraw(planner)
+                for user in self._users.values():
+                    user.stale = user.stale or "redraw"
                 return out
             self._new_maps()
         return out
+
+    @staticmethod
+    def _redraw(planner: Planner) -> None:
+        planner._layout = None
+        planner.kept_look = None   # (a song drawn as on an older map would keep the old look)
 
     def redraw(self) -> None:
         """Every map made afresh, on a new random network (the same settings)."""
@@ -235,41 +277,53 @@ class Listening:
 
     def _new_maps(self) -> None:
         # (with the lock held) each Planner draws its own random seed
-        self.planners = {mode: Planner() for mode in self.planners}
+        self.demo_planner = Planner()
+        self._demo_regen = None
         for room in self._apple.values():
             room.planner = Planner()
-        self._regen.clear()
+        for user in self._users.values():
+            user.stale = "new"   # made afresh on its next update (with its own lock)
 
-    def resume(self, demo: bool) -> None:
+    @staticmethod
+    def _fresh(user: SpotifyUser) -> None:
+        """(with user.lock held) a map made or redrawn for settings changed since."""
+        stale, user.stale = user.stale, None
+        if stale == "new":
+            user.planner = Planner()
+            user.regen = None
+        elif stale == "redraw":
+            Listening._redraw(user.planner)
+
+    def resume(self, user: SpotifyUser | None, demo: bool) -> None:
         """Carry on playing where Spotify was paused. Raises PlaybackError."""
-        if demo or not self.client.authed:
+        if demo or not (user and user.client.authed):
             return   # the demo never pauses
-        self.client.resume()
-        with self._lock:
-            self.spotify.forget()
+        user.client.resume()
+        with user.lock:
+            user.source.forget()
 
-    def seek(self, position_ms: int, demo: bool) -> None:
+    def seek(self, user: SpotifyUser | None, position_ms: int, demo: bool) -> None:
         """Move playback in the current song. Raises PlaybackError."""
-        if demo or not self.client.authed:
+        if demo or not (user and user.client.authed):
             with self._lock:
                 self.demo.seek(position_ms)
             return
-        self.client.seek(position_ms)
+        user.client.seek(position_ms)
 
-    def enqueue(self, uri: str, track_id: str, demo: bool) -> None:
+    def enqueue(self, user: SpotifyUser | None, uri: str, track_id: str, demo: bool) -> None:
         """Add a song to your queue; it shows (and its line is drawn) on the
         very next update. Raises PlaybackError."""
-        if demo or not self.client.authed:
+        if demo or not (user and user.client.authed):
             raise PlaybackError("demo", "The demo's queue can't be changed. Connect Spotify to queue songs.")
-        self.client.add_to_queue(uri)
-        with self._lock:
-            track = self._known.get(track_id)
+        user.client.add_to_queue(uri)
+        with user.lock:
+            track = user.known.get(track_id)
             if track and track.get("uri") == uri:
-                self.spotify.queued(track)
+                user.source.queued(track)
             else:
-                self.spotify.forget()   # not one we know: fetch the queue afresh
+                user.source.forget()   # not one we know: fetch the queue afresh
 
-    def reorder(self, ids: list, demo: bool) -> None:
+    def reorder(self, user: SpotifyUser | None, ids: list, demo: bool) -> None:
         """Put the queue in a new order: the songs in `ids` first, in that
         order, then the rest as they were. Spotify's API can't reorder a
         queue, so the song playing is played again with the new order after it
@@ -286,12 +340,12 @@ class Listening:
 
         Raises PlaybackError."""
         ids = [i for i in dict.fromkeys(ids) if i]
-        if demo or not self.client.authed:
+        if demo or not (user and user.client.authed):
             with self._lock:
                 if not self.demo.reorder(ids):
                     raise PlaybackError("demo", "That isn't the demo's queue any more.")
             return
-        playing = self.client.get("/me/player/currently-playing", {"additional_types": "track,episode"}) or {}
+        playing = user.client.get("/me/player/currently-playing", {"additional_types": "track,episode"}) or {}
         current = normalize_item(playing.get("item"))
         if not current or not current.get("uri"):
             raise PlaybackError("idle", "Nothing's playing, so there's no queue to reorder.")
@@ -301,19 +355,19 @@ class Listening:
         # 1. stop where it is
         position = int(playing.get("progress_ms") or 0)
         if was_playing:
-            self.client.pause()
-            held = self._wait_for(tid, lambda progress, on: not on)
+            user.client.pause()
+            held = self._wait_for(user.client, tid, lambda progress, on: not on)
             if held:
                 position = held[0]
 
-        with self._lock:
-            queue = [t for t, _ in self.spotify._added] + list(self.spotify._queue[0])
+        with user.lock:
+            queue = [t for t, _ in user.source._added] + list(user.source._queue[0])
             by_id = {}
             for t in queue:
                 by_id.setdefault(t["id"], t)
             for i in ids:
-                if i not in by_id and i in self._known:
-                    by_id[i] = self._known[i]
+                if i not in by_id and i in user.known:
+                    by_id[i] = user.known[i]
             first = [by_id[i] for i in ids if i in by_id]
             seen = {t["id"] for t in first} | {tid}
             rest = []
@@ -325,43 +379,44 @@ class Listening:
 
         # 2. the new order, from that place (this starts it playing)
         try:
-            self.client.play_list([current["uri"]] + [t.get("uri") for t in order], position_ms=position)
+            user.client.play_list([current["uri"]] + [t.get("uri") for t in order], position_ms=position)
         except PlaybackError:
             if was_playing:
-                self._try(self.client.resume)   # leave it playing as it was
+                self._try(user.client.resume)   # leave it playing as it was
             raise
-        with self._lock:
-            self.spotify.reordered(order)
+        with user.lock:
+            user.source.reordered(order)
 
         # 3. once the device is playing the new order, hold it still and check the time
-        if self._wait_for(tid, lambda progress, on: on):
-            self._try(self.client.pause)
-            self._wait_for(tid, lambda progress, on: not on)
+        if self._wait_for(user.client, tid, lambda progress, on: on):
+            self._try(user.client.pause)
+            self._wait_for(user.client, tid, lambda progress, on: not on)
         close = lambda progress, on: abs(progress - position) <= HOLD_SLACK_MS
         for _ in range(3):
-            now = self._wait_for(tid, lambda progress, on: True, tries=2)
+            now = self._wait_for(user.client, tid, lambda progress, on: True, tries=2)
             if not now or close(*now):
                 break
             # it started over (or ran on before the pause): put it back, and see it there
-            self._try(lambda: self.client.seek(position))
-            if self._wait_for(tid, close, tries=8):
+            self._try(lambda: user.client.seek(position))
+            if self._wait_for(user.client, tid, close, tries=8):
                 break
 
         # 4. carry on, and make sure it carries on from there
         if was_playing:
-            self._try(self.client.resume)
-            now = self._wait_for(tid, lambda progress, on: on, tries=4)
+            self._try(user.client.resume)
+            now = self._wait_for(user.client, tid, lambda progress, on: on, tries=4)
             if now and now[0] < position - 1500:
-                self._try(lambda: self.client.seek(position))
+                self._try(lambda: user.client.seek(position))
 
-    def _wait_for(self, track_id: str, ok, tries: int = 12, every: float = 0.25):
+    @staticmethod
+    def _wait_for(client: SpotifyClient, track_id: str, ok, tries: int = 12, every: float = 0.25):
         """Ask the device what it's playing until it's `track_id` and
         ok(progress_ms, is_playing) holds. Returns (progress_ms, is_playing),
         or None if that never happened."""
         for _ in range(tries):
             time.sleep(every)
             try:
-                now = self.client.get("/me/player/currently-playing", {"additional_types": "track,episode"}) or {}
+                now = client.get("/me/player/currently-playing", {"additional_types": "track,episode"}) or {}
             except SpotifyError:
                 continue
             item = normalize_item(now.get("item"))
@@ -381,22 +436,21 @@ class Listening:
         except PlaybackError:
             return False
 
-    def play(self, uri: str, track_id: str, demo: bool) -> None:
+    def play(self, user: SpotifyUser | None, uri: str, track_id: str, demo: bool) -> None:
         """Play a song now, then rebuild the map around the new queue once
         Spotify (or the demo) reports it playing. Raises PlaybackError."""
-        mode = "spotify" if self.client.authed and not demo else "demo"
-        if mode == "demo":
+        if demo or not (user and user.client.authed):
             with self._lock:
                 if not self.demo.play(track_id):
                     raise PlaybackError("demo", "That song isn't in the demo's playlist.")
-        else:
-            known = self._known.get(track_id) or {}
-            contexts = [known.get("context"), known.get("album_uri")]
-            self.client.play(uri, contexts=contexts, then=self._upcoming)
-            with self._lock:
-                self.spotify.forget()
-        with self._lock:
-            self._regen[mode] = (track_id, time.time() + 8)
+                self._demo_regen = (track_id, time.time() + 8)
+            return
+        known = user.known.get(track_id) or {}
+        contexts = [known.get("context"), known.get("album_uri")]
+        user.client.play(uri, contexts=contexts, then=user.upcoming)
+        with user.lock:
+            user.source.forget()
+            user.regen = (track_id, time.time() + 8)
 
     def snapshot_apple(self, page: str, body: dict) -> dict:
         """The map for a page playing Apple Music, from what its player says
@@ -439,42 +493,48 @@ class Listening:
                         room.planner.pin(current["id"])
                     room.regen = None
             out = self._build("apple", raw, _text(body.get("error"), 300) or None,
-                              planner=room.planner, library=room.library, remember=False)
+                              planner=room.planner, library=room.library)
         out["resend"] = room.history is None or room.older is None   # e.g. the server restarted
         return out
 
-    def snapshot(self, force_demo: bool = False) -> dict:
-        mode = "spotify" if self.client.authed and not force_demo else "demo"
+    def snapshot(self, user: SpotifyUser | None, force_demo: bool = False) -> dict:
+        """The page's state: this browser's own Spotify if it's signed in (and
+        didn't ask for the demo), else the demo."""
         error = None
-        with self._lock:
-            if mode == "spotify":
+        if user and user.client.authed and not force_demo:
+            with user.lock:
                 try:
-                    raw = self.spotify.state()
+                    raw = user.source.state()
                 except SpotifyError as exc:
                     error = str(exc)
-                    if not self.client.authed:
-                        mode = "demo"
-                        raw = self.demo.state()
-                    else:
-                        raw = {"current": None, "progress_ms": 0, "is_playing": False,
-                               "history": [], "queue": [], "older": []}
-            else:
-                raw = self.demo.state()
-            # a song was picked: once it's playing it stays on its own line, and
-            # the new queue is laid on from it. The map itself never changes.
-            regen = self._regen.get(mode)
-            current = raw.get("current")
-            playing = current and regen and regen[0] in (current["id"], current.get("linked_from"))
-            if regen and (playing or time.time() > regen[1]):
-                del self._regen[mode]
-                if playing:
-                    self.planners[mode].pin(current["id"]) or self.planners[mode].pin(regen[0])
-            return self._build(mode, raw, error)
+                    raw = None if not user.client.authed else \
+                        {"current": None, "progress_ms": 0, "is_playing": False,
+                         "history": [], "queue": [], "older": []}
+                if raw is not None:
+                    self._fresh(user)
+                    user.regen = self._pin(user.planner, user.regen, raw.get("current"))
+                    return self._build("spotify", raw, error, user.planner, user.library, user)
+        with self._lock:
+            raw = self.demo.state()
+            self._demo_regen = self._pin(self.demo_planner, self._demo_regen, raw.get("current"))
+            return self._build("demo", raw, error, self.demo_planner, self._demo_library)
+
+    @staticmethod
+    def _pin(planner: Planner, regen, current):
+        """A song was picked: once it's playing it stays on its own line, and
+        the new queue is laid on from it. The map itself never changes.
+        Returns what's still waiting (None once it's done or too late)."""
+        playing = current and regen and regen[0] in (current["id"], current.get("linked_from"))
+        if regen and (playing or time.time() > regen[1]):
+            if playing:
+                planner.pin(current["id"]) or planner.pin(regen[0])
+            return None
+        return regen
 
     def _build(self, mode: str, raw: dict, error: str | None,
-               planner: Planner | None = None, library: dict | None = None, remember: bool = True) -> dict:
-        """The page's state from what's playing (`raw`). `remember`: keep the
-        songs for playing them through the server (not for Apple Music)."""
+               planner: Planner, library: dict, user: SpotifyUser | None = None) -> dict:
+        """The page's state from what's playing (`raw`). `user`: keep its
+        songs for playing them through the server."""
         current = raw["current"]
         cur_id = current["id"] if current else None
 
@@ -518,7 +578,6 @@ class Listening:
         # older songs for the spare lines: plays from before the window, then
         # long-standing favourites, then every other song seen this session (so
         # a song stays on its line once it's there, and no line goes blank)
-        library = self._library[mode] if library is None else library
         for t in list(raw.get("older", [])) + list(raw["history"]) + window_all(current, raw):
             library.pop(t["id"], None)
             library[t["id"]] = t
@@ -529,11 +588,10 @@ class Listening:
             if fresh(t):
                 archive.append(t)
 
-        if remember:
-            self._known = {t["id"]: t for t in list(archive) + window}
-            self._upcoming = [t.get("uri") for t in queue]
+        if user:
+            user.known = {t["id"]: t for t in list(archive) + window}
+            user.upcoming = [t.get("uri") for t in queue]
         queue_ids = [t["id"] for t in queue]
-        planner = planner or self.planners[mode]
         layout = planner.update(window, archive, now_id=cur_id, queue_ids=queue_ids)
 
         tracks = {}

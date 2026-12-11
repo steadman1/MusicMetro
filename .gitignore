@@ -9,3 +9,5 @@ __pycache__/
 *.p8
 .musicmetro_settings.json
 .musicmetro_settings.json.tmp
+.spotify_tokens/
+.flask_secret

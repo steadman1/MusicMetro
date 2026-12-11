@@ -154,7 +154,7 @@ The server only signs the **developer token** MusicKit needs (ES256, a week at a
 
 If you signed in before `user-top-read` or `user-modify-playback-state` were added, press **Disconnect Spotify** (in the side bar the logo opens) and connect again to grant them; until then the bare track only gets songs from your last 50 plays, and clicking a song says to reconnect.
 
-Your access token is stored on your machine in `.spotify_token.json` (ignored by git) so you stay signed in across restarts. **Disconnect** deletes it.
+Every browser signs in to Spotify on its own: signing in on one never signs in anyone else, and no browser can see or control another's account. Each browser gets a random id in its session cookie (signed, HTTP-only), and its sign-in is kept on the server under that id alone, in `.spotify_tokens/` (ignored by git), so it stays signed in across restarts. **Disconnect** deletes that browser's sign-in. A browser that hasn't signed in sees the demo. The key that signs the cookies is `FLASK_SECRET_KEY` if you set one, else one made once and kept in `.flask_secret` (ignored by git).
 
 ## Project layout
 
