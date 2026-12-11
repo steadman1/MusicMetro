@@ -76,9 +76,7 @@
     const r = clearArea().r;   // the map's box (measured once a frame)
     const aspect = r.width && r.height ? r.width / r.height : 1.6;
     const w = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * aspect) + 2 * ZOOM_MARGIN;
-    // (the limit grows with the map's size setting, so a larger map can still be seen whole)
-    const cap = ZOOM_MAX_W * Math.max(1, (layout.grid ? layout.grid[0] : 84) / 84);
-    return Math.max(ZOOM_MIN_W * 4, Math.min(cap, w));
+    return Math.max(ZOOM_MIN_W * 4, Math.min(ZOOM_MAX_W, w));
   }
   const FRAME_QUEUE = 5;    // queued songs kept in view (the queue can run to 20)
   const FRAME_HISTORY = 6;  // recent songs kept in view along with the current one and the queue
@@ -899,7 +897,7 @@
     if (have && have.dataset.size === `${w}x${h}`) return;
     const grid = el("g", { id: "grid" });
     grid.dataset.size = `${w}x${h}`;
-    if (have) have.replaceWith(grid);   // the map's size setting changed the grid: in its place, under the lines
+    if (have) have.replaceWith(grid);   // the grid changed size: in its place, under the lines
     else els.map.appendChild(grid);
     const c = layout.cell, x0 = layout.padding - c / 2, y0 = layout.padding - c / 2;
     const tile = el("pattern", { id: "grid-dots", patternUnits: "userSpaceOnUse", x: x0, y: y0, width: c, height: c }, grid);
@@ -3063,7 +3061,7 @@
   const settingValue = (s) => (s.toggle ? (s.input.checked ? 1 : 0) : Number(s.input.value));
   let settingsSending = false;
   const settingText = (name, v) => {
-    if (name === "density" || name === "size") return `${Number(v).toFixed(2)}×`;
+    if (name === "density") return `${Number(v).toFixed(2)}×`;
     if (name === "songs") return Number(v) >= Number($("songs").max) ? "All" : String(Math.round(v));
     if (name === "spacing") return Number(v) > 0 ? `${Math.round(v)} px` : "None";
     return Number(v).toFixed(2);
