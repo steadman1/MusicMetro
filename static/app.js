@@ -2749,6 +2749,33 @@
     els.resetStations.hidden = !Object.keys(moves).length;
   }
 
+  // An SVG path moved by (dx, dy): every absolute point shifted (an arc's
+  // radii, rotation and flags left as they are); relative steps move with it,
+  // all but a leading relative move.
+  function shiftPath(d, dx, dy) {
+    const t = tokens(d);
+    const per = { M: 2, L: 2, T: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, A: 7 };
+    const out = [];
+    let cmd = "", n = 0, first = true;
+    for (const x of t) {
+      if (isCmd(x)) { cmd = x; n = 0; out.push(x); continue; }
+      let v = +x;
+      const up = cmd.toUpperCase();
+      const k = per[up] ? n % per[up] : 0;
+      const abs = cmd === up || (cmd === "m" && first && n < 2);
+      if (abs && up !== "Z") {
+        if (up === "H") v += dx;
+        else if (up === "V") v += dy;
+        else if (up === "A") { if (k === 5) v += dx; else if (k === 6) v += dy; }
+        else v += k % 2 === 0 ? dx : dy;
+      }
+      out.push(String(Math.round(v * 1000) / 1000));
+      n++;
+      if (cmd === "m" && n >= 2) first = false;
+    }
+    return out.join(" ");
+  }
+
   // The server's map with the stations moved, and the lines that meet them reshaped.
   function withMoves(base) {
     if (movesFor !== base.network) loadMoves(base.network);
@@ -2761,7 +2788,9 @@
       const o = moves[st.key.join(",")];
       if (!o) return st;
       const a = Object.assign({}, st.attrs);
-      if (st.tag === "circle") { a.cx += o[0]; a.cy += o[1]; } else { a.x += o[0]; a.y += o[1]; }
+      if (st.tag === "circle") { a.cx += o[0]; a.cy += o[1]; }
+      else if (st.tag === "path") a.d = shiftPath(a.d, o[0], o[1]);   // a slanted capsule, drawn as an outline
+      else { a.x += o[0]; a.y += o[1]; }
       return Object.assign({}, st, { attrs: a, center: shift(st.center, o), dotShift: o });
     });
     const lines = base.lines.map((ln) => {
