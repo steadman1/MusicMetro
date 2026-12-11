@@ -92,6 +92,7 @@ SETTING_RANGES = {
     "magnetism": (-2.0, 20.0, MAGNETISM),  # how strongly lines share track (below 0, how hard they avoid it)
     "diagonals": (0.0, 1.0, 0.4),         # how much lines prefer a 45 degree cut to a square corner
     "density": (0.25, 4.0, 1.0),          # how many stations, and how close (x the defaults)
+    "size": (0.5, 2.0, 1.0),              # how big the network is: its grid's width and height (x the defaults)
     "songs": (20, SONGS_ALL, SONGS_ALL),  # songs on the map at most (SONGS_ALL: no limit)
     # drawing only (the same network, redrawn):
     "spacing": (0.0, 24.0, 5.0),          # px of paper between side-by-side lines, and round skipped stations
@@ -104,6 +105,7 @@ _PF = metrokit.MagnetismPathfinder
 _PF_BASE = {"DIAGONAL_PENALTY": _PF.DIAGONAL_PENALTY, "BEND_45_PENALTY": _PF.BEND_45_PENALTY,
             "BEND_90_PENALTY": _PF.BEND_90_PENALTY}
 _DENSITY_BASE = (CLUSTER_STATIONS, CLUSTER_SPREAD, CLUSTER_GAP, MIN_GAP)
+_SIZE_BASE = (GRID_W, GRID_H, NETWORK_LINES)
 _SHARE_BASE = (SHARED_STOPS, SHARE_REACH)
 
 
@@ -123,6 +125,7 @@ def update_settings(values: dict) -> dict:
 
 def _apply_settings() -> None:
     global CLUSTER_STATIONS, CLUSTER_SPREAD, CLUSTER_GAP, MIN_GAP, SHARED_STOPS, SHARE_REACH
+    global GRID_W, GRID_H, NETWORK_LINES
     # diagonals: MetroKit's router charges every diagonal step extra (except
     # straight between two diagonally lined-up stations) and a 90 degree bend
     # more than a 45; preferring diagonals drops that charge and makes square
@@ -154,6 +157,13 @@ def _apply_settings() -> None:
     CLUSTER_SPREAD = min(24, round(spread / d)) if d < 1 else max(4, round(spread / math.sqrt(d)))
     CLUSTER_GAP = max(5, round(group_gap / d))
     MIN_GAP = gap if d < 1.5 else gap - 1 if d < 2.5 else gap - 2
+    # size: the grid's width and height, and as many of MetroKit's line groups
+    # as fill it as fully as now (so the stations are as close as density
+    # says, over a larger or smaller area)
+    k = _settings["size"]
+    w, h, lines = _SIZE_BASE
+    GRID_W, GRID_H = max(24, round(w * k)), max(16, round(h * k))
+    NETWORK_LINES = max(3, round(lines * k * k))
     # spacing: the same gap between side-by-side lines (MetroKit's lane step,
     # past the lines' width) and between a skipped station and the line going
     # round it
