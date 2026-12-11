@@ -11,6 +11,9 @@
   const appleOn = () => localStorage.getItem(SOURCE_KEY) === "apple";
   let services = null;
   let kit = null;   // MusicKit, loading as soon as the page opens so its sign-in window opens straight from the click
+  let kitToken = "";       // the developer token MusicKit was set up with
+  let authorizing = false;
+  const POPUP_BLOCKED = "Your browser blocked Apple's sign-in window. Click again, or allow pop-ups for this site.";
 
   // ---------- the two services ----------
 
@@ -47,6 +50,7 @@
         const res = await fetch("/api/apple/token", { cache: "no-store" });
         const out = await res.json().catch(() => ({}));
         if (!res.ok || !out.ok) throw new Error(out.error || "Apple Music isn't set up on this server.");
+        kitToken = out.token;
         if (!window.MusicKit) {
           await new Promise((ok, no) => {
             const s = document.createElement("script");
@@ -64,6 +68,46 @@
     return kit;
   }
 
+  // A page left open (or brought back by the back button) keeps the token it
+  // was set up with, which stops working once the server signs with a new
+  // key: so each time the page comes back into view, set MusicKit up again
+  // if the server's token has changed.
+  let checking = false;
+  async function freshKit() {
+    if (checking || authorizing || !kit || !services || !services.apple.configured) return;
+    checking = true;
+    try {
+      const res = await fetch("/api/apple/token", { cache: "no-store" });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok && out.ok && out.token !== kitToken && !authorizing) {
+        kit = null;
+        appleKit().catch(() => {});
+      }
+    } catch (err) { /* offline: try again next time */ }
+    checking = false;
+  }
+  addEventListener("pageshow", (e) => { if (e.persisted) freshKit(); });
+  addEventListener("focus", freshKit);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) freshKit(); });
+
+  // Apple's sign-in window, opened by MusicKit. A blocked window would
+  // leave its promise waiting forever, so a blocked one fails at once.
+  function authorizeApple(mk) {
+    return new Promise((resolve, reject) => {
+      const open = window.open;
+      const restore = () => { if (window.open === watch) window.open = open; };
+      const watch = function (...args) {
+        const win = open.apply(window, args);
+        if (!win) { restore(); reject(Object.assign(new Error(POPUP_BLOCKED), { popupBlocked: true })); }
+        return win;
+      };
+      window.open = watch;
+      setTimeout(restore, 3000);
+      authorizing = true;
+      mk.authorize().then(resolve, reject).finally(() => { authorizing = false; restore(); });
+    });
+  }
+
   $("spotify-btn").addEventListener("click", () => {
     // Spotify it is: this browser stops playing Apple Music (still signed in to it)
     localStorage.removeItem(SOURCE_KEY);
@@ -79,15 +123,16 @@
     $("apple-title").textContent = "Connecting…";
     try {
       const mk = await appleKit();
-      if (!mk.isAuthorized) await mk.authorize();
+      if (!mk.isAuthorized) await authorizeApple(mk);
       if (mk.isAuthorized) {
         localStorage.setItem(SOURCE_KEY, "apple");
         location.href = "/?connected=apple";
         return;
       }
     } catch (err) {
+      authorizing = false;
       const code = String((err && (err.errorCode || err.reason || err.name)) || "").toUpperCase();
-      say(code.includes("UNAUTHORIZED") || /401/.test(String(err && err.message))
+      say(err && err.popupBlocked ? POPUP_BLOCKED : code.includes("UNAUTHORIZED") || /401/.test(String(err && err.message))
         ? "Apple didn't accept this server's MusicKit key (check its Team ID and key ID, and that Media Services is ticked)."
         : (err && err.message) || "Couldn't connect Apple Music.");
     }

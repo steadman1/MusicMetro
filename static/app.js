@@ -466,6 +466,8 @@
     on: !forceDemo && localStorage.getItem(APPLE_SOURCE_KEY) === "apple",
     mk: null,          // the MusicKit player, once it's loaded
     loading: null,     // ...while it loads
+    token: "",         // the developer token it was set up with
+    authorizing: false,
     failed: "",        // why it couldn't load (said once)
     page: sessionStorage.getItem("musicmetro.applePage") || "",
     played: [],        // songs played here, newest first, each with played_at
@@ -490,6 +492,7 @@
         const res = await fetch("/api/apple/token", { cache: "no-store" });
         const out = await res.json().catch(() => ({}));
         if (!res.ok || !out.ok) throw new Error(out.error || "Apple Music isn't set up on this server.");
+        apple.token = out.token;
         if (!window.MusicKit) {
           await new Promise((ok, no) => {
             const s = document.createElement("script");
@@ -514,6 +517,48 @@
       })().catch((err) => { apple.loading = null; throw err; });
     }
     return apple.loading;
+  }
+
+  // A page left open (or brought back by the back button) keeps the token it
+  // was set up with, which stops working once the server signs with a new
+  // key: so each time the page comes back into view, set MusicKit up again
+  // if the server's token has changed (not while Apple Music is playing here).
+  let appleChecking = false;
+  async function appleFresh() {
+    if (appleChecking || apple.on || apple.authorizing || !apple.mk || !(snap && snap.apple)) return;
+    appleChecking = true;
+    try {
+      const res = await fetch("/api/apple/token", { cache: "no-store" });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok && out.ok && out.token !== apple.token && !apple.on && !apple.authorizing) {
+        apple.mk = null;
+        apple.loading = null;
+        appleKit().catch(() => {});
+      }
+    } catch (err) { /* offline: try again next time */ }
+    appleChecking = false;
+  }
+  addEventListener("pageshow", (e) => { if (e.persisted) appleFresh(); });
+  addEventListener("focus", appleFresh);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) appleFresh(); });
+
+  // Apple's sign-in window, opened by MusicKit. A blocked window would
+  // leave its promise waiting forever, so a blocked one fails at once.
+  const APPLE_POPUP_BLOCKED = "Your browser blocked Apple's sign-in window. Click again, or allow pop-ups for this site.";
+  function appleAuthorize(mk) {
+    return new Promise((resolve, reject) => {
+      const open = window.open;
+      const restore = () => { if (window.open === watch) window.open = open; };
+      const watch = function (...args) {
+        const win = open.apply(window, args);
+        if (!win) { restore(); reject(Object.assign(new Error(APPLE_POPUP_BLOCKED), { popupBlocked: true })); }
+        return win;
+      };
+      window.open = watch;
+      setTimeout(restore, 3000);
+      apple.authorizing = true;
+      mk.authorize().then(resolve, reject).finally(() => { apple.authorizing = false; restore(); });
+    });
   }
 
   // Why MusicKit said no, in words.
@@ -642,8 +687,9 @@
     let mk;
     try {
       mk = await appleKit();
-      if (!mk.isAuthorized) await mk.authorize();
+      if (!mk.isAuthorized) await appleAuthorize(mk);
     } catch (err) {
+      apple.authorizing = false;
       toast(appleMessage(err, "Couldn't connect Apple Music."));
       return;
     }

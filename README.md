@@ -142,6 +142,8 @@ The server only signs the **developer token** MusicKit needs (ES256, a week at a
 
 **Apple Music says the token is invalid (401):** the key must have Media Services ticked, `APPLE_TEAM_ID` must be the team that owns the key, and `APPLE_KEY_ID` the key's own ID; a brand-new key can also take a little while to start working.
 
+**Apple's sign-in window doesn't open:** the browser blocked it; the page says so. Click again, or allow pop-ups for the site. A page left open while the server's key changed sets MusicKit up again with the new token as soon as it's back in view (or after the back button), so it never signs in with an old one.
+
 ## Spotify scopes
 
 | Scope | Used for |
