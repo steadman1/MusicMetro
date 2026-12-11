@@ -92,7 +92,7 @@ SETTING_RANGES = {
     "magnetism": (-2.0, 20.0, MAGNETISM),  # how strongly lines share track (below 0, how hard they avoid it)
     "diagonals": (0.0, 1.0, 0.4),         # how much lines prefer a 45 degree cut to a square corner
     "density": (0.25, 4.0, 1.0),          # how many stations, and how close (x the defaults)
-    "size": (0.5, 2.0, 1.0),              # how big the network is: its grid's width and height (x the defaults)
+    "size": (0.5, 4.0, 1.0),              # how big the network is: its grid's width and height (x the defaults)
     "songs": (20, SONGS_ALL, SONGS_ALL),  # songs on the map at most (SONGS_ALL: no limit)
     # drawing only (the same network, redrawn):
     "spacing": (0.0, 24.0, 5.0),          # px of paper between side-by-side lines, and round skipped stations
@@ -586,14 +586,30 @@ class Planner:
         along your trail). MetroKit re-routes every line from its new stops."""
         stations = m.stations
         lines = m.lines
+        # the stations in squares of SHARE_REACH cells, to find those near a line quickly
+        R = max(1, SHARE_REACH)
+        buckets: dict = {}
+        for o, pos in stations.items():
+            buckets.setdefault((pos[0] // R, pos[1] // R), []).append(o)
         for name, spec in lines.items():
             stops = list(spec["stations"])
             for _ in range(SHARED_STOPS):
                 mine = set(stops)
                 best = None
-                for other, pos in stations.items():
-                    if other in mine:
-                        continue
+                # only stations within reach of one of the line's stops can be
+                # added (every other is skipped below, before any draw from
+                # the rng), so the rest aren't looked at: on a large map
+                # that's most of them. The same picks, the same draws.
+                pts = [stations[s] for s in stops]
+                around = set()
+                for q in pts:
+                    bx, by = q[0] // R, q[1] // R
+                    for dx in (-1, 0, 1):
+                        for dy in (-1, 0, 1):
+                            around.update(buckets.get((bx + dx, by + dy), ()))
+                near_line = [(o, pos) for o, pos in stations.items()
+                             if o in around and o not in mine and any(_cheb(pos, q) <= SHARE_REACH for q in pts)]
+                for other, pos in near_line:
                     for k in range(len(stops) + 1):
                         # cheapest place in the line to add it
                         prev = stations[stops[k - 1]] if k > 0 else None
