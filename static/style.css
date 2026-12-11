@@ -73,6 +73,7 @@ button, input, select, textarea, svg text { font-family: var(--font); }
   position: absolute; left: 100%; top: 50%; margin-left: 12px;   /* beside the logo, taking no room */
   font: 700 20px/1 var(--font); letter-spacing: 0.02em; text-transform: uppercase;
   color: var(--ink); white-space: nowrap; opacity: 0; transform: translate(-8px, -50%); pointer-events: none;
+  background: var(--paper); border: 2px solid var(--ink); padding: 7px 10px 6px;   /* boxed, as the header's other labels */
   transition: opacity 0.25s ease, transform 0.35s cubic-bezier(.2, .8, .2, 1);
 }
 body.side-open .brand-name { opacity: 1; transform: translate(0, -50%); transition-delay: 0.08s; }
