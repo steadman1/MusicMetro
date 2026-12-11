@@ -172,11 +172,22 @@
   // where the songs' pages are (the card's links and its S button)
   const serviceName = () => (snap && snap.mode === "apple" ? "Apple Music" : "Spotify");
 
-  function toast(msg, kind) {
+  // A message at the top of the page for 6 seconds ("ok": good news; "info":
+  // neutral; otherwise an error). With `stay`, it stays until hideToast is
+  // called with the same message (or another message replaces it).
+  let toastTimer = 0;
+  function toast(msg, kind, stay = false) {
     els.toast.textContent = msg;
     els.toast.classList.toggle("ok", kind === "ok");
+    els.toast.classList.toggle("info", kind === "info");
     els.toast.hidden = false;
-    setTimeout(() => { els.toast.hidden = true; }, 6000);
+    clearTimeout(toastTimer);
+    if (!stay) toastTimer = setTimeout(() => { els.toast.hidden = true; }, 6000);
+  }
+  function hideToast(msg) {
+    if (els.toast.textContent !== msg) return;   // something else is showing now
+    clearTimeout(toastTimer);
+    els.toast.hidden = true;
   }
 
   function badge(node, tid) {
@@ -739,8 +750,14 @@
     setTimeout(pollNow, 300);
   }
 
+  // The server makes a map afresh (new settings, Redraw metro, a large map)
+  // while it answers a check, so a check that takes a while is a map still
+  // being made: after REDRAW_TOAST_MS, say so until it's there.
+  const REDRAW_TOAST_MS = 3000;
+  const REDRAW_MSG = "Still redrawing the map…";
   async function poll() {
     polling = true;
+    const slow = setTimeout(() => toast(REDRAW_MSG, "info", true), REDRAW_TOAST_MS);
     try {
       let data = apple.on ? await appleState() : null;
       if (!data) {
@@ -757,6 +774,8 @@
       els.pill.textContent = "Offline";
       els.pill.hidden = false;
     } finally {
+      clearTimeout(slow);
+      hideToast(REDRAW_MSG);
       polling = false;
       pollTimer = setTimeout(poll, document.hidden ? 10000 : POLL_MS);
     }
