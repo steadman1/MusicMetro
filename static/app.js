@@ -460,6 +460,9 @@
   const APPLE_RECENT_MS = 60000;       // between fetches of your recently played songs (sooner when the song changes)
   const APPLE_LIBRARY_MS = 3600000;    // between fetches of your library (songs from a while ago, for the spare lines)
   const APPLE_PLAYED_MAX = 60;         // songs played here that are remembered, with when
+  const APPLE_OLDER_MAX = 1500;        // songs from a while ago sent for the spare lines (the server keeps as many)
+  const APPLE_LIBRARY_PAGES = 10;      // pages of 100 of your library's songs, newest added first
+  const APPLE_COLLECTIONS = 24;        // albums and playlists you play most or played lately, whose songs join them
   const APPLE_SOURCE_KEY = "musicmetro.source";
   const APPLE_PLAYED_KEY = "musicmetro.applePlayed";
   const apple = {
@@ -594,7 +597,7 @@
     };
   }
 
-  async function appleList(mk, path, params, pages, size) {
+  async function appleList(mk, path, params, pages, size, raw) {
     const out = [];
     for (let i = 0; i < pages; i++) {
       const r = await mk.api.music(path, Object.assign({ limit: size, offset: i * size }, params));
@@ -602,7 +605,51 @@
       out.push(...data);
       if (data.length < size) break;
     }
-    return out.map((x) => appleSong(x)).filter(Boolean);
+    return raw ? out : out.map((x) => appleSong(x)).filter(Boolean);
+  }
+
+  // Songs from the albums and playlists you play most (heavy rotation) and
+  // played lately: Apple Music's nearest thing to Spotify's top tracks.
+  async function appleCollectionSongs(mk) {
+    const lists = await Promise.all([
+      appleList(mk, "/v1/me/history/heavy-rotation", {}, 1, 10, true),
+      appleList(mk, "/v1/me/recent/played", {}, 3, 10, true),
+    ].map((p) => p.catch(() => [])));
+    const paths = [];
+    const seen = new Set();
+    for (const x of lists.flat()) {
+      const id = x && x.id && encodeURIComponent(x.id);
+      if (!id || seen.has(x.type + id)) continue;
+      seen.add(x.type + id);
+      const path = {
+        "albums": `/v1/catalog/{{storefrontId}}/albums/${id}/tracks`,
+        "playlists": `/v1/catalog/{{storefrontId}}/playlists/${id}/tracks`,
+        "library-albums": `/v1/me/library/albums/${id}/tracks`,
+        "library-playlists": `/v1/me/library/playlists/${id}/tracks`,
+      }[x.type];   // (stations have no fixed songs)
+      if (path) paths.push(path);
+      if (paths.length >= APPLE_COLLECTIONS) break;
+    }
+    const songs = [];
+    for (let i = 0; i < paths.length; i += 4) {   // a few at a time
+      const got = await Promise.all(paths.slice(i, i + 4).map((path) =>
+        appleList(mk, path, {}, path.includes("playlists") ? 2 : 1, 100).catch(() => [])));
+      for (const list of got) songs.push(...list);
+    }
+    return songs;
+  }
+
+  // Songs from a while ago, for the spare lines: those from the albums and
+  // playlists you play most, then your library's, newest added first.
+  async function appleOlderSongs(mk) {
+    const [collections, library] = await Promise.all([
+      appleCollectionSongs(mk).catch(() => []),
+      appleList(mk, "/v1/me/library/songs", { sort: "-dateAdded" }, APPLE_LIBRARY_PAGES, 100)
+        .catch(() => appleList(mk, "/v1/me/library/songs", {}, APPLE_LIBRARY_PAGES, 100))
+        .catch(() => []),
+    ]);
+    const seen = new Set();
+    return collections.concat(library).filter((t) => !seen.has(t.id) && seen.add(t.id)).slice(0, APPLE_OLDER_MAX);
   }
 
   // Refresh Apple's lists in the background (they're used from the next update).
@@ -616,9 +663,8 @@
     }
     if (now - apple.library.at > APPLE_LIBRARY_MS) {
       apple.library.at = now;
-      appleList(mk, "/v1/me/library/songs", { sort: "-dateAdded" }, 2, 100)
-        .catch(() => appleList(mk, "/v1/me/library/songs", {}, 2, 100))
-        .then((items) => { apple.library.items = items; })
+      appleOlderSongs(mk)
+        .then((items) => { if (items.length || !apple.library.items.length) apple.library.items = items; })
         .catch(() => {});
     }
   }

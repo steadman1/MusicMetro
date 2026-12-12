@@ -1152,6 +1152,12 @@ class Planner:
             if tuple(st["key"]) in old:
                 st.update({f: old[tuple(st["key"])][f] for f in ("tag", "attrs", "center")})
 
+    def fill_again(self) -> None:
+        """Fill the bare track once more as on a first map, at the next update:
+        the songs to fill it arrived after the map was first drawn (an Apple
+        Music page's library comes a moment after its first update)."""
+        self._filled = False
+
     def _assign_past(self, archive) -> None:
         """Give each bare edge an older song, at random (the edge's own artist
         first when there is one), and keep it there while it can stay."""

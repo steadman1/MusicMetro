@@ -18,7 +18,7 @@ QUEUE_TTL = 8           # seconds between queue fetches (unless the song changes
 TOP_TTL = 3600          # seconds between top-track fetches
 ARCHIVE_MAX = 5000      # older songs kept for the map's spare lines
 APPLE_ROOMS = 16        # pages playing Apple Music whose maps are kept (the oldest goes first)
-APPLE_OLDER = 400       # songs from your Apple Music library kept for a page's spare lines
+APPLE_OLDER = 1500      # songs from a while ago (Apple Music) kept for a page's spare lines
 USERS_KEPT = 64          # browsers signed in to Spotify whose maps are kept in memory
 
 
@@ -194,6 +194,7 @@ class AppleRoom:
         self.history: list | None = None
         self.older: list | None = None
         self.regen = None   # (track id, deadline): pin the song picked once it's playing
+        self.filled_for = None   # the map whose bare track was filled with the older songs
 
 
 # how far from its place a reordered song may be, held paused, before it's put back
@@ -475,6 +476,11 @@ class Listening:
                 room.older = clean(body["older"], APPLE_OLDER)
                 for t in room.older:
                     t["source"] = "top"
+            if room.older and room.filled_for is not room.planner:
+                # the older songs came after the map was first drawn (the page
+                # fetches them a moment later): fill its bare track with them
+                room.planner.fill_again()
+                room.filled_for = room.planner
             picked = _text(body.get("picked"), 80)
             if picked:
                 room.regen = ("am:" + picked, time.time() + 8)
