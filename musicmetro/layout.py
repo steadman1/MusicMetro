@@ -1069,6 +1069,36 @@ class Planner:
         self.passing.discard(track_id)
         return True
 
+    def on_map(self) -> list:
+        """The id of every song on the map: the trail's, then the older songs'."""
+        return list(self.route) + list(self.past.values())
+
+    def rename(self, old: str, new: str) -> bool:
+        """The song on the map as `old` is now known as `new` (another version
+        of the same song is playing or queued): it keeps its line under the
+        new id, so the song is never on the map twice, nor moved. False if
+        `old` isn't on the map or `new` already is."""
+        if old == new or new in self.route or new in self.past.values():
+            return False
+        if old in self.route:
+            self.route[new] = self.route.pop(old)
+            for group in (self.jumped, self.passing, self.pinned, self._queued_before or set()):
+                if old in group:
+                    group.discard(old)
+                    group.add(new)
+            if old in self.flown:
+                self.flown[new] = self.flown.pop(old)
+            if self._last_now == old:
+                self._last_now = new
+            self._layout = None
+            return True
+        key = next((k for k, tid in self.past.items() if tid == old), None)
+        if key is None:
+            return False
+        self.past[key] = new
+        self._layout = None
+        return True
+
     def kept_edge(self, track_id: str) -> dict | None:
         """Where a song runs on this map, to hand to the next one (Planner(keep=...))."""
         r = self.route.get(track_id)

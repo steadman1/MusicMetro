@@ -172,21 +172,34 @@ class SpotifyClient:
 
     # ---------- API ----------
 
-    def play(self, uri: str, contexts: list = (), then: list = ()) -> None:
+    def play(self, uri: str, contexts: list = (), then: list = (), device_id: str | None = None) -> None:
         """Start playing a track or episode now, inside something Spotify can
         carry on from, so a queue follows it: the first of `contexts` (playlist
         or album URIs containing it) that works, starting at the song; failing
-        those, the song and then the URIs in `then`."""
-        for ctx in contexts:
-            if not ctx:
-                continue
+        those (the song isn't in them any more, say), the song and then the
+        URIs in `then`. `device_id`: the device to play on (else the active
+        one, or the first Spotify knows about)."""
+        params = {"device_id": device_id} if device_id else None
+        for ctx in dict.fromkeys(c for c in contexts if c):
             try:
-                self._control("PUT", "/me/player/play", body={"context_uri": ctx, "offset": {"uri": uri}})
+                self._control("PUT", "/me/player/play", body={"context_uri": ctx, "offset": {"uri": uri}}, params=params)
                 return
             except PlaybackError as exc:
                 if exc.reason in ("premium", "scope", "no_device"):
                     raise   # no use trying another context
-        self._control("PUT", "/me/player/play", body={"uris": [uri] + [u for u in then if u and u != uri][:50]})
+        rest = [u for u in dict.fromkeys(then) if u and u != uri][:50]
+        self._control("PUT", "/me/player/play", body={"uris": [uri] + rest}, params=params)
+
+    def device(self) -> str | None:
+        """The device to play on: the active one, else the first Spotify
+        knows about that takes commands (an open app, say). None if there's none."""
+        try:
+            devices = (self.get("/me/player/devices") or {}).get("devices") or []
+        except SpotifyError:
+            return None
+        usable = [d for d in devices if not d.get("is_restricted") and d.get("id")]
+        usable.sort(key=lambda d: not d.get("is_active"))
+        return usable[0]["id"] if usable else None
 
     def play_list(self, uris: list, position_ms: int = 0) -> None:
         """Play these tracks in this order from the first, at position_ms into
@@ -211,40 +224,88 @@ class SpotifyClient:
         """Put a track or episode at the end of your queue."""
         self._control("POST", "/me/player/queue", params={"uri": uri})
 
-    def _control(self, method: str, path: str, body: dict | None = None, params: dict | None = None) -> None:
-        """A playback command. With no active device, use the first one Spotify
-        knows about (an open app, say) and try again. Raises PlaybackError."""
-        resp = self._send(method, path, body, params)
-        if resp.status_code == 404:
-            devices = (self.get("/me/player/devices") or {}).get("devices") or []
-            usable = [d for d in devices if not d.get("is_restricted") and d.get("id")]
-            if not usable:
-                raise PlaybackError("no_device", "Open Spotify on a phone or computer, then try again.")
-            resp = self._send(method, path, body, dict(params or {}, device_id=usable[0]["id"]))
-        if resp.status_code in (200, 202, 204):
-            return
-        reason = ""
+    @staticmethod
+    def _why(resp) -> tuple[str, str]:
+        """Spotify's reason and message for a refused command ("" if it gave none)."""
         try:
             err = resp.json().get("error") or {}
-            reason = err.get("reason") or err.get("message", "")
         except ValueError:
-            pass
-        if resp.status_code == 403 and "PREMIUM" in reason.upper():
+            return "", ""
+        if not isinstance(err, dict):
+            return "", str(err)
+        return str(err.get("reason") or ""), str(err.get("message") or "")
+
+    def _no_device(self, resp) -> bool:
+        """A 404 that means no device is active (not that a playlist or song
+        in the command wasn't found)."""
+        if resp.status_code != 404:
+            return False
+        reason, message = self._why(resp)
+        return reason == "NO_ACTIVE_DEVICE" or "device" in message.lower() or not (reason or message)
+
+    def _control(self, method: str, path: str, body: dict | None = None, params: dict | None = None) -> None:
+        """A playback command. With no active device, use the first one Spotify
+        knows about (an open app, say) and try again; if it's still asleep,
+        wake it (hand playback over to it) and try once more. Raises PlaybackError."""
+        resp = self._send(method, path, body, params)
+        if self._no_device(resp):
+            device = (params or {}).get("device_id") or self.device()
+            if not device:
+                raise PlaybackError("no_device", "Open Spotify on a phone or computer, then try again.")
+            there = dict(params or {}, device_id=device)
+            resp = self._send(method, path, body, there)
+            if self._no_device(resp):
+                self._send("PUT", "/me/player", {"device_ids": [device], "play": False})
+                time.sleep(0.7)
+                resp = self._send(method, path, body, there)
+        if resp.status_code in (200, 202, 204):
+            return
+        reason, message = self._why(resp)
+        if resp.status_code == 403 and "PREMIUM" in (reason + message).upper():
             raise PlaybackError("premium", "Controlling playback from here needs Spotify Premium.")
-        if resp.status_code in (401, 403) and "scope" in reason.lower():
+        if resp.status_code in (401, 403) and "scope" in (reason + message).lower():
             raise PlaybackError("scope", "Disconnect and connect Spotify again to let Music Metro control playback.")
-        if resp.status_code == 404:
+        if self._no_device(resp):
             raise PlaybackError("no_device", "Open Spotify on a phone or computer, then try again.")
+        if resp.status_code == 429:
+            raise PlaybackError("busy", "Spotify is busy. Try again in a moment.")
+        if resp.status_code == 403:
+            raise PlaybackError("restricted", "Spotify won't allow that right now.")
+        if resp.status_code == 404:
+            raise PlaybackError("not_found", "Spotify couldn't find that.")
         raise PlaybackError("failed", f"Spotify said no ({resp.status_code}).")
 
     def _send(self, method: str, path: str, body: dict | None = None, params: dict | None = None):
-        for attempt in range(2):
-            resp = self.http.request(method, API + path, json=body, params=params, timeout=15,
-                                     headers={"Authorization": f"Bearer {self._access_token()}"})
-            if resp.status_code == 401 and attempt == 0 and "scope" not in resp.text.lower():
+        """Send a command. A passing problem (the network, a busy or failing
+        server) is tried again, twice at most. Raises PlaybackError if Spotify
+        can't be reached at all."""
+        refreshed = False
+        resp = None
+        for attempt in range(3):
+            try:
+                resp = self.http.request(method, API + path, json=body, params=params, timeout=15,
+                                         headers={"Authorization": f"Bearer {self._access_token()}"})
+            except requests.RequestException:
+                if attempt == 2:
+                    raise PlaybackError("failed", "Couldn't reach Spotify. Try again.") from None
+                time.sleep(0.4)
+                continue
+            if resp.status_code == 401 and not refreshed and "scope" not in resp.text.lower():
+                refreshed = True
                 with self._lock:
                     self._refresh()
                 continue
+            if attempt < 2 and resp.status_code in (500, 502, 503, 504):
+                time.sleep(0.5)
+                continue
+            if attempt < 2 and resp.status_code == 429:
+                try:
+                    wait = float(resp.headers.get("Retry-After", "1"))
+                except ValueError:
+                    wait = 1.0
+                if wait <= 2:
+                    time.sleep(wait)
+                    continue
             return resp
         return resp
 

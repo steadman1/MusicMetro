@@ -230,6 +230,16 @@
   const SEEK_AGREE_MS = 1500;
   let seekHold = null;   // {track, until}
 
+  const SEEN_TRACKS_MAX = 1500;
+  const seenTracks = new Map();   // id -> the song, as last seen on the map
+  // A song by id: as it is on the map now, else as it was when last there
+  // (then as an older song: it's not playing or queued any more).
+  function trackOf(tid) {
+    if (snap && snap.tracks[tid]) return snap.tracks[tid];
+    const seen = seenTracks.get(tid);
+    return seen ? Object.assign({}, seen, { status: "past" }) : null;
+  }
+
   function receive(data) {
     if (rush) { pending = data; return; }
     const prevId = snap && snap.now ? snap.now.track : null;
@@ -262,6 +272,10 @@
     const prevId = snap && snap.now ? snap.now.track : null;
     const shown = prevId ? elapsedMs() : 0;
     snap = data;
+    // every song seen, so a card left open can still play or queue its song
+    // after the song has left the map
+    for (const id in data.tracks) { seenTracks.delete(id); seenTracks.set(id, data.tracks[id]); }
+    while (seenTracks.size > SEEN_TRACKS_MAX) seenTracks.delete(seenTracks.keys().next().value);
     received = performance.now();
     const nowId = data.now ? data.now.track : null;
     drift = 0;
@@ -366,25 +380,38 @@
   // Clicking a song on the map (or its colour circle on the card) plays it;
   // the server then builds a fresh map around it and the new queue.
 
+  const playing = new Set();      // songs being started: a second click waits for the first
+
   async function playSong(tid) {
-    const t = snap && snap.tracks[tid];
-    if (!t || t.status === "now") return false;
+    const t = snap && trackOf(tid);
+    if (!t) { toast("That song isn't on the map any more."); return false; }
+    if (t.status === "now" || playing.has(tid)) return false;
     hideTip();
-    if (snap.mode === "apple") return applePlay(tid);
+    playing.add(tid);
     try {
-      const res = await fetch("/api/play", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: tid, uri: t.uri, demo: snap.mode === "demo" }),
-      });
-      const out = await res.json().catch(() => ({}));
+      if (snap.mode === "apple") return await applePlay(tid);
+      let res, out = {};
+      for (let attempt = 0; attempt < 2; attempt++) {   // once more if the server couldn't be reached
+        try {
+          res = await fetch("/api/play", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: tid, uri: t.uri, demo: snap.mode === "demo" }),
+          });
+          break;
+        } catch (err) {
+          if (attempt) { toast("Couldn't reach Music Metro to play that song."); return false; }
+          await new Promise((r) => setTimeout(r, 400));
+        }
+      }
+      out = await res.json().catch(() => ({}));
       if (!res.ok || !out.ok) { toast(out.error || "Couldn't play that song."); return false; }
       setTimeout(pollNow, 600);
       setTimeout(pollNow, 2000);
+      setTimeout(pollNow, 4500);   // (a device that was slow to start it)
       return true;
-    } catch (err) {
-      toast("Couldn't reach Music Metro to play that song.");
-      return false;
+    } finally {
+      playing.delete(tid);
     }
   }
 
@@ -420,7 +447,7 @@
   });
 
   async function queueSong(tid) {
-    const t = snap && snap.tracks[tid];
+    const t = snap && trackOf(tid);
     if (!t) return;
     if (snap.mode === "apple") return appleQueue(tid);
     try {
@@ -781,25 +808,49 @@
 
   els.appleSideBtn.addEventListener("click", () => (apple.on ? disconnectApple() : connectApple()));
 
-  // Play a song from the map: it, then the rest of the queue as it was.
+  // Play a song from the map: it, then the rest of the queue as it was. If
+  // Apple Music won't take the queue with it (a song in it that can't be
+  // played here), the song plays on its own and the queue is added after.
   async function applePlay(tid) {
-    const t = snap.tracks[tid];
+    const t = trackOf(tid);
+    let mk;
     try {
-      const mk = await appleKit();
-      const rest = snap.queue.filter((q) => q !== tid).map((q) => snap.tracks[q] && snap.tracks[q].uri).filter(Boolean);
-      mk.autoplayEnabled = true;
-      await mk.setQueue({ songs: [t.uri].concat(rest), startPlaying: true });
-      apple.picked = { id: t.uri, until: Date.now() + 8000 };
-      pollNow();
-      return true;
+      mk = await appleKit();
     } catch (err) {
       toast(appleMessage(err, "Couldn't play that song."));
       return false;
     }
+    const rest = snap.queue.filter((q) => q !== tid).map((q) => snap.tracks[q] && snap.tracks[q].uri)
+      .filter((u, i, all) => u && u !== t.uri && all.indexOf(u) === i);
+    mk.autoplayEnabled = true;
+    const ways = [
+      () => mk.setQueue({ songs: [t.uri].concat(rest), startPlaying: true }),
+      () => mk.setQueue({ song: t.uri, startPlaying: true })
+        .then(() => (rest.length ? mk.playLater({ songs: rest }).catch(() => {}) : null)),
+    ];
+    let problem = null;
+    for (const way of rest.length ? ways : ways.slice(1)) {
+      try {
+        await way();
+        // the queue is set: make sure it's playing (not left paused or stopped)
+        const S = (window.MusicKit && MusicKit.PlaybackStates) || {};
+        if ([S.none, S.paused, S.stopped, S.ended, S.completed].includes(mk.playbackState)) {
+          await mk.play().catch(() => {});
+        }
+        apple.picked = { id: t.uri, until: Date.now() + 8000 };
+        pollNow();
+        setTimeout(pollNow, 1500);
+        return true;
+      } catch (err) {
+        problem = err;
+      }
+    }
+    toast(appleMessage(problem, "Couldn't play that song."));
+    return false;
   }
 
   async function appleQueue(tid) {
-    const t = snap.tracks[tid];
+    const t = trackOf(tid);
     try {
       await (await appleKit()).playLater({ song: t.uri });
       toast(`Queued: ${t.name}`, "ok");
@@ -4091,7 +4142,7 @@
     { key: "q", label: (t) => (t.status === "queued" ? "Queued" : "Queue"), off: (t) => t.status === "now" || t.status === "queued",
       run: (tid) => queueSong(tid) },
     { key: "s", label: () => (snap && snap.mode === "apple" ? "Music" : "Spotify"), off: (t) => !t.url,   // "Apple Music" won't fit
-      run: (tid) => { const t = snap.tracks[tid]; if (t && t.url) window.open(t.url, "_blank", "noopener"); } },
+      run: (tid) => { const t = trackOf(tid); if (t && t.url) window.open(t.url, "_blank", "noopener"); } },
   ];
 
   function songButtons(tid, parent) {
@@ -4110,7 +4161,7 @@
   }
 
   function songAction(a, tid) {
-    const t = snap && snap.tracks[tid];
+    const t = snap && trackOf(tid);
     if (!t || a.off(t)) return;
     closeSheet();
     hideTip();

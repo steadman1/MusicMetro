@@ -368,6 +368,8 @@ def api_resume():
         listening.resume(spotify_user(), bool(body.get("demo")))
     except PlaybackError as exc:
         return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
+    except SpotifyError as exc:
+        return jsonify(ok=False, reason="failed", error=str(exc)), 502
     return jsonify(ok=True)
 
 
@@ -384,6 +386,8 @@ def api_queue_order():
         listening.reorder(spotify_user(), ids, bool(body.get("demo")))
     except PlaybackError as exc:
         return jsonify(ok=False, reason=exc.reason, error=str(exc)), 409
+    except SpotifyError as exc:
+        return jsonify(ok=False, reason="failed", error=str(exc)), 502
     return jsonify(ok=True)
 
 

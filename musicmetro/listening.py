@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+import unicodedata
 from collections import OrderedDict
 from datetime import datetime
 
@@ -29,16 +30,32 @@ def _played_at(value: str) -> float:
         return 0.0
 
 
-_VERSION = re.compile(r"\s+-\s+.*$")              # "Song - 2015 Remaster", "Song - Live"
-_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")   # "Song (feat. X)", "Song [Deluxe]"
+_VERSION = re.compile(r"\s+[-\u2010-\u2015]\s+.*$")     # "Song - 2015 Remaster", "Song - Live" (any dash)
+_BRACKETS = re.compile(r"\s*[\(\[\{][^\)\]\}]*[\)\]\}]")   # "Song (feat. X)", "Song [Deluxe]"
+_FEAT = re.compile(r"\s+(?:feat|ft|featuring)\b\.?\s+.*$", re.I)   # "Song feat. X"
+_PUNCT = re.compile(r"[^\w\s]|_")
+# the artists after the first: "A & B", "A, B", "A x B", "A feat. B", "A with B"
+_MORE_ARTISTS = re.compile(r"\s*[,&;].*$|\s+(?:and|x|vs|feat|ft|featuring|with)\b\.?\s+.*$", re.I)
+
+
+def _plain(text: str) -> str:
+    """Text for telling two spellings apart: no accents, case or punctuation
+    ("Don\u2019t Stop" and "dont stop" are the same)."""
+    text = unicodedata.normalize("NFKD", text or "")
+    text = "".join(ch for ch in text if not unicodedata.combining(ch)).casefold()
+    return " ".join(_PUNCT.sub("", text.replace("&", " and ")).split())
 
 
 def _song_key(t: dict) -> tuple:
-    """The same song, whatever Spotify's id or version of it: its name without
-    a " - Remaster"-style suffix or anything in brackets, and its first artist."""
-    name = (t.get("name") or "").strip().lower()
-    name = _BRACKETS.sub("", _VERSION.sub("", name)).strip() or name
-    return (" ".join(name.split()), (t.get("artist") or "").strip().lower())
+    """The same song, whatever its id, version or spelling: its name without a
+    " - Remaster"-style suffix, anything in brackets or a "feat. X" tail, and
+    its first artist alone (of "A & B", "A, B" or "A feat. B"), both without
+    accents, case or punctuation. No two songs on the map share one."""
+    name = (t.get("name") or "").strip()
+    short = _FEAT.sub("", _BRACKETS.sub("", _VERSION.sub("", name))).strip()
+    artist = (t.get("artist") or "").strip()
+    first = _MORE_ARTISTS.sub("", artist).strip()
+    return (_plain(short) or _plain(name) or name.casefold(), _plain(first) or _plain(artist) or artist.casefold())
 
 
 class SpotifySource:
@@ -199,6 +216,7 @@ class AppleRoom:
 
 # how far from its place a reordered song may be, held paused, before it's put back
 HOLD_SLACK_MS = 300
+PICK_WAIT = 12   # seconds a picked song has to show as playing, to keep its line
 
 
 class SpotifyUser:
@@ -410,10 +428,10 @@ class Listening:
                 self._try(lambda: user.client.seek(position))
 
     @staticmethod
-    def _wait_for(client: SpotifyClient, track_id: str, ok, tries: int = 12, every: float = 0.25):
-        """Ask the device what it's playing until it's `track_id` and
-        ok(progress_ms, is_playing) holds. Returns (progress_ms, is_playing),
-        or None if that never happened."""
+    def _wait_for(client: SpotifyClient, track_id, ok, tries: int = 12, every: float = 0.25):
+        """Ask the device what it's playing until it's `track_id` (an id, or a
+        test of the song) and ok(progress_ms, is_playing) holds. Returns
+        (progress_ms, is_playing), or None if that never happened."""
         for _ in range(tries):
             time.sleep(every)
             try:
@@ -421,7 +439,7 @@ class Listening:
             except SpotifyError:
                 continue
             item = normalize_item(now.get("item"))
-            if not item or item["id"] != track_id:
+            if not item or not (track_id(item) if callable(track_id) else item["id"] == track_id):
                 continue
             state = (int(now.get("progress_ms") or 0), bool(now.get("is_playing")))
             if ok(*state):
@@ -448,10 +466,36 @@ class Listening:
             return
         known = user.known.get(track_id) or {}
         contexts = [known.get("context"), known.get("album_uri")]
-        user.client.play(uri, contexts=contexts, then=user.upcoming)
+        then = list(user.upcoming)
+        user.client.play(uri, contexts=contexts, then=then)
         with user.lock:
             user.source.forget()
-            user.regen = (track_id, time.time() + 8)
+            user.regen = (track_id, time.time() + PICK_WAIT)
+        # Spotify can accept the command and still not start the song (a device
+        # that's gone quiet): see that it started, and if not, play it again
+        threading.Thread(target=self._see_it_plays, args=(user, uri, track_id, dict(known), then), daemon=True).start()
+
+    def _see_it_plays(self, user: SpotifyUser, uri: str, track_id: str, known: dict, then: list) -> None:
+        """(in the background) Wait for the song picked to show as playing; if
+        the device never took it, play it once more, straight on a device."""
+        key = _song_key(known) if known else None
+
+        def picked(item: dict) -> bool:
+            return (item["id"] == track_id or item.get("linked_from") == track_id or item.get("uri") == uri
+                    or (key is not None and _song_key(item) == key))
+
+        try:
+            if self._wait_for(user.client, picked, lambda progress, on: on, tries=7, every=0.5):
+                return
+            device = user.client.device()
+            if device is None:
+                return
+            user.client.play(uri, then=then, device_id=device)
+            with user.lock:
+                user.source.forget()
+                user.regen = (track_id, time.time() + PICK_WAIT)
+        except SpotifyError:
+            pass   # the page shows what's playing either way
 
     def snapshot_apple(self, page: str, body: dict) -> dict:
         """The map for a page playing Apple Music, from what its player says
@@ -492,12 +536,8 @@ class Listening:
                 "queue": clean(body.get("queue"), 60),
                 "older": room.older or [],
             }
-            if room.regen:   # a song was picked: once it's playing it keeps its own line
-                hit = bool(current) and room.regen[0] == current["id"]
-                if hit or time.time() > room.regen[1]:
-                    if hit:
-                        room.planner.pin(current["id"])
-                    room.regen = None
+            # a song was picked: once it's playing it keeps its own line
+            room.regen = self._pin(room.planner, room.regen, current, room.library)
             out = self._build("apple", raw, _text(body.get("error"), 300) or None,
                               planner=room.planner, library=room.library)
         out["resend"] = room.history is None or room.older is None   # e.g. the server restarted
@@ -518,24 +558,30 @@ class Listening:
                          "history": [], "queue": [], "older": []}
                 if raw is not None:
                     self._fresh(user)
-                    user.regen = self._pin(user.planner, user.regen, raw.get("current"))
+                    user.regen = self._pin(user.planner, user.regen, raw.get("current"), user.known)
                     return self._build("spotify", raw, error, user.planner, user.library, user)
         with self._lock:
             raw = self.demo.state()
-            self._demo_regen = self._pin(self.demo_planner, self._demo_regen, raw.get("current"))
+            self._demo_regen = self._pin(self.demo_planner, self._demo_regen, raw.get("current"), {})
             return self._build("demo", raw, error, self.demo_planner, self._demo_library)
 
     @staticmethod
-    def _pin(planner: Planner, regen, current):
+    def _pin(planner: Planner, regen, current, known: dict):
         """A song was picked: once it's playing it stays on its own line, and
         the new queue is laid on from it. The map itself never changes.
+        `known`: the songs by id, to see that another version of the song
+        picked is what's playing (it then takes the picked song's line).
         Returns what's still waiting (None once it's done or too late)."""
-        playing = current and regen and regen[0] in (current["id"], current.get("linked_from"))
-        if regen and (playing or time.time() > regen[1]):
-            if playing:
-                planner.pin(current["id"]) or planner.pin(regen[0])
+        if not regen:
             return None
-        return regen
+        playing = bool(current) and regen[0] in (current["id"], current.get("linked_from"))
+        if current and not playing and regen[0] in known and _song_key(known[regen[0]]) == _song_key(current):
+            playing = True
+        if playing:
+            planner.rename(regen[0], current["id"])   # (the same song under the id it plays by)
+            planner.pin(current["id"])
+            return None
+        return None if time.time() > regen[1] else regen
 
     def _build(self, mode: str, raw: dict, error: str | None,
                planner: Planner, library: dict, user: SpotifyUser | None = None) -> dict:
@@ -598,6 +644,23 @@ class Listening:
             user.known = {t["id"]: t for t in list(archive) + window}
             user.upcoming = [t.get("uri") for t in queue]
         queue_ids = [t["id"] for t in queue]
+        # A song playing or queued that's already on the map under another id
+        # (another version of it: the album's, a remaster) takes that line
+        # over, so it's never on the map twice and its line doesn't change.
+        ahead = ([current] if current else []) + queue
+        if ahead:
+            in_window = {t["id"] for t in window}
+            there = planner.on_map()
+            placed = set(there)
+            by_key = {}
+            for tid in there:
+                if tid not in in_window and tid in library:
+                    by_key.setdefault(_song_key(library[tid]), tid)
+            for t in ahead:
+                old = by_key.get(_song_key(t))
+                if old and t["id"] not in placed and planner.rename(old, t["id"]):
+                    placed.add(t["id"])
+                    del by_key[_song_key(t)]
         layout = planner.update(window, archive, now_id=cur_id, queue_ids=queue_ids)
 
         tracks = {}

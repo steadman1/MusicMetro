@@ -120,17 +120,22 @@ class DemoSession:
         self.started = time.time() - target / 1000.0
 
     def play(self, track_id: str) -> bool:
-        """Jump the session to the next time this song comes up in the invented
-        playlist, as if you'd skipped to it. False if it never does."""
+        """Play this song now, as the next song of the invented playlist (the
+        rest of the playlist follows as it was). Any of the demo's songs can
+        be played: its playlist's and the older ones on the spare track.
+        False if it isn't one of the demo's songs."""
+        track = next((t for t in _TRACKS + OLDER_TRACKS if t["id"] == track_id), None)
+        if track is None:
+            return False
         elapsed = (time.time() - self.started) * 1000
         i = self._index_at(elapsed)
-        for j in range(i + 1, i + 3000):
-            if self._item(j)["id"] == track_id:
-                while len(self._starts) <= j:                  # positions up to song j
-                    self._starts.append(self._starts[-1] + self._item(len(self._starts) - 1)["duration_ms"])
-                self.started = time.time() - self._starts[j] / 1000.0
-                return True
-        return False
+        if self._item(i)["id"] == track_id:
+            return True   # it's playing already
+        track = {k: v for k, v in track.items() if k != "source"}
+        self._over[i + 1] = track
+        del self._starts[i + 2:]   # the songs after it start at new times now
+        self.started = time.time() - self._starts[i + 1] / 1000.0
+        return True
 
     def reorder(self, ids: list) -> bool:
         """Put the coming songs in a new order: the queue's songs in `ids`
